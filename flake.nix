@@ -65,7 +65,12 @@
       # One CI job per x86_64-linux check. (GitHub's arm64 runners have no
       # KVM, so aarch64's VM tests aren't run there.)
       githubActions = nix-github-actions.lib.mkGithubMatrix {
-        checks = lib.getAttrs [ "x86_64-linux" ] self.checks;
+        # Not upstream-scripted: evaluating every upstream case at once needs
+        # more memory than a CI runner has. CI builds the cases one by one
+        # instead (tests/lib/build-upstream.sh).
+        checks = lib.mapAttrs (_: c: removeAttrs c [ "upstream-scripted" ]) (
+          lib.getAttrs [ "x86_64-linux" ] self.checks
+        );
       };
 
       # Upstream NixOS VM tests run inside a namespace, including expected

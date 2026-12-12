@@ -33,10 +33,9 @@ jobs:
       - id: matrix
         run: echo "matrix=$(nix eval --json .#githubActions.matrix)" >> "$GITHUB_OUTPUT"
 
-  # Builds each x86_64-linux check, VM tests included. upstream-scripted
-  # is every passing upstream test; --keep-going builds the rest when one
-  # fails. GitHub's x86_64 Linux runners have KVM, but it's root-only by
-  # default.
+  # Builds each x86_64-linux check, VM tests included, except
+  # upstream-scripted (see the next job). GitHub's x86_64 Linux runners have
+  # KVM, but it's root-only by default.
   build:
     name: ${{ matrix.name }} (${{ matrix.system }})
     needs: matrix
@@ -57,3 +56,23 @@ jobs:
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
       - run: nix build -L --keep-going '.#${{ matrix.attr }}'
+
+  # The upstream VM tests expected to pass, one `nix build` per case:
+  # evaluating them all at once (the upstream-scripted check) needs more
+  # memory than the runner has. See tests/lib/build-upstream.sh.
+  upstream-scripted:
+    name: upstream-scripted (x86_64-linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Allow access to /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+      - run: tests/lib/build-upstream.sh x86_64-linux
