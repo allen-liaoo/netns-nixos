@@ -298,6 +298,7 @@ let
         };
         harvest = mkOption {
           type = types.listOf types.str;
+          internal = true;
           default = defaultHarvest;
           description = "Regexes of service names (without `.service`) in the nested evaluation's systemd.services to redefine on the host.";
         };
