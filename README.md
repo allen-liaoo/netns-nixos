@@ -155,15 +155,12 @@ Verified so far:
 - [tests/eval.nix](tests/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
 - [tests/lifecycle.nix](tests/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
 - [tests/firewall.nix](tests/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
+- [tests/dns.nix](tests/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
-
-Not verified yet:
-
-- a DNS-leak check from an attached service.
 
 ## Roadmap
 
-1. VM tests for this module's own features: veths between namespaces, attached services' DNS, nsncd and WireGuard `interfaceNamespace`. Upstream's suite already covers upstream's networking options.
+1. VM tests for this module's own features: WireGuard, both inside a namespace and with `interfaceNamespace`. Upstream's suite already covers upstream's networking options.
 2. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, assertions on veth name length, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
 3. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
