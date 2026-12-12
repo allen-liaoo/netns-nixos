@@ -187,6 +187,13 @@ let
       ) ns.interfaces
     )
     ++ lib.optional (c.wlanInterfaces != { }) "networking.wlanInterfaces are created by udev rules, which never run in a namespace."
+    # The hostname is per UTS namespace, so it's the host's. dhcpcd only
+    # changes it while it's one of these, checked at run time.
+    ++ lib.optional (
+      ns.harvested ? dhcpcd
+      && c.dhcpcd.setHostname
+      && lib.elem hostConfig.networking.hostName [ "" "localhost" "nixos" ]
+    ) "networking.dhcpcd.setHostname would let this namespace's DHCP lease set the host's hostname (\"${hostConfig.networking.hostName}\" on the host). Set networking.dhcpcd.setHostname = false here, or give the host a hostname."
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
     ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees links inside a namespace."

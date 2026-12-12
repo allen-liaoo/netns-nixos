@@ -106,7 +106,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `networking.hosts`, `networking.extraHosts` | 🚧 | Services in the namespace see the host's `/etc/hosts` |
 | `networking.useDHCP`, `networking.interfaces.<n>.useDHCP` | 🚧 | DNS servers from DHCP aren't used |
 | `boot.kernel.sysctl."net.*"` | ✅ | Other keys are ignored |
-| `networking.hostName` | ❌ | Ignored; a network namespace shares the host's hostname |
+| `networking.hostName` | ❌ | Ignored; a network namespace shares the host's hostname. With DHCP, `networking.dhcpcd.setHostname` can set the host's hostname, and warns |
 | `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager` | ❌ | `systemd.network.links` warns |
 | `networking.ifstate` | 🚧 | |
 | `networking.wireless`, `networking.wireless.iwd` | 🚧 | |

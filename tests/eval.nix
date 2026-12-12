@@ -67,6 +67,13 @@ let
           };
         };
 
+        # DHCP on a host that keeps the default hostname: the lease could
+        # rename the host.
+        networking.namespaces.lab = {
+          interfaces = [ "eth2" ];
+          config.networking.interfaces.eth2.useDHCP = true;
+        };
+
         networking.interfaces.ve-vpn-host.ipv4.addresses = [
           {
             address = "10.250.0.1";
@@ -106,6 +113,10 @@ let
     ) "eth1's address service isn't bound to its move unit")
     (lib.assertMsg (lib.elem "eth1" cfg.networking.dhcpcd.denyInterfaces) "root's dhcpcd may grab eth1")
     (lib.assertMsg (!lib.any (w: lib.hasInfix "interfaces.eth1" w) cfg.warnings) "a warning mentions eth1")
+    (lib.assertMsg (lib.any (w: lib.hasPrefix "networking.namespaces.lab.config: networking.dhcpcd.setHostname" w) cfg.warnings
+    ) "no setHostname warning for lab")
+    (lib.assertMsg (!lib.any (w: lib.hasPrefix "networking.namespaces.vpn.config: networking.dhcpcd.setHostname" w) cfg.warnings
+    ) "setHostname warning for vpn, which has no DHCP")
   ];
 in
 assert lib.all lib.id checks;

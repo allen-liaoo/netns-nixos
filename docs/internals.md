@@ -88,6 +88,7 @@ Some configuration evaluates fine but can't work in a namespace. The module repo
 - **`macAddress`, `mtu` or `wakeOnLan` on a moved NIC**, unless the host's `networking.interfaces.<nic>` sets them too (see Moved interfaces).
 - **`systemd.network.links` defined outside the upstream networking modules**, such as a user's renaming or MTU `.link`. The scripted backend's own `40-<if>` links are excluded: it writes one for every interface.
 - **`networking.wlanInterfaces`** (udev rules) and **`networking.vswitches`** (a global daemon).
+- **`networking.dhcpcd.setHostname`** on a host whose hostname dhcpcd would replace (see `networking.hostName` below).
 
 A link created by `networking.localCommands` can't be seen at evaluation time, so it's reported as "nothing creates it". Its address service would also race with the command.
 
@@ -173,6 +174,8 @@ Open vSwitch is a pair of daemons (`ovsdb-server`, `ovs-vswitchd`) with a databa
 #### `networking.hostName`
 
 The hostname belongs to the UTS namespace, not the network namespace. `NetworkNamespacePath=` only joins the network namespace, so consumers see the host's hostname. The nested evaluation sets `networking.hostName` to the host's value with `mkDefault` only so that upstream assertions pass. A separate hostname for consumers is a systemd setting (`ProtectHostname=`, or a UTS namespace) and outside this module's scope.
+
+The same sharing goes the other way. `networking.dhcpcd.setHostname`, which is on by default, has dhcpcd set the hostname from its lease, through hostnamed in root, if the current hostname is `""`, `localhost` or `nixos`. In a namespace that is the **host's** hostname. The module warns when the namespace runs dhcpcd with `setHostname` and the host's `networking.hostName` is one of those values.
 
 #### `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager`, and `services.resolved` inside `config`
 
