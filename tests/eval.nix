@@ -25,7 +25,14 @@ let
 
         networking.namespaces.vpn = {
           veths.ve-vpn.peer.name = "ve-vpn-host";
+          interfaces = [ "eth1" ];
           config = {
+            networking.interfaces.eth1.ipv4.addresses = [
+              {
+                address = "192.0.2.2";
+                prefixLength = 24;
+              }
+            ];
             networking.interfaces.ve-vpn.ipv4.addresses = [
               {
                 address = "10.250.0.2";
@@ -80,6 +87,7 @@ let
 
   expectedHarvest = [
     "fou0-fou-encap"
+    "network-addresses-eth1"
     "network-addresses-ve-vpn"
     "nftables"
     "wireguard-wg0"
@@ -93,6 +101,11 @@ let
     (lib.assertMsg (
       cfg.systemd.services.torrent.serviceConfig.NetworkNamespacePath == "/run/netns/vpn"
     ) "torrent isn't attached to the namespace")
+    (lib.assertMsg (cfg.systemd.services ? netns-vpn-move-eth1) "no move unit for eth1")
+    (lib.assertMsg (lib.elem "netns-vpn-move-eth1.service" cfg.systemd.services.netns-vpn-network-addresses-eth1.bindsTo
+    ) "eth1's address service isn't bound to its move unit")
+    (lib.assertMsg (lib.elem "eth1" cfg.networking.dhcpcd.denyInterfaces) "root's dhcpcd may grab eth1")
+    (lib.assertMsg (!lib.any (w: lib.hasInfix "interfaces.eth1" w) cfg.warnings) "a warning mentions eth1")
   ];
 in
 assert lib.all lib.id checks;
