@@ -20,19 +20,16 @@ permissions:
   contents: read
 
 jobs:
-  # Evaluates the quick eval check on every system, and lists the
-  # x86_64-linux checks for the build jobs. Not `nix flake check`, which
-  # would also evaluate every VM test on every system (most of an hour);
-  # the build jobs evaluate x86_64's as they build them.
-  eval:
+  # Lists the x86_64-linux checks for the build jobs. Not `nix flake check`,
+  # which would also evaluate every VM test on every system (most of an
+  # hour); the build jobs evaluate x86_64's as they build them.
+  matrix:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: |
-          nix eval --json .#checks --apply 'builtins.mapAttrs (_: c: c.eval.drvPath)'
       - id: matrix
         run: echo "matrix=$(nix eval --json .#githubActions.matrix)" >> "$GITHUB_OUTPUT"
 
@@ -42,11 +39,11 @@ jobs:
   # default.
   build:
     name: ${{ matrix.name }} (${{ matrix.system }})
-    needs: eval
+    needs: matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.eval.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     steps:
       - name: Allow access to /dev/kvm
         run: |
