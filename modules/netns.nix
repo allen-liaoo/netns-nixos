@@ -32,7 +32,18 @@ let
   nsPath = n: "/run/netns/${n}";
   anchor = n: "netns@${n}.service";
   preTarget = n: "netns-${n}-pre.target";
+  networkTarget = n: "netns-${n}-network.target";
   onlineTarget = n: "netns-${n}-online.target";
+  upTarget = n: "netns-${n}.target";
+  # The root targets upstream's networking units hang off -> each namespace's
+  # own copy, with the same meaning: systemd's network targets
+  # (systemd.special(7)), and multi-user.target for "the namespace is up".
+  specialTargets = n: {
+    "network-pre.target" = preTarget n;
+    "network.target" = networkTarget n;
+    "network-online.target" = onlineTarget n;
+    "multi-user.target" = upTarget n;
+  };
   useNsncd = config.services.nscd.enable && config.services.nscd.enableNsncd;
   moveUnit = n: nic: "netns-${n}-move-${nic}";
   nsNft = m: lib.optional (enabled.${m}.harvested ? "nftables") "netns-${m}-nftables.service";
@@ -108,24 +119,16 @@ let
       )
     ) ns.eval.config.systemd.services;
 
-  # Targets that mapUnit renames to the namespace's own targets.
-  mappedTargets = [
-    "network-pre"
-    "network"
-    "network-online"
-    "networking-scripted"
-    "multi-user"
-  ];
-
-  # Targets the upstream networking modules define, such as
-  # wireguard-<name>.target, which is what pulls in wireguard-<name>.service.
+  # Targets the upstream networking modules define, picked like services:
+  # wireguard-<name>.target (what pulls in wireguard-<name>.service),
+  # networking-scripted.target, and their additions to network.target.
   harvestedTargetsOf =
     ns:
     let
       files = unitFiles ns.eval "targets";
     in
     lib.filterAttrs (
-      u: t: t.enable && !lib.elem u mappedTargets && lib.any fromNetworkingModule (files.${u} or [ ])
+      u: t: t.enable && lib.any fromNetworkingModule (files.${u} or [ ])
     ) ns.eval.config.systemd.targets;
 
   # The nested evaluation with no user modules. The base module only reads
@@ -289,22 +292,14 @@ let
   # Unit names inside the nested evaluation -> names on the host.
   mapUnit =
     n: ns: u:
-    let
-      base = lib.removeSuffix ".service" u;
-    in
-    if lib.hasSuffix ".service" u && ns.harvested ? ${base} then
+    if specialTargets n ? ${u} then
+      (specialTargets n).${u}
+    else if lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u} then
       "netns-${n}-${u}"
     else if lib.hasSuffix ".target" u && ns.harvestedTargets ? ${lib.removeSuffix ".target" u} then
       "netns-${n}-${u}"
     else
-      {
-        "network-pre.target" = preTarget n;
-        "network.target" = onlineTarget n;
-        "network-online.target" = onlineTarget n;
-        "networking-scripted.target" = onlineTarget n;
-        "multi-user.target" = onlineTarget n;
-      }
-      .${u} or u;
+      u;
  
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
  
@@ -388,14 +383,17 @@ let
       )
     ) ns.harvested;
 
-  # A harvested target, rebuilt on the host like a harvested service.
+  # A harvested target, rebuilt on the host like a harvested service. One
+  # that maps to a special target (network.target) merges into the
+  # namespace's copy of it.
   harvestedTargetUnits =
     n: ns:
     lib.mapAttrs' (
       u: t:
-      lib.nameValuePair "netns-${n}-${u}" (
+      lib.nameValuePair (lib.removeSuffix ".target" (mapUnit n ns "${u}.target")) (
         {
-          inherit (t) description documentation;
+          description = lib.mkDefault t.description;
+          inherit (t) documentation;
           unitConfig = removeAttrs t.unitConfig derivedUnitKeys;
         }
         // lib.genAttrs depOptions (o: map (mapUnit n ns) t.${o})
@@ -494,15 +492,9 @@ let
           internal = true;
           default =
             lib.mapAttrs' (u: _: lib.nameValuePair u "netns-${name}-${u}") config.harvested
-            // lib.mapAttrs' (
-              u: _: lib.nameValuePair "${u}.target" "netns-${name}-${u}.target"
-            ) config.harvestedTargets
-            // {
-              "network-pre.target" = preTarget name;
-              "network.target" = onlineTarget name;
-              "network-online.target" = onlineTarget name;
-              "networking-scripted.target" = onlineTarget name;
-            };
+            // removeAttrs (lib.genAttrs (
+              lib.attrNames (specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
+            ) (mapUnit name config)) [ "multi-user.target" ];
           description = ''
             Unit names in the nested evaluation (services without `.service`, targets with
             `.target`) -> unit names on the host. The same renaming harvested units'
@@ -582,7 +574,9 @@ let
  
   consumer = n: {
     bindsTo = [ (anchor n) ];
-    wants = [ (onlineTarget n) ];
+    # The whole namespace, including its firewall, not only what's needed
+    # to be online.
+    wants = [ (upTarget n) ];
     after = [
       (anchor n)
       (onlineTarget n)
@@ -702,8 +696,8 @@ in
               };
               "netns-${n}-sysctl-links" = sysctlUnit n ns "links" (lib.filterAttrs (k: _: isLinkKey k) (nsSysctl ns)) {
                 after = [ (preTarget n) ];
-                before = [ (onlineTarget n) ];
-                wantedBy = [ (onlineTarget n) ];
+                before = [ (networkTarget n) ];
+                wantedBy = [ (networkTarget n) ];
               };
             }
             // lib.mapAttrs' (
@@ -806,27 +800,49 @@ in
           ) enabled
         );
  
+        # The namespace's copies of root's targets, in root's order:
+        # pre -> network -> online, and up (multi-user.target) wanting it all.
+        # A target is implicitly after the units it wants, so each one waits
+        # for what upstream hangs off its root counterpart.
         systemd.targets = lib.mkMerge (
-          lib.mapAttrsToList (n: ns: harvestedTargetUnits n ns // {
-            "netns-${n}-pre" = {
-              description = "Before netns ${n} links are configured";
-              bindsTo = [ (anchor n) ];
-              after = [ (anchor n) ];
-            };
-            "netns-${n}-online" = {
-              description = "netns ${n} is configured";
-              wantedBy = [ "multi-user.target" ];
-              wants = [ (preTarget n) ];
-              bindsTo = [ (anchor n) ];
-              after = [
-                (anchor n)
-                (preTarget n)
-                "netns-${n}-sysctl-links.service"
-              ]
-              ++ map (u: "${u}.service") (lib.attrNames (harvestedServices n ns))
-              ++ map (u: "${u}.target") (lib.attrNames (harvestedTargetUnits n ns));
-            };
-          }) enabled
+          lib.concatLists (
+            lib.mapAttrsToList (n: ns: [
+              (harvestedTargetUnits n ns)
+              {
+                "netns-${n}-pre" = {
+                  description = "Before netns ${n} links are configured";
+                  bindsTo = [ (anchor n) ];
+                  after = [ (anchor n) ];
+                };
+                "netns-${n}-network" = {
+                  description = "netns ${n} network";
+                  # The namespace's links hang off pre.
+                  wants = [ (preTarget n) ];
+                  bindsTo = [ (anchor n) ];
+                  after = [
+                    (anchor n)
+                    (preTarget n)
+                  ];
+                };
+                "netns-${n}-online" = {
+                  description = "netns ${n} is online";
+                  wants = [ (networkTarget n) ];
+                  bindsTo = [ (anchor n) ];
+                  after = [
+                    (anchor n)
+                    (networkTarget n)
+                  ];
+                };
+                "netns-${n}" = {
+                  description = "netns ${n} is up";
+                  wantedBy = [ "multi-user.target" ];
+                  wants = [ (onlineTarget n) ];
+                  bindsTo = [ (anchor n) ];
+                  after = [ (anchor n) ];
+                };
+              }
+            ]) enabled
+          )
         );
  
         systemd.tmpfiles.rules = lib.mapAttrsToList (n: _: "d /run/nixos/netns/${n}/network 0755 root root -") enabled;

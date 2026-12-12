@@ -82,7 +82,7 @@ pkgs.testers.runNixOSTest {
 
 
       def namespace_up(ruleset_port: int) -> None:
-          machine.wait_for_unit("netns-lc-online.target")
+          machine.wait_for_unit("netns-lc.target")
           machine.wait_for_unit("probe.service")
           assert ns_of("probe.service") == "lc", "probe isn't in netns lc"
           machine.succeed("ip -n lc -br link show lo | grep -w UP")
@@ -123,7 +123,7 @@ pkgs.testers.runNixOSTest {
           machine.succeed("systemd-run --unit=stray ${ip} netns exec lc ${sleep} infinity")
           machine.wait_for_unit("stray.service")
           machine.succeed("systemctl stop netns@lc.service")
-          not_stopped = {u: s for u in lifecycle + ["netns-lc-online.target"] if (s := state(u)) != "inactive"}
+          not_stopped = {u: s for u in lifecycle + ["netns-lc.target", "netns-lc-online.target"] if (s := state(u)) != "inactive"}
           assert not not_stopped, f"not stopped cleanly: {not_stopped}"
           machine.fail("test -e /run/netns/lc")
           machine.succeed("ip link show eth1")
@@ -136,7 +136,7 @@ pkgs.testers.runNixOSTest {
 
       with subtest("start: an existing /run/netns/lc is reused"):
           machine.succeed("ip netns add lc", "ip -n lc link add marker0 type dummy")
-          machine.succeed("systemctl start netns-lc-online.target probe.service")
+          machine.succeed("systemctl start netns-lc.target probe.service")
           namespace_up(8081)
           machine.succeed("ip -n lc link show marker0")
     '';

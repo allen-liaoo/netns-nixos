@@ -116,7 +116,7 @@ pkgs.testers.runNixOSTest {
 
 
     machine.start()
-    for unit in ["netns-gw-online.target", "netns-lan-online.target", "open-8080.service", "closed-8081.service", "whoami.service"]:
+    for unit in ["netns-gw.target", "netns-lan.target", "open-8080.service", "closed-8081.service", "whoami.service"]:
         machine.wait_for_unit(unit)
 
     with subtest("gw's firewall opens 8080 and drops 8081"):

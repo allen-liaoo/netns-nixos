@@ -101,7 +101,7 @@ pkgs.testers.runNixOSTest {
 
 
     machine.start()
-    for unit in ["netns-dns-online.target", "netns-dns-nsncd.service", "ns-dns.service", "host-dns.service", "client.service"]:
+    for unit in ["netns-dns.target", "netns-dns-nsncd.service", "ns-dns.service", "host-dns.service", "client.service"]:
         machine.wait_for_unit(unit)
 
     with subtest("the attached service sees the namespace's resolv.conf"):

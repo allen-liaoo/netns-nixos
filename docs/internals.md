@@ -29,7 +29,8 @@ New services that upstream adds to these files, such as `<n>-fou-encap` for `net
 
 Anything else the user's `config` enables produces a warning at evaluation time, for example `services.openssh.enable = true` inside `config`. To tell those services apart from what NixOS enables anyway, the module compares against a **baseline**: one nested evaluation with no user modules, shared by all namespaces. The warning also catches upstream moving networking code into a file this list doesn't know about.
 
-- **Dependencies are renamed.** Harvested services get the `netns-<ns>-` prefix; `network-pre.target` becomes `netns-<ns>-pre.target`, and `network.target`, `network-online.target`, `networking-scripted.target` and `multi-user.target` become `netns-<ns>-online.target`. Every harvested service is bound to `netns@<ns>.service`.
+- **Targets are harvested too**, by the same provenance: `wireguard-<if>.target` (the only thing that pulls in `wireguard-<if>.service`), `networking-scripted.target`, and upstream's additions to `network.target`.
+- **Dependencies are renamed.** Harvested services and targets get the `netns-<ns>-` prefix. The root targets upstream's units hang off become the namespace's own copies, in root's order, so each keeps its meaning: `network-pre.target` → `netns-<ns>-pre.target`, `network.target` → `netns-<ns>-network.target`, `network-online.target` → `netns-<ns>-online.target`, and `multi-user.target` → `netns-<ns>.target`. Every harvested unit is bound to `netns@<ns>.service`.
 - **`NetworkNamespacePath=` is added.** Everything the upstream scripts do to the network goes through netlink (`ip`, `nft`, `wg`) and `/proc/sys/net`, which the kernel scopes to the caller's namespace, so the scripts work unchanged.
 - **Hard-coded paths are redirected.** `/run/nixos/network` is bind-mounted from `/run/nixos/netns/<ns>/network`. `RuntimeDirectory=` and `StateDirectory=` entries are moved under `nixos-netns/<ns>/` and bind-mounted back to their original paths, so each namespace gets its own `/run/nftables/deletions.nft`, dhcpcd state and so on.
 - **Unit flags are kept.** `restartIfChanged`, `reloadIfChanged` and the other `X-` flags are copied, so `nixos-rebuild switch` reloads the namespace's nftables in place, exactly as it does on root.
@@ -54,17 +55,19 @@ For a namespace `<ns>`:
 | `netns-<ns>-sysctl.service` | Global `net.*` sysctls, applied before links come up |
 | `netns-<ns>-veth-<ifname>.service` | Creates a veth pair, after the namespace's firewall is loaded |
 | `netns-<ns>-move-<nic>.service` | Moves a root interface listed in `interfaces` in, after the namespace's firewall is loaded, and back to root when stopped |
-| `netns-<ns>-pre.target` | Reached when links exist; addressing starts after it |
-| `netns-<ns>-<service>.service` | Harvested upstream services (`nftables`, `network-addresses-*`, …) |
+| `netns-<ns>-pre.target` | The namespace's `network-pre.target`: reached when links exist; addressing starts after it |
+| `netns-<ns>-<service>.service`, `netns-<ns>-<target>.target` | Harvested upstream services (`nftables`, `network-addresses-*`, …) and targets (`wireguard-<if>`, …) |
 | `netns-<ns>-sysctl-links.service` | Per-link `net.ipv{4,6}.conf.<link>.*` sysctls, applied after links exist |
+| `netns-<ns>-network.target` | The namespace's `network.target` |
 | `netns-<ns>-nsncd.service` | A per-namespace nsncd, only when the host uses nsncd |
-| `netns-<ns>-online.target` | The namespace is fully configured; consumers order after it |
+| `netns-<ns>-online.target` | The namespace's `network-online.target`; consumers order after it |
+| `netns-<ns>.target` | The namespace's `multi-user.target`: everything in it is up. Wanted by root's `multi-user.target` and by consumers |
 
 It also writes `/etc/netns/<ns>/resolv.conf` when `nameservers` is non-empty.
 
 ## Consumers
 
-A service with `networkNamespace = "<ns>"` gets `NetworkNamespacePath=`, is bound to `netns@<ns>.service`, and is ordered after `netns-<ns>-online.target`. It also sees what the namespace's services see: the `resolv.conf` and nsncd socket (see DNS below), and the per-namespace copies of every harvested service's `RuntimeDirectory=` and `StateDirectory=`. For example, `/run/dhcpcd` is bind-mounted from `/run/nixos-netns/<ns>/dhcpcd`, so `dhcpcd -U` run from a consumer talks to the namespace's dhcpcd. A directory that doesn't exist yet is skipped (`BindPaths=-…`).
+A service with `networkNamespace = "<ns>"` gets `NetworkNamespacePath=`, is bound to `netns@<ns>.service`, pulls in `netns-<ns>.target` (so the namespace's firewall loads even when the consumer is started alone), and is ordered after `netns-<ns>-online.target`. It also sees what the namespace's services see: the `resolv.conf` and nsncd socket (see DNS below), and the per-namespace copies of every harvested service's `RuntimeDirectory=` and `StateDirectory=`. For example, `/run/dhcpcd` is bind-mounted from `/run/nixos-netns/<ns>/dhcpcd`, so `dhcpcd -U` run from a consumer talks to the namespace's dhcpcd. A directory that doesn't exist yet is skipped (`BindPaths=-…`).
 
 ## Moved interfaces
 
@@ -152,7 +155,7 @@ Most limitations come from one fact: **only `systemd.services` crosses from the 
 | `boot.kernelModules`, `boot.extraModprobeConfig` | `wireguard`, `fou`, `tun`, `sit`, `gre`, `bonding`, conntrack helpers | Dropped; most of these modules autoload when netlink first asks for them |
 | `boot.kernel.sysctl` (non-`net.*`) | — | Dropped on purpose: only `net.*` is per namespace |
 
-`mapUnit` renames only five targets (`network-pre`, `network`, `network-online`, `networking-scripted`, `multi-user`) and the harvested services. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on.
+`mapUnit` renames only four root targets (`network-pre`, `network`, `network-online`, `multi-user`) and the harvested services and targets. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on.
 
 `BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf** sees the host's paths. `PIDFile=` under a redirected `RuntimeDirectory=` is rewritten to the per-namespace path (dhcpcd's `/run/dhcpcd/pid` becomes `/run/nixos-netns/<ns>/dhcpcd/pid`); other settings such as `ConditionPathExists=` aren't.
 
