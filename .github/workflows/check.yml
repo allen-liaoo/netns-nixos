@@ -31,7 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: nix eval --json .#checks --apply 'builtins.mapAttrs (_: c: c.eval.drvPath)'
+      - run: |
+          nix eval --json .#checks --apply 'builtins.mapAttrs (_: c: c.eval.drvPath)'
       - id: matrix
         run: echo "matrix=$(nix eval --json .#githubActions.matrix)" >> "$GITHUB_OUTPUT"
 
