@@ -196,7 +196,7 @@ let
 in
 {
   scripted = suite (
-    import "${pkgs.path}/nixos/tests/networking/networkd-and-scripted.nix" {
+    import (pkgs.path + "/nixos/tests/networking/networkd-and-scripted.nix") {
       inherit pkgs;
       inherit (pkgs.stdenv.hostPlatform) system;
       networkd = false;
