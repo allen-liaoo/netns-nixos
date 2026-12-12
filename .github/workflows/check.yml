@@ -20,13 +20,16 @@ permissions:
   contents: read
 
 jobs:
-  # Evaluates every check on every system, then builds the quick eval check.
+  # Evaluates the quick eval check on every system, then builds it. Not
+  # `nix flake check`, which would also evaluate every VM test on every
+  # system (most of an hour); the VM test jobs evaluate x86_64's as they
+  # build them.
   eval:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: nix flake check --no-build --all-systems
+      - run: nix eval --json .#checks --apply 'builtins.mapAttrs (_: c: c.eval.drvPath)'
       - run: nix build -L .#checks.x86_64-linux.eval
 
   # Builds and runs the VM tests, one job per kind: this module's own
