@@ -9,18 +9,19 @@ permissions:
   contents: read
 
 jobs:
-  # Evaluates every check on every system without building anything.
+  # Evaluates every check on every system, then builds the quick eval check.
   eval:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       - run: nix flake check --no-build --all-systems
+      - run: nix build -L .#checks.x86_64-linux.eval
 
-  # Builds and runs this system's checks, including the upstream VM tests.
+  # Builds and runs the upstream VM tests (the upstream-* checks).
   # GitHub's x86_64 Linux runners have KVM, but it's root-only by default.
   # (GitHub's arm64 runners have no KVM, so aarch64's VM tests aren't run here.)
-  build-x86_64-linux:
+  upstream-tests-x86_64-linux:
     runs-on: ubuntu-latest
     steps:
       - name: Allow access to /dev/kvm
@@ -34,4 +35,9 @@ jobs:
         with:
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
-      - run: nix flake check -L
+      - name: Build upstream VM tests
+        run: |
+          checks=$(nix eval --raw .#checks.x86_64-linux --apply '
+            c: toString (map (n: ".#checks.x86_64-linux.${n}")
+              (builtins.filter (n: builtins.match "upstream-.*" n != null) (builtins.attrNames c)))')
+          nix build -L --keep-going $checks
