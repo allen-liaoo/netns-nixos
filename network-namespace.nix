@@ -34,7 +34,9 @@ let
   useNsncd = config.services.nscd.enable && config.services.nscd.enableNsncd;
  
   # ------------------------------------------------------- nested evaluation
- 
+
+  nestedBase = import ./nested-base.nix { inherit lib; };
+
   evalNs =
     n: defs:
     (import "${modulesPath}/../lib/eval-config.nix" {
@@ -46,24 +48,14 @@ let
         "config"
       ];
       modules = [
+        nestedBase.required
+        nestedBase.defaults
         {
           # Share the host's package set: no second nixpkgs evaluation, and
           # harvested units reference the same store paths as the host.
           nixpkgs.pkgs = pkgs;
-          # The scripted backend then skips udev .device dependencies, which
-          # never appear for links inside a namespace (udev only sees root).
-          boot.isContainer = true;
           system.stateVersion = config.system.stateVersion;
           networking.hostName = lib.mkDefault config.networking.hostName;
-          networking.useDHCP = lib.mkDefault false;
-          networking.nftables.enable = lib.mkDefault true;
-          # resolvconf would write the host's /etc/resolv.conf.
-          networking.resolvconf.enable = lib.mkDefault false;
-          # devconf_inherit_init_net=0: a new namespace copies root's IPv4
-          # conf/{all,default}. Reset forwarding at mkDefault, so upstream
-          # modules that need it (networking.nat: mkOverride 99) still win.
-          boot.kernel.sysctl."net.ipv4.conf.all.forwarding" = lib.mkDefault false;
-          boot.kernel.sysctl."net.ipv4.conf.default.forwarding" = lib.mkDefault false;
         }
       ]
       ++ defs;

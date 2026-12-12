@@ -2,11 +2,15 @@
 
 ## Nested evaluation and its defaults
 
-Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eval-config.nix` the same way `containers.<name>.config` does. It shares the host's `pkgs`, so store paths match and no second nixpkgs is evaluated. It sets a few defaults:
+Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eval-config.nix` the same way `containers.<name>.config` does. It shares the host's `pkgs`, so store paths match and no second nixpkgs is evaluated. Its defaults live in `nested-base.nix`, in two groups.
+
+`required`, which any configuration needs inside a namespace:
 
 - `boot.isContainer = true`, so the scripted backend drops udev `.device` deps (udev in root never sees links inside another namespace),
-- `useDHCP = false`, `nftables.enable = true` and `resolvconf.enable = false`, all at `mkDefault`,
+- `resolvconf.enable = false` at `mkDefault`, because resolvconf would write the host's `/etc/resolv.conf`,
 - IPv4 forwarding reset to off at `mkDefault`, because a new namespace copies root's IPv4 `conf/{all,default}`. `networking.nat` still wins.
+
+`defaults`, this module's choices for namespaces you declare: `useDHCP = false` and `nftables.enable = true`, both at `mkDefault`. The upstream-test harness applies only `required`, so upstream tests keep their own backend choices.
 
 ## How services are harvested
 
