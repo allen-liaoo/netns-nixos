@@ -60,16 +60,66 @@ Each namespace's `config` is evaluated as a nested NixOS configuration, the same
 
 See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults, how services are harvested, the generated units and the DNS handling.
 
-## Limitations
+## Supported options
 
-- **`config` is a whole NixOS configuration, but only networking services are harvested.** Setting `services.openssh.enable` there does nothing except produce a warning. Run non-networking services on the host with `systemd.services.<name>.networkNamespace`.
-- **No MAC, MTU or Wake-on-LAN.** Those come from udev `.link` files, which never apply inside a namespace. Set MTU with `networking.localCommands` in `config`.
-- **`openFirewall` in host modules opens the root firewall.** Put the ports in the namespace's `config.networking.firewall` instead.
-- **Per-namespace DHCP is untested.** dhcpcd is harvested with its directories redirected, but its hook writes `/etc/resolv.conf`, which is a read-only bind, so it fails rather than leaking.
-- **Not supported:** RSTP bridges (they need `mstpd` in the namespace), Open vSwitch (one global daemon), and the bridge script's libvirt reattach.
-- **Not yet implemented:** moving physical NICs or Wi-Fi into a namespace, port forwards from root, socket units and containers attached by name, ifstate as a backend, and assertions for veth name length.
-- **Teardown:** `ip netns delete` only unmounts the namespace file. Processes that are still running keep the namespace alive, and physical NICs return to root only when the last reference goes away.
-- **Evaluation cost:** one extra lazy NixOS evaluation per namespace, the same trade-off declarative containers make.
+- ✅ **Supported:** works, and has been checked at evaluation time.
+- 🚧 **Not yet supported:** planned, or expected to work but not checked. Don't rely on it yet.
+- ❌ **Not supported:** out of scope.
+
+### Inside `networking.namespaces.<name>.config`
+
+| Option | Status | Notes |
+|---|---|---|
+| `networking.interfaces.<n>.ipv4`/`ipv6` (`addresses`, `routes`) | ✅ | |
+| `networking.defaultGateway`, `networking.defaultGateway6` | ✅ | |
+| `networking.interfaces.<n>.proxyARP`, `networking.enableIPv6`, `networking.tempAddresses` | ✅ | |
+| `networking.interfaces.<n>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Silently ignored. Set MTU with `networking.localCommands` |
+| `networking.interfaces.<n>.virtual` (tun/tap) | 🚧 | |
+| `networking.bridges`, `vlans`, `bonds`, `macvlans`, `ipvlans` | 🚧 | Parent and member links must be in the same namespace |
+| `networking.bridges.<n>.rstp` | ❌ | |
+| `networking.sits`, `ipips`, `greTunnels` | 🚧 | |
+| `networking.fooOverUDP` | ✅ | |
+| `networking.vswitches` | ❌ | |
+| `networking.firewall.*` | ✅ | Separate from the host's firewall |
+| `networking.firewall.*` with `networking.nftables.enable = false` (iptables) | 🚧 | |
+| `networking.nftables.tables`, `networking.nftables.ruleset` | ✅ | Reloads in place on `nixos-rebuild switch` |
+| `networking.nat.*` | ✅ | |
+| `networking.wireguard.interfaces` | ✅ | The tunnel's socket is inside the namespace too. To keep it on the host, see `interfaceNamespace` below |
+| `networking.wg-quick.interfaces` | 🚧 | |
+| `networking.localCommands` | ✅ | For anything without an option, such as `ip rule`, extra routing tables or MTU |
+| `networking.nameservers`, `networking.search` | ✅ | Used by services attached to the namespace. `networking.domain` is ignored |
+| `networking.hosts`, `networking.extraHosts` | 🚧 | Services in the namespace see the host's `/etc/hosts` |
+| `networking.useDHCP`, `networking.interfaces.<n>.useDHCP` | 🚧 | DNS servers from DHCP aren't used |
+| `boot.kernel.sysctl."net.*"` | ✅ | Other keys are ignored |
+| `networking.hostName` | ❌ | Ignored; a network namespace shares the host's hostname |
+| `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager` | ❌ | |
+| `networking.ifstate` | 🚧 | |
+| `networking.wireless`, `networking.wireless.iwd` | 🚧 | |
+| `services.resolved` | ❌ | |
+| Any other `services.*` or `systemd.services.*` | ❌ | Ignored, with a warning. Run the service on the host with `systemd.services.<name>.networkNamespace` |
+
+### On the host
+
+| Option | Status | Notes |
+|---|---|---|
+| `systemd.services.<name>.networkNamespace` | ✅ | Added by this module |
+| `networking.interfaces.<veth peer>` | ✅ | Configure the host's end of a veth as usual |
+| `networking.wireguard.interfaces.<i>.interfaceNamespace` | ✅ | The tunnel's socket stays on the host and the interface goes in the namespace (the [wireguard.com/netns](https://www.wireguard.com/netns/) pattern) |
+| `services.nscd` | ✅ | Lookups from the namespace resolve inside it |
+| `services.nscd.enableNsncd = false` | 🚧 | DNS lookups from the namespace leak to the host |
+| `services.resolved` | ✅ | Set `nameservers` in the namespace; it can't use the host's resolver |
+| `networking.useNetworkd`, `networking.networkmanager` | 🚧 | Expected to work alongside namespaces, but untested |
+| `systemd.sockets.<name>.networkNamespace` | 🚧 | |
+| `containers.<name>.networkNamespace` | 🚧 | |
+| podman, `virtualisation.oci-containers`, QEMU taps | 🚧 | |
+| `<service>.openFirewall` | ❌ | Opens the host's firewall. Put the ports in the namespace's `config.networking.firewall` instead |
+
+### Other limitations
+
+- **Not yet implemented:** moving physical NICs or Wi-Fi into a namespace, port forwards from the host into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
+- **Interface names over 15 characters** (the Linux limit) aren't caught at evaluation; they fail at boot.
+- **Teardown:** a namespace stays alive while processes still use it, and physical NICs only return to the host once it's gone.
+- **Evaluation cost:** each namespace adds a NixOS evaluation, much like a declarative container does.
 
 ## Status
 
