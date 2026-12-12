@@ -1,0 +1,111 @@
+# Evaluation-only check: evaluates a host with one namespace and checks
+# which services are harvested and which are warned about. It builds only a
+# small JSON file, not the units or the system.
+{
+  nixpkgs,
+  system,
+  module,
+}:
+let
+  inherit (nixpkgs) lib;
+  pkgs = nixpkgs.legacyPackages.${system};
+
+  sys = nixpkgs.lib.nixosSystem {
+    inherit system;
+    modules = [
+      module
+      {
+        system.stateVersion = "26.11";
+        boot.loader.grub.enable = false;
+        fileSystems."/" = {
+          device = "/dev/null";
+          fsType = "ext4";
+        };
+        networking.nftables.enable = true;
+
+        networking.namespaces.vpn = {
+          veths.ve-vpn.peer.name = "ve-vpn-host";
+          config = {
+            networking.interfaces.ve-vpn.ipv4.addresses = [
+              {
+                address = "10.250.0.2";
+                prefixLength = 30;
+              }
+            ];
+            networking.defaultGateway = {
+              address = "10.250.0.1";
+              interface = "ve-vpn";
+            };
+            networking.firewall.allowedTCPPorts = [ 8080 ];
+            networking.nat = {
+              enable = true;
+              internalInterfaces = [ "ve-lab" ];
+              externalInterface = "wg0";
+            };
+            networking.fooOverUDP.fou0 = {
+              port = 9001;
+              protocol = 4;
+            };
+            networking.wireguard.interfaces.wg0 = {
+              ips = [ "10.64.0.2/32" ];
+              privateKeyFile = "/run/keys/wg0";
+              peers = [ ];
+            };
+            networking.nameservers = [ "10.64.0.1" ];
+            # Not a networking service: must be warned about, not harvested.
+            systemd.services.foo = {
+              script = "true";
+              wantedBy = [ "multi-user.target" ];
+            };
+          };
+        };
+
+        networking.interfaces.ve-vpn-host.ipv4.addresses = [
+          {
+            address = "10.250.0.1";
+            prefixLength = 30;
+          }
+        ];
+        systemd.services.torrent = {
+          script = "sleep infinity";
+          networkNamespace = "vpn";
+        };
+      }
+    ];
+  };
+
+  cfg = sys.config;
+  harvested = lib.attrNames cfg.networking.namespaces.vpn.harvested;
+  failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions);
+
+  expectedHarvest = [
+    "fou0-fou-encap"
+    "network-addresses-ve-vpn"
+    "nftables"
+    "wireguard-wg0"
+  ];
+
+  checks = [
+    (lib.assertMsg (failedAssertions == [ ]) "failed assertions: ${lib.concatStringsSep "; " failedAssertions}")
+    (lib.assertMsg (harvested == expectedHarvest) "harvested ${toString harvested}, expected ${toString expectedHarvest}")
+    (lib.assertMsg (lib.any (lib.hasInfix "foo.service") cfg.warnings) "no warning about foo.service")
+    (lib.assertMsg (!lib.elem "foo" harvested) "foo was harvested")
+    (lib.assertMsg (
+      cfg.systemd.services.torrent.serviceConfig.NetworkNamespacePath == "/run/netns/vpn"
+    ) "torrent isn't attached to the namespace")
+  ];
+in
+assert lib.all lib.id checks;
+pkgs.writeText "netns-eval-check.json" (
+  builtins.toJSON {
+    inherit harvested;
+    inherit (cfg) warnings;
+    # Forces evaluation of every unit this module generates, plus the
+    # consumer, without making the check build them. Not the whole system:
+    # on some platforms (armv6l, armv7l, powerpc64le) nixpkgs' default NixOS
+    # system doesn't evaluate, for reasons unrelated to this module.
+    units = map (u: builtins.unsafeDiscardStringContext cfg.systemd.units.${u}.unit.drvPath) (
+      lib.filter (u: lib.hasPrefix "netns" u || u == "torrent.service") (lib.attrNames cfg.systemd.units)
+    );
+  }
+)
