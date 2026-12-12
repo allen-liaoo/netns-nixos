@@ -538,7 +538,13 @@ in
         systemd.services."netns@" = {
           description = "Network namespace %i";
           restartIfChanged = false;
-          after = [ "systemd-sysctl.service" ];
+          # `ip netns add` uses /var/run/netns. /var/run is a symlink that
+          # systemd-tmpfiles-setup creates, so on a fresh or ephemeral root
+          # it doesn't exist before that.
+          after = [
+            "systemd-sysctl.service"
+            "systemd-tmpfiles-setup.service"
+          ];
           before = [ "shutdown.target" ];
           conflicts = [ "shutdown.target" ];
           unitConfig.DefaultDependencies = false;
