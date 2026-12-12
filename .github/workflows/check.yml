@@ -29,11 +29,17 @@ jobs:
       - run: nix flake check --no-build --all-systems
       - run: nix build -L .#checks.x86_64-linux.eval
 
-  # Builds and runs the upstream VM tests (the upstream-* checks).
+  # Builds and runs the VM tests, one job per kind: this module's own
+  # (the netns-* checks) and upstream's (the upstream-* checks).
   # GitHub's x86_64 Linux runners have KVM, but it's root-only by default.
   # (GitHub's arm64 runners have no KVM, so aarch64's VM tests aren't run here.)
-  upstream-tests-x86_64-linux:
+  vm-tests-x86_64-linux:
+    name: ${{ matrix.tests }} VM tests (x86_64-linux)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [netns, upstream]
     steps:
       - name: Allow access to /dev/kvm
         run: |
@@ -46,9 +52,9 @@ jobs:
         with:
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
-      - name: Build upstream VM tests
+      - name: Build ${{ matrix.tests }} VM tests
         run: |
           checks=$(nix eval --raw .#checks.x86_64-linux --apply '
             c: toString (map (n: ".#checks.x86_64-linux.${n}")
-              (builtins.filter (n: builtins.match "upstream-.*" n != null) (builtins.attrNames c)))')
+              (builtins.filter (n: builtins.match "${{ matrix.tests }}-.*" n != null) (builtins.attrNames c)))')
           nix build -L --keep-going $checks
