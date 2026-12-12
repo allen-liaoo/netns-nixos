@@ -1,0 +1,38 @@
+# The nested NixOS evaluation of a namespace's `config`, the same mechanism
+# as containers.<name>.config. Plain functions, not a module.
+{ lib }:
+let
+  nestedBase = import ./base.nix { inherit lib; };
+in
+{
+  # The nested evaluation of namespace `n` with modules `defs`, for a host
+  # with `hostConfig`, `pkgs` and `modulesPath`.
+  evalNs =
+    {
+      hostConfig,
+      pkgs,
+      modulesPath,
+    }:
+    n: defs:
+    import "${modulesPath}/../lib/eval-config.nix" {
+      system = null;
+      prefix = [
+        "networking"
+        "namespaces"
+        n
+        "config"
+      ];
+      modules = [
+        nestedBase.required
+        nestedBase.defaults
+        {
+          # Share the host's package set: no second nixpkgs evaluation, and
+          # harvested units reference the same store paths as the host.
+          nixpkgs.pkgs = pkgs;
+          system.stateVersion = hostConfig.system.stateVersion;
+          networking.hostName = lib.mkDefault hostConfig.networking.hostName;
+        }
+      ]
+      ++ defs;
+    };
+}

@@ -1,0 +1,152 @@
+# Each namespace itself: the netns@ unit that creates it, its copy of root's
+# target chain, the units harvested from its nested evaluation, and the
+# nested evaluation's assertions and warnings.
+{
+  config,
+  lib,
+  pkgs,
+  modulesPath,
+  ...
+}:
+let
+  units = import ./lib/units.nix { inherit lib; };
+  nested = import ./lib/nested.nix { inherit lib; };
+  inherit (units) anchor preTarget networkTarget onlineTarget;
+
+  enabled = units.enabledNamespaces config.networking.namespaces;
+  ip = "${pkgs.iproute2}/bin/ip";
+
+  # The nested evaluation with no user modules. The base module only reads
+  # host-wide values, so one baseline serves every namespace. It is only
+  # used for the warning below.
+  baseline =
+    (nested.evalNs {
+      hostConfig = config;
+      inherit pkgs modulesPath;
+    } "_baseline" [ ]).config.systemd.services;
+
+  # Services the user's `config` enabled that are neither harvested nor part
+  # of the baseline: they would silently not run.
+  dropped =
+    ns:
+    lib.attrNames (
+      lib.filterAttrs (
+        u: svc: svc.enable && !(baseline.${u}.enable or false) && !(ns.harvested ? ${u})
+      ) ns.eval.config.systemd.services
+    );
+in
+{
+  config = lib.mkIf (enabled != { }) {
+    # Nested-evaluation assertions and warnings surface on the host.
+    assertions = lib.concatLists (
+      lib.mapAttrsToList (
+        n: ns: map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.eval.config.assertions
+      ) enabled
+    );
+    warnings = lib.concatLists (
+      lib.mapAttrsToList (
+        n: ns:
+        map (w: "networking.namespaces.${n}.config: ${w}") ns.eval.config.warnings
+        ++ map (m: "networking.namespaces.${n}.config: ${m}") ns.unsupported
+        ++ lib.optional (dropped ns != [ ]) (
+          "networking.namespaces.${n}.config enables services that don't run in the namespace: "
+          + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
+          + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.${n}.extraHarvest."
+        )
+      ) enabled
+    );
+
+    systemd.services = lib.mkMerge (
+      [
+        {
+          "netns@" = {
+            description = "Network namespace %i";
+            restartIfChanged = false;
+            # `ip netns add` uses /var/run/netns. /var/run is a symlink that
+            # systemd-tmpfiles-setup creates, so on a fresh or ephemeral root
+            # it doesn't exist before that.
+            after = [
+              "systemd-sysctl.service"
+              "systemd-tmpfiles-setup.service"
+            ];
+            before = [ "shutdown.target" ];
+            conflicts = [ "shutdown.target" ];
+            unitConfig.DefaultDependencies = false;
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = "${pkgs.writeShellScript "netns-up" ''
+                set -eu
+                ns="$1"; p="/run/netns/$ns"
+                if ! ${pkgs.util-linux}/bin/mountpoint -q "$p"; then
+                  ${pkgs.coreutils}/bin/rm -f "$p"
+                  ${ip} netns add "$ns"
+                fi
+                ${ip} -n "$ns" link set lo up
+              ''} %i";
+              ExecStop = "${pkgs.iproute2}/bin/ip netns delete %i";
+            };
+          };
+        }
+      ]
+      ++ lib.mapAttrsToList (
+        n: ns:
+        units.harvestedServices n ns
+        // {
+          "netns@${n}" = {
+            overrideStrategy = "asDropin";
+            wantedBy = [ "multi-user.target" ];
+          };
+        }
+      ) enabled
+    );
+
+    # The namespace's copies of root's targets, in root's order:
+    # pre -> network -> online, and up (multi-user.target) wanting it all.
+    # A target is implicitly after the units it wants, so each one waits
+    # for what upstream hangs off its root counterpart.
+    systemd.targets = lib.mkMerge (
+      lib.concatLists (
+        lib.mapAttrsToList (n: ns: [
+          (units.harvestedTargetUnits n ns)
+          {
+            "netns-${n}-pre" = {
+              description = "Before netns ${n} links are configured";
+              bindsTo = [ (anchor n) ];
+              after = [ (anchor n) ];
+            };
+            "netns-${n}-network" = {
+              description = "netns ${n} network";
+              # The namespace's links hang off pre.
+              wants = [ (preTarget n) ];
+              bindsTo = [ (anchor n) ];
+              after = [
+                (anchor n)
+                (preTarget n)
+              ];
+            };
+            "netns-${n}-online" = {
+              description = "netns ${n} is online";
+              wants = [ (networkTarget n) ];
+              bindsTo = [ (anchor n) ];
+              after = [
+                (anchor n)
+                (networkTarget n)
+              ];
+            };
+            "netns-${n}" = {
+              description = "netns ${n} is up";
+              wantedBy = [ "multi-user.target" ];
+              wants = [ (onlineTarget n) ];
+              bindsTo = [ (anchor n) ];
+              after = [ (anchor n) ];
+            };
+          }
+        ]) enabled
+      )
+    );
+
+    # Bind-mounted over /run/nixos/network in every harvested service.
+    systemd.tmpfiles.rules = lib.mapAttrsToList (n: _: "d /run/nixos/netns/${n}/network 0755 root root -") enabled;
+  };
+}

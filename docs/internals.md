@@ -2,7 +2,7 @@
 
 ## Nested evaluation and its defaults
 
-Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eval-config.nix` the same way `containers.<name>.config` does. It shares the host's `pkgs`, so store paths match and no second nixpkgs is evaluated. Its defaults live in `modules/base.nix`, in two groups.
+Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eval-config.nix` the same way `containers.<name>.config` does. It shares the host's `pkgs`, so store paths match and no second nixpkgs is evaluated. Its defaults live in `modules/lib/base.nix`, in two groups.
 
 `required`, which any configuration needs inside a namespace:
 
@@ -113,7 +113,7 @@ $ nix eval .#upstreamTests.scripted.expectedFailures.virtual.unsupported
 
 For each node of an upstream test, the same upstream configuration is evaluated twice, using the test's `extend`:
 
-- **As the namespace:** the upstream node plus `modules/base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
+- **As the namespace:** the upstream node plus `modules/lib/base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
 - **As the host:** the upstream node plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are. The adapter does four things:
   - It masks root's copy of every harvested service and gives the namespace copy (`netns-sut-dhcpcd`) the upstream name (`dhcpcd.service`) as a systemd alias. NixOS writes aliases after masks, so the alias takes the masked name's place.
   - It makes the test shell (`backdoor.service`) a namespace consumer, so every `machine.succeed()` runs in the namespace.

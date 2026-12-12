@@ -1,0 +1,31 @@
+# Host-level WireGuard with interfaceNamespace = <declared namespace>: the UDP
+# socket stays on the host and the interface goes in the namespace. This adds
+# the ordering upstream lacks. (WireGuard declared inside a namespace's
+# `config` is harvested instead and runs entirely in the namespace.)
+{ config, lib, ... }:
+let
+  units = import ./lib/units.nix { inherit lib; };
+  inherit (units) anchor preTarget;
+
+  enabled = units.enabledNamespaces config.networking.namespaces;
+in
+{
+  config = lib.mkIf (enabled != { }) {
+    systemd.services = lib.mkMerge (
+      lib.mapAttrsToList (
+        i: w:
+        let
+          n = w.interfaceNamespace;
+        in
+        lib.optionalAttrs (n != null && enabled ? ${n}) {
+          "wireguard-${i}" = {
+            bindsTo = [ (anchor n) ];
+            after = [ (anchor n) ] ++ lib.optional (enabled.${n}.harvested ? "nftables") "netns-${n}-nftables.service";
+            before = [ (preTarget n) ];
+            wantedBy = [ (preTarget n) ];
+          };
+        }
+      ) config.networking.wireguard.interfaces
+    );
+  };
+}

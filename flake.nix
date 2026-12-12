@@ -29,7 +29,7 @@
       ];
     in
     {
-      nixosModules.default = ./modules/netns.nix;
+      nixosModules.default = ./modules;
       nixosModules.network-namespaces = self.nixosModules.default;
 
       checks = forAllSystems (

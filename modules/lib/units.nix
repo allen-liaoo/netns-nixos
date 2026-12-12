@@ -1,0 +1,197 @@
+# How a namespace's units are named on the host, and how the nested
+# evaluation's units are rebuilt there. Plain functions, not a module.
+{ lib }:
+rec {
+  # The declared namespaces that are enabled.
+  enabledNamespaces = namespaces: lib.filterAttrs (_: ns: builtins.seq ns.name ns.enable) namespaces;
+
+  # Whether the host resolves names through nsncd, so each namespace gets its
+  # own.
+  useNsncd = config: config.services.nscd.enable && config.services.nscd.enableNsncd;
+
+  nsPath = n: "/run/netns/${n}";
+  # Every unit of a namespace is bound to this one.
+  anchor = n: "netns@${n}.service";
+  moveUnit = n: nic: "netns-${n}-move-${nic}";
+
+  preTarget = n: "netns-${n}-pre.target";
+  networkTarget = n: "netns-${n}-network.target";
+  onlineTarget = n: "netns-${n}-online.target";
+  upTarget = n: "netns-${n}.target";
+  # The root targets upstream's networking units hang off -> each namespace's
+  # own copy, with the same meaning: systemd's network targets
+  # (systemd.special(7)), and multi-user.target for "the namespace is up".
+  specialTargets = n: {
+    "network-pre.target" = preTarget n;
+    "network.target" = networkTarget n;
+    "network-online.target" = onlineTarget n;
+    "multi-user.target" = upTarget n;
+  };
+
+  # Unit names inside the nested evaluation -> names on the host.
+  mapUnit =
+    n: ns: u:
+    if specialTargets n ? ${u} then
+      (specialTargets n).${u}
+    else if lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u} then
+      "netns-${n}-${u}"
+    else if lib.hasSuffix ".target" u && ns.harvestedTargets ? ${lib.removeSuffix ".target" u} then
+      "netns-${n}-${u}"
+    else
+      u;
+
+  asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
+
+  # ------------------------------------------------------- rebuilding units
+  #
+  # A harvested service is rebuilt on the host from the nested evaluation's
+  # merged systemd.services.<u> value. We copy exactly the fields that
+  # systemd-lib's serviceToUnit/commonUnitText read to produce the unit file
+  # (unitConfig, serviceConfig, environment, the X-* flags, install lists),
+  # with two adjustments for fields the host would otherwise compute a second
+  # time:
+  #   - unitConfig keys that systemd-lib.nix derives from the high-level
+  #     options (after -> After, description -> Description, ...) are dropped;
+  #     the high-level options are passed instead, renamed, and the host
+  #     derives the keys again.
+  #   - environment.PATH was derived from `path`; it is kept with mkForce,
+  #     because the host would derive another one from its default path.
+  # `script`, `preStop`, ... are not passed: the copied serviceConfig.Exec*
+  # already points at the scripts the nested evaluation built.
+  # If upstream adds another derived field, evaluation fails with a conflict
+  # instead of silently producing a wrong unit.
+
+  derivedUnitKeys = [
+    "Requires"
+    "Wants"
+    "Upholds"
+    "After"
+    "Before"
+    "BindsTo"
+    "PartOf"
+    "Conflicts"
+    "Requisite"
+    "Description"
+    "Documentation"
+    "OnFailure"
+    "OnSuccess"
+  ];
+
+  depOptions = [
+    "after"
+    "before"
+    "wants"
+    "requires"
+    "bindsTo"
+    "partOf"
+    "conflicts"
+    "requisite"
+    "upholds"
+    "onFailure"
+    "onSuccess"
+    "wantedBy"
+    "requiredBy"
+    "upheldBy"
+  ];
+
+  harvestedServices =
+    n: ns:
+    lib.mapAttrs' (
+      u: svc:
+      let
+        sc = svc.serviceConfig;
+        runtimeDirs = asList (sc.RuntimeDirectory or [ ]);
+        stateDirs = asList (sc.StateDirectory or [ ]);
+        perNs = d: "nixos-netns/${n}/${d}";
+        # PID 1 reads PIDFile= itself, outside the service's bind mounts, so
+        # a PID file under a redirected RuntimeDirectory must name the
+        # per-namespace path. (dhcpcd: /run/dhcpcd/pid.)
+        redirectRun =
+          p:
+          let
+            hit = lib.findFirst (
+              d: lib.hasPrefix "/run/${d}/" p || lib.hasPrefix "/var/run/${d}/" p
+            ) null runtimeDirs;
+          in
+          if hit == null then
+            p
+          else
+            "/run/${perNs hit}/"
+            + lib.removePrefix "/run/${hit}/" (lib.removePrefix "/var/run/${hit}/" p);
+      in
+      lib.nameValuePair "netns-${n}-${u}" (
+        {
+          inherit (svc)
+            description
+            documentation
+            restartIfChanged
+            reloadIfChanged
+            stopIfChanged
+            notSocketActivated
+            aliases
+            ;
+          unitConfig = removeAttrs svc.unitConfig derivedUnitKeys;
+          environment =
+            removeAttrs svc.environment [ "PATH" ]
+            // lib.optionalAttrs (svc.environment ? PATH) { PATH = lib.mkForce svc.environment.PATH; };
+          serviceConfig =
+            removeAttrs sc [
+              "RuntimeDirectory"
+              "StateDirectory"
+              "BindPaths"
+              "BindReadOnlyPaths"
+            ]
+            // {
+              NetworkNamespacePath = nsPath n;
+              # Upstream scripts keep their literal /run and /var/lib paths;
+              # each namespace gets its own copy behind a bind mount.
+              BindPaths =
+                asList (sc.BindPaths or [ ])
+                ++ [ "/run/nixos/netns/${n}/network:/run/nixos/network" ]
+                ++ map (d: "/run/${perNs d}:/run/${d}") runtimeDirs
+                ++ map (d: "/var/lib/${perNs d}:/var/lib/${d}") stateDirs;
+              BindReadOnlyPaths =
+                asList (sc.BindReadOnlyPaths or [ ])
+                ++ lib.optional (ns.nameservers != [ ]) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
+            }
+            // lib.optionalAttrs (sc ? PIDFile) { PIDFile = redirectRun sc.PIDFile; }
+            // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
+            // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
+        }
+        // lib.genAttrs depOptions (o: map (mapUnit n ns) svc.${o})
+        // (
+          let
+            # Moved NICs: stand-in for the .device dependency upstream drops
+            # under boot.isContainer, so addresses come back if the NIC does.
+            nic = lib.removePrefix "network-addresses-" u;
+            moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
+          in
+          {
+            after = map (mapUnit n ns) svc.after ++ [ (anchor n) ] ++ moved;
+            bindsTo = map (mapUnit n ns) svc.bindsTo ++ [ (anchor n) ] ++ moved;
+          }
+        )
+      )
+    ) ns.harvested;
+
+  # A harvested target, rebuilt on the host like a harvested service. One
+  # that maps to a special target (network.target) merges into the
+  # namespace's copy of it.
+  harvestedTargetUnits =
+    n: ns:
+    lib.mapAttrs' (
+      u: t:
+      lib.nameValuePair (lib.removeSuffix ".target" (mapUnit n ns "${u}.target")) (
+        {
+          description = lib.mkDefault t.description;
+          inherit (t) documentation;
+          unitConfig = removeAttrs t.unitConfig derivedUnitKeys;
+        }
+        // lib.genAttrs depOptions (o: map (mapUnit n ns) t.${o})
+        // {
+          after = map (mapUnit n ns) t.after ++ [ (anchor n) ];
+          bindsTo = map (mapUnit n ns) t.bindsTo ++ [ (anchor n) ];
+        }
+      )
+    ) ns.harvestedTargets;
+}

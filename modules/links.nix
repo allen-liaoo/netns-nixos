@@ -1,0 +1,145 @@
+# The links this module creates or moves, since no upstream module can put a
+# link in another namespace: veth pairs (networking.namespaces.<name>.veths)
+# and existing host interfaces moved in (networking.namespaces.<name>.interfaces).
+{
+  config,
+  lib,
+  pkgs,
+  utils,
+  ...
+}:
+let
+  units = import ./lib/units.nix { inherit lib; };
+  inherit (units) anchor preTarget moveUnit;
+
+  enabled = units.enabledNamespaces config.networking.namespaces;
+  ip = "${pkgs.iproute2}/bin/ip";
+  # Links appear after the namespace's firewall is loaded.
+  nsNft = m: lib.optional (enabled.${m}.harvested ? "nftables") "netns-${m}-nftables.service";
+
+  veth =
+    n: v: veth:
+    let
+      peerNs = if veth.peer.namespace != null && enabled ? ${veth.peer.namespace} then veth.peer.namespace else null;
+      peerIp = if peerNs == null then ip else "${ip} -n ${peerNs}";
+    in
+    lib.nameValuePair "netns-${n}-veth-${v}" {
+      description = "veth ${v} (netns ${n}) <-> ${veth.peer.name}";
+      bindsTo = [ (anchor n) ] ++ lib.optional (peerNs != null) (anchor peerNs);
+      # Links appear after the firewall is loaded, before addresses.
+      after = [ (anchor n) "netns-${n}-sysctl.service" ] ++ nsNft n
+        ++ lib.optionals (peerNs != null) ([ (anchor peerNs) ] ++ nsNft peerNs);
+      before = [ (preTarget n) ] ++ (if peerNs == null then [ "network-pre.target" ] else [ (preTarget peerNs) ]);
+      wantedBy = [ (preTarget n) ] ++ lib.optional (peerNs != null) (preTarget peerNs);
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        ${ip} -n ${n} link del dev ${v} 2>/dev/null || true
+        ${peerIp} link del dev ${veth.peer.name} 2>/dev/null || true
+        ${ip} link add name ${v} netns ${n} type veth peer name ${veth.peer.name}${
+          lib.optionalString (peerNs != null) " netns ${peerNs}"
+        }
+      '';
+      preStop = "${ip} -n ${n} link del dev ${v} || true";
+    };
+
+  move =
+    n: nic:
+    let
+      dev = "sys-subsystem-net-devices-${utils.escapeSystemdPath nic}.device";
+    in
+    lib.nameValuePair (moveUnit n nic) {
+      description = "Move ${nic} into netns ${n}";
+      # Not bindsTo/requires: the root .device unit goes away as
+      # soon as the move succeeds.
+      wants = [ dev ];
+      bindsTo = [ (anchor n) ];
+      # Links appear after the firewall is loaded, before addresses.
+      after = [
+        dev
+        (anchor n)
+        "netns-${n}-sysctl.service"
+      ]
+      ++ nsNft n;
+      before = [ (preTarget n) ];
+      wantedBy = [ (preTarget n) ];
+      # A restart would bounce the NIC and drop its addresses.
+      restartIfChanged = false;
+      unitConfig.DefaultDependencies = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        # PID 1's namespace is root: hand the NIC back even if a
+        # stray process keeps the namespace alive.
+        ExecStop = "-${ip} -n ${n} link set dev ${nic} netns 1";
+      };
+      script = ''
+        if ${ip} -n ${n} link show dev ${nic} >/dev/null 2>&1; then
+          exit 0
+        fi
+        ${ip} link set dev ${nic} netns ${n}
+      '';
+    };
+
+  moves = lib.concatLists (lib.mapAttrsToList (n: ns: map (nic: { inherit n nic; }) ns.interfaces) enabled);
+  moved = map (m: m.nic) moves;
+in
+{
+  config = lib.mkIf (enabled != { }) {
+    systemd.services = lib.mkMerge (
+      lib.mapAttrsToList (
+        n: ns: lib.mapAttrs' (veth n) ns.veths // lib.listToAttrs (map (move n) ns.interfaces)
+      ) enabled
+    );
+
+    # Root's dhcpcd mustn't grab a NIC in the window before it's moved.
+    networking.dhcpcd.denyInterfaces = moved;
+
+    assertions =
+      lib.concatLists (
+        lib.mapAttrsToList (
+          n: ns:
+          lib.mapAttrsToList (v: veth: {
+            assertion = veth.peer.namespace == null || enabled ? ${veth.peer.namespace};
+            message = "networking.namespaces.${n}.veths.${v}.peer.namespace is not declared.";
+          }) ns.veths
+        ) enabled
+      )
+      ++ map (nic: {
+        assertion = lib.count (x: x == nic) moved == 1;
+        message = "${nic} is moved into more than one namespace: ${
+          lib.concatMapStringsSep ", " (m: m.n) (lib.filter (m: m.nic == nic) moves)
+        }.";
+      }) (lib.unique moved)
+      ++ map (m: {
+        assertion =
+          !(enabled.${m.n}.veths ? ${m.nic})
+          && !lib.any (v: v.peer.name == m.nic) (lib.attrValues enabled.${m.n}.veths);
+        message = "networking.namespaces.${m.n}: ${m.nic} is both moved in (interfaces) and a veth name.";
+      }) moves;
+
+    # The kernel drops a link's addresses and routes when it moves.
+    warnings = map (
+      m:
+      "networking.interfaces.${m.nic} has addresses, routes or DHCP on the host, but ${m.nic} is moved into netns ${m.n}. Configure them in networking.namespaces.${m.n}.config.networking.interfaces.${m.nic}."
+    ) (
+      lib.filter (
+        m:
+        let
+          i = config.networking.interfaces.${m.nic} or null;
+        in
+        i != null
+        && (
+          i.ipv4.addresses != [ ]
+          || i.ipv6.addresses != [ ]
+          || i.ipv4.routes != [ ]
+          || i.ipv6.routes != [ ]
+          || i.useDHCP == true
+        )
+      ) moves
+    );
+  };
+}

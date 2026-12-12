@@ -1,4 +1,5 @@
-# Defaults for a namespace's nested NixOS evaluation.
+# Defaults for a namespace's nested NixOS evaluation: modules for the nested
+# evaluation (see nested.nix), not for the host.
 #
 # `required` is what any configuration needs to work inside a network
 # namespace. `defaults` is this module's choice for user-declared
