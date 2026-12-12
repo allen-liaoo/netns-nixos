@@ -48,10 +48,10 @@
           lib.genAttrs' [ "lifecycle" "firewall" "dns" ] (
             name:
             lib.nameValuePair "netns-${name}" (
-              import ./tests/${name}.nix {
+              import ./tests/vm.nix {
                 pkgs = nixpkgs.legacyPackages.${system};
                 module = self.nixosModules.default;
-              }
+              } ./tests/${name}.nix
             )
           )
           // {

@@ -11,7 +11,8 @@
 #     (backdoor.service) as a namespace consumer, and attaches the node's
 #     other services to the namespace.
 # Upstream's test script then runs unchanged, except that network target
-# names in its commands are rewritten from the module's unitMap.
+# names in its commands are rewritten from the module's unitMap. After it,
+# ../no-ordering-cycles.py checks the journal, as in this module's own tests.
 #
 # Whether a case is expected to pass comes from the module's `unsupported`
 # checks.
@@ -162,6 +163,7 @@ let
                   ) config.nodes
                 )
                 + test.config.testScriptString
+                + builtins.readFile ../no-ordering-cycles.py
               );
             }
           )
