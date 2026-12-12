@@ -201,6 +201,11 @@ let
       ) (lib.filterAttrs (_: t: t.config.nodes != { }) tests);
     in
     {
+      # Every case, whether it's expected to pass or not. Building one of
+      # these evaluates only that case; `passing` and `expectedFailures`
+      # evaluate every case's `unsupported` to sort them. See
+      # ../lib/build-upstream.sh.
+      cases = lib.mapAttrs (_: r: r.wrapped) all;
       passing = lib.mapAttrs (_: r: r.wrapped) (lib.filterAttrs (_: r: r.unsupported == [ ]) all);
       # Built separately: a failing case can wait out the driver's timeouts.
       expectedFailures = lib.mapAttrs (
