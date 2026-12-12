@@ -88,7 +88,8 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 |---|---|---|
 | `interfaces.<if>.ipv4`/`ipv6` (`addresses`, `routes`) | ✅ | |
 | `defaultGateway`, `defaultGateway6` | ✅ | |
-| `interfaces.<if>.proxyARP`, `enableIPv6`, `tempAddresses` | ✅ | |
+| `interfaces.<if>.tempAddress` | ✅ | |
+| `interfaces.<if>.proxyARP`, `enableIPv6` | 🧪 | |
 | `interfaces.<if>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
 | `interfaces.<if>.virtual` (tun/tap) | 🧪 | |
 | `vlans`, `bonds`, `macvlans`, `ipvlans` | ✅ | Parent and member interfaces must be in the namespace |
@@ -97,7 +98,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `vswitches` | ❌ | Needs Open vSwitch, a single system-wide daemon |
 | `sits`, `ipips`, `greTunnels` | ✅ | The tunnel's underlying interface must be in the namespace |
 | `fooOverUDP` | ✅ | |
-| `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
+| `wireguard.interfaces` | 🧪 | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
 | `wg-quick.interfaces` | 🚧 | |
 | `firewall.*` | ✅ | Separate from the host's |
 | `firewall.*` with `nftables.enable = false` | 🚧 | Interfaces can come up before its rules load |
@@ -125,7 +126,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 |---|---|---|
 | `interfaces.<if>` for the host's end of a veth | ✅ | Configured as usual |
 | `interfaces.<if>` for a NIC in `namespaces.<name>.interfaces` | ✅ | Only `macAddress`, `mtu` and `wakeOnLan`, applied before the move. Addresses warn, since the move drops them |
-| `wireguard.interfaces.<if>.interfaceNamespace` | ✅ | The UDP socket stays on the host and the interface goes in the namespace ([wireguard.com/netns](https://www.wireguard.com/netns/)) |
+| `wireguard.interfaces.<if>.interfaceNamespace` | 🧪 | The UDP socket stays on the host and the interface goes in the namespace ([wireguard.com/netns](https://www.wireguard.com/netns/)) |
 | `useNetworkd`, `networkmanager` | 🧪 | |
 
 | Other option | Status | Notes |
