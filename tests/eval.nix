@@ -1,6 +1,16 @@
-# Evaluation-only check: evaluates a host with one namespace and checks
-# which services are harvested and which are warned about. It builds only a
-# small JSON file, not the units or the system.
+# Evaluation-only check: evaluates one host with a few namespaces and checks
+# what only an evaluation can show, quickly and on every system:
+#   - which upstream units move into a namespace (harvesting),
+#   - the warnings and assertions users get,
+#   - configuration that guards against what a VM test can't reliably
+#     provoke (a boot race).
+# Whatever a VM test can show by running it (traffic, DNS, start and stop,
+# ordering cycles) is tested there instead. This check builds only a small
+# JSON file, not the units or the system.
+#
+# The tests use nixpkgs' lib.debug.runTests: each is `{ expr; expected; }`,
+# with a comment saying why it's there. A failure prints every failed test
+# with its expected and actual value, not only the first.
 {
   nixpkgs,
   system,
@@ -23,6 +33,9 @@ let
         };
         networking.nftables.enable = true;
 
+        # vpn: a bit of every networking module that gets harvested, a moved
+        # NIC (eth1), a veth, one service that isn't networking (foo) and an
+        # attached service on the host (torrent).
         networking.namespaces.vpn = {
           veths.ve-vpn.peer.name = "ve-vpn-host";
           interfaces = [ "eth1" ];
@@ -56,10 +69,16 @@ let
             networking.wireguard.interfaces.wg0 = {
               ips = [ "10.64.0.2/32" ];
               privateKeyFile = "/run/keys/wg0";
-              peers = [ ];
+              # Each peer gets a unit of its own, which is harvested too.
+              peers = [
+                {
+                  name = "p0";
+                  publicKey = "IujkG119YPr2cVQzJkSLYCdjpHIDjvr/qH1w1tdKswY=";
+                  allowedIPs = [ "10.64.0.1/32" ];
+                }
+              ];
             };
             networking.nameservers = [ "10.64.0.1" ];
-            # Not a networking service: must be warned about, not harvested.
             systemd.services.foo = {
               script = "true";
               wantedBy = [ "multi-user.target" ];
@@ -67,14 +86,13 @@ let
           };
         };
 
-        # DHCP on a host that keeps the default hostname: the lease could
-        # rename the host.
+        # lab: DHCP on a host that keeps the default hostname.
         networking.namespaces.lab = {
           interfaces = [ "eth2" ];
           config.networking.interfaces.eth2.useDHCP = true;
         };
 
-        # Options that are ignored in a namespace, each with a warning.
+        # ignored: options that have no effect in a namespace.
         networking.namespaces.ignored = {
           veths.ve-ign.peer.name = "ve-ign-host";
           config = {
@@ -102,60 +120,130 @@ let
   };
 
   cfg = sys.config;
-  harvested = lib.attrNames cfg.networking.namespaces.vpn.harvested;
+  vpn = cfg.networking.namespaces.vpn;
+  harvested = lib.attrNames vpn.harvested;
   failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions);
-
-  expectedHarvest = [
-    "fou0-fou-encap"
-    "network-addresses-eth1"
-    "network-addresses-ve-vpn"
-    "nftables"
-    "wireguard-wg0"
-  ];
-
-  checks = [
-    (lib.assertMsg (failedAssertions == [ ]) "failed assertions: ${lib.concatStringsSep "; " failedAssertions}")
-    (lib.assertMsg (harvested == expectedHarvest) "harvested ${toString harvested}, expected ${toString expectedHarvest}")
-    (lib.assertMsg (lib.any (lib.hasInfix "foo.service") cfg.warnings) "no warning about foo.service")
-    (lib.assertMsg (!lib.elem "foo" harvested) "foo was harvested")
-    # wireguard-wg0.service is only pulled in by wireguard-wg0.target.
-    (lib.assertMsg (lib.elem "netns-vpn-wireguard-wg0.service" (
-      cfg.systemd.targets.netns-vpn-wireguard-wg0.wants or [ ]
-    )) "wireguard-wg0.target isn't harvested, so nothing starts wireguard-wg0")
-    (lib.assertMsg (lib.elem "netns-vpn-online.target" cfg.systemd.targets.netns-vpn-wireguard-wg0.wantedBy
-    ) "wireguard-wg0.target isn't wanted by the namespace's online target")
-    (lib.assertMsg (
-      cfg.systemd.services.torrent.serviceConfig.NetworkNamespacePath == "/run/netns/vpn"
-    ) "torrent isn't attached to the namespace")
-    (lib.assertMsg (cfg.systemd.services ? netns-vpn-move-eth1) "no move unit for eth1")
-    (lib.assertMsg (lib.elem "netns-vpn-move-eth1.service" cfg.systemd.services.netns-vpn-network-addresses-eth1.bindsTo
-    ) "eth1's address service isn't bound to its move unit")
-    (lib.assertMsg (lib.elem "eth1" cfg.networking.dhcpcd.denyInterfaces) "root's dhcpcd may grab eth1")
-    (lib.assertMsg (!lib.any (w: lib.hasInfix "interfaces.eth1" w) cfg.warnings) "a warning mentions eth1")
-    (lib.assertMsg (lib.any (w: lib.hasPrefix "networking.namespaces.lab.config: networking.dhcpcd.setHostname" w) cfg.warnings
-    ) "no setHostname warning for lab")
-    (lib.assertMsg (!lib.any (w: lib.hasPrefix "networking.namespaces.vpn.config: networking.dhcpcd.setHostname" w) cfg.warnings
-    ) "setHostname warning for vpn, which has no DHCP")
-    (lib.assertMsg (lib.all (m: lib.elem "networking.namespaces.ignored.config: ${m}" cfg.warnings) [
-      "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
-      "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
-      "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
-    ]) "missing a warning for an ignored option in netns ignored")
-    (lib.assertMsg (!lib.any (w: lib.hasPrefix "networking.namespaces.vpn.config: networking.hostName" w) cfg.warnings
-    ) "hostName warning for vpn, which keeps the host's")
-  ];
-in
-assert lib.all lib.id checks;
-pkgs.writeText "netns-eval-check.json" (
-  builtins.toJSON {
-    inherit harvested;
-    inherit (cfg) warnings;
-    # Forces evaluation of every unit this module generates, plus the
-    # consumer, without making the check build them. Not the whole system:
-    # on some platforms (armv6l, armv7l, powerpc64le) nixpkgs' default NixOS
-    # system doesn't evaluate, for reasons unrelated to this module.
-    units = map (u: builtins.unsafeDiscardStringContext cfg.systemd.units.${u}.unit.drvPath) (
-      lib.filter (u: lib.hasPrefix "netns" u || u == "torrent.service") (lib.attrNames cfg.systemd.units)
+  # Namespaces whose config got a warning starting with `prefix`.
+  warnedNamespaces =
+    prefix:
+    lib.unique (
+      lib.concatMap (
+        w:
+        let
+          m = builtins.match "networking\\.namespaces\\.([^.]+)\\.config: (.*)" w;
+        in
+        lib.optional (m != null && lib.hasPrefix prefix (lib.elemAt m 1)) (lib.head m)
+      ) cfg.warnings
     );
-  }
-)
+
+  # ------------------------------------------------------------ tests
+
+  tests = {
+    # A failed assertion stops nixos-rebuild: this configuration must be
+    # accepted as is.
+    testNoAssertionFails = {
+      expr = failedAssertions;
+      expected = [ ];
+    };
+
+    # --- Harvesting: which upstream units are redefined in the namespace.
+
+    # Only units from upstream's networking modules are redefined in a
+    # namespace. A missing one silently doesn't run there; an extra one runs
+    # where it doesn't belong.
+    testHarvestsVpnsNetworkingServices = {
+      expr = harvested;
+      expected = [
+        "fou0-fou-encap"
+        "network-addresses-eth1"
+        "network-addresses-ve-vpn"
+        "nftables"
+        "wireguard-wg0"
+        "wireguard-wg0-peer-p0"
+      ];
+    };
+
+    # A service that isn't networking (foo) would lose the rest of its
+    # config in the namespace, so it isn't moved; the user is told to attach
+    # it with networkNamespace instead.
+    testWarnsAboutNonNetworkingService = {
+      expr = {
+        moved = lib.elem "foo" harvested;
+        warned = lib.any (lib.hasInfix "foo.service") cfg.warnings;
+      };
+      expected = {
+        moved = false;
+        warned = true;
+      };
+    };
+
+    # --- A NIC moved in with `interfaces` (eth1).
+
+    # Between boot and the move, eth1 is on the host, where root's dhcpcd
+    # would otherwise configure it. A VM test can't reliably provoke that
+    # race, so this checks the guard.
+    testRootDhcpcdLeavesMovedNicAlone = {
+      expr = lib.elem "eth1" cfg.networking.dhcpcd.denyInterfaces;
+      expected = true;
+    };
+
+    # That warning is for addresses set on the host's side, which the move
+    # drops. eth1's are set in vpn's config, where they belong.
+    testNamespaceAddressesOnMovedNicDontWarn = {
+      expr = lib.filter (lib.hasInfix "interfaces.eth1") cfg.warnings;
+      expected = [ ];
+    };
+
+    # --- Warnings for configuration with no effect, or a surprising one.
+
+    # The hostname belongs to the UTS namespace, which is the host's, so a
+    # namespace's DHCP lease can rename the host. Only lab runs DHCP.
+    testDhcpHostnameWarningOnlyWhereDhcpRuns = {
+      expr = warnedNamespaces "networking.dhcpcd.setHostname";
+      expected = [ "lab" ];
+    };
+
+    # A namespace's hostName defaults to the host's, so only a different one
+    # (in ignored) is ignored and warned about.
+    testHostNameWarningOnlyWhenChanged = {
+      expr = warnedNamespaces "networking.hostName";
+      expected = [ "ignored" ];
+    };
+
+    # Options that evaluate fine but have no effect in a namespace; without
+    # a warning, the user wouldn't notice.
+    testIgnoredOptionsWarn = {
+      expr = lib.sort lib.lessThan (
+        map (lib.removePrefix "networking.namespaces.ignored.config: ") (
+          lib.filter (lib.hasPrefix "networking.namespaces.ignored.config: ") cfg.warnings
+        )
+      );
+      expected = lib.sort lib.lessThan [
+        "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
+        "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
+        "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
+      ];
+    };
+  };
+in
+builtins.seq
+  (lib.debug.throwTestFailures {
+    failures = lib.debug.runTests tests;
+    description = "netns eval tests";
+  })
+  (
+    pkgs.writeText "netns-eval-check.json" (
+      builtins.toJSON {
+        inherit harvested;
+        inherit (cfg) warnings;
+        # Forces evaluation of every unit this module generates, plus the
+        # consumer, without making the check build them. Not the whole
+        # system: on some platforms (armv6l, armv7l, powerpc64le) nixpkgs'
+        # default NixOS system doesn't evaluate, for reasons unrelated to
+        # this module.
+        units = map (u: builtins.unsafeDiscardStringContext cfg.systemd.units.${u}.unit.drvPath) (
+          lib.filter (u: lib.hasPrefix "netns" u || u == "torrent.service") (lib.attrNames cfg.systemd.units)
+        );
+      }
+    )
+  )
