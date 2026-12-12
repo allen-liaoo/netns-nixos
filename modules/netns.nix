@@ -84,19 +84,20 @@ let
     file:
     lib.any (re: builtins.match ".*/nixos/modules/(${re})\\.nix" (toString file) != null) harvestFiles;
 
-  # Service name -> files that define it in the nested evaluation. Top-level
-  # mkIf/mkMerge are already discharged in definitionsWithLocations, so the
-  # definitions of disabled modules don't appear.
-  serviceFiles =
-    nested:
+  # Unit name -> files that define it in the nested evaluation's
+  # systemd.<kind> (services, targets). Top-level mkIf/mkMerge are already
+  # discharged in definitionsWithLocations, so the definitions of disabled
+  # modules don't appear.
+  unitFiles =
+    nested: kind:
     lib.zipAttrs (
-      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.services.definitionsWithLocations
+      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.${kind}.definitionsWithLocations
     );
 
   harvestedOf =
     ns:
     let
-      files = serviceFiles ns.eval;
+      files = unitFiles ns.eval "services";
     in
     lib.filterAttrs (
       u: svc:
@@ -106,6 +107,26 @@ let
         || lib.any (re: builtins.match re u != null) ns.extraHarvest
       )
     ) ns.eval.config.systemd.services;
+
+  # Targets that mapUnit renames to the namespace's own targets.
+  mappedTargets = [
+    "network-pre"
+    "network"
+    "network-online"
+    "networking-scripted"
+    "multi-user"
+  ];
+
+  # Targets the upstream networking modules define, such as
+  # wireguard-<name>.target, which is what pulls in wireguard-<name>.service.
+  harvestedTargetsOf =
+    ns:
+    let
+      files = unitFiles ns.eval "targets";
+    in
+    lib.filterAttrs (
+      u: t: t.enable && !lib.elem u mappedTargets && lib.any fromNetworkingModule (files.${u} or [ ])
+    ) ns.eval.config.systemd.targets;
 
   # The nested evaluation with no user modules. The base module only reads
   # host-wide values, so one baseline serves every namespace. It is only
@@ -273,6 +294,8 @@ let
     in
     if lib.hasSuffix ".service" u && ns.harvested ? ${base} then
       "netns-${n}-${u}"
+    else if lib.hasSuffix ".target" u && ns.harvestedTargets ? ${lib.removeSuffix ".target" u} then
+      "netns-${n}-${u}"
     else
       {
         "network-pre.target" = preTarget n;
@@ -364,7 +387,25 @@ let
         )
       )
     ) ns.harvested;
- 
+
+  # A harvested target, rebuilt on the host like a harvested service.
+  harvestedTargetUnits =
+    n: ns:
+    lib.mapAttrs' (
+      u: t:
+      lib.nameValuePair "netns-${n}-${u}" (
+        {
+          inherit (t) description documentation;
+          unitConfig = removeAttrs t.unitConfig derivedUnitKeys;
+        }
+        // lib.genAttrs depOptions (o: map (mapUnit n ns) t.${o})
+        // {
+          after = map (mapUnit n ns) t.after ++ [ (anchor n) ];
+          bindsTo = map (mapUnit n ns) t.bindsTo ++ [ (anchor n) ];
+        }
+      )
+    ) ns.harvestedTargets;
+
   sysctlValue =
     v:
     if v == true then
@@ -453,6 +494,9 @@ let
           internal = true;
           default =
             lib.mapAttrs' (u: _: lib.nameValuePair u "netns-${name}-${u}") config.harvested
+            // lib.mapAttrs' (
+              u: _: lib.nameValuePair "${u}.target" "netns-${name}-${u}.target"
+            ) config.harvestedTargets
             // {
               "network-pre.target" = preTarget name;
               "network.target" = onlineTarget name;
@@ -460,9 +504,9 @@ let
               "networking-scripted.target" = onlineTarget name;
             };
           description = ''
-            Unit names in the nested evaluation (services without `.service`) -> unit names
-            on the host. The same renaming harvested services' dependencies get, except
-            `multi-user.target`, which stays root's.
+            Unit names in the nested evaluation (services without `.service`, targets with
+            `.target`) -> unit names on the host. The same renaming harvested units'
+            dependencies get, except `multi-user.target`, which stays root's.
           '';
         };
         unsupported = mkOption {
@@ -478,6 +522,13 @@ let
           internal = true;
           default = harvestedOf config;
           description = "The nested evaluation's services that are redefined on the host.";
+        };
+        harvestedTargets = mkOption {
+          type = types.raw;
+          readOnly = true;
+          internal = true;
+          default = harvestedTargetsOf config;
+          description = "The nested evaluation's targets that are redefined on the host.";
         };
         extraHarvest = mkOption {
           type = types.listOf types.str;
@@ -756,7 +807,7 @@ in
         );
  
         systemd.targets = lib.mkMerge (
-          lib.mapAttrsToList (n: ns: {
+          lib.mapAttrsToList (n: ns: harvestedTargetUnits n ns // {
             "netns-${n}-pre" = {
               description = "Before netns ${n} links are configured";
               bindsTo = [ (anchor n) ];
@@ -772,7 +823,8 @@ in
                 (preTarget n)
                 "netns-${n}-sysctl-links.service"
               ]
-              ++ map (u: "${u}.service") (lib.attrNames (harvestedServices n ns));
+              ++ map (u: "${u}.service") (lib.attrNames (harvestedServices n ns))
+              ++ map (u: "${u}.target") (lib.attrNames (harvestedTargetUnits n ns));
             };
           }) enabled
         );

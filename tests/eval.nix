@@ -118,6 +118,12 @@ let
     (lib.assertMsg (harvested == expectedHarvest) "harvested ${toString harvested}, expected ${toString expectedHarvest}")
     (lib.assertMsg (lib.any (lib.hasInfix "foo.service") cfg.warnings) "no warning about foo.service")
     (lib.assertMsg (!lib.elem "foo" harvested) "foo was harvested")
+    # wireguard-wg0.service is only pulled in by wireguard-wg0.target.
+    (lib.assertMsg (lib.elem "netns-vpn-wireguard-wg0.service" (
+      cfg.systemd.targets.netns-vpn-wireguard-wg0.wants or [ ]
+    )) "wireguard-wg0.target isn't harvested, so nothing starts wireguard-wg0")
+    (lib.assertMsg (lib.elem "netns-vpn-online.target" cfg.systemd.targets.netns-vpn-wireguard-wg0.wantedBy
+    ) "wireguard-wg0.target isn't wanted by the namespace's online target")
     (lib.assertMsg (
       cfg.systemd.services.torrent.serviceConfig.NetworkNamespacePath == "/run/netns/vpn"
     ) "torrent isn't attached to the namespace")
