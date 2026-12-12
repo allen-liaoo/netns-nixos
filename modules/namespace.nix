@@ -111,13 +111,13 @@ in
           (units.harvestedTargetUnits n ns)
           {
             "netns-${n}-pre" = {
-              description = "Before netns ${n} links are configured";
+              description = "Before netns ${n} interfaces are configured";
               bindsTo = [ (anchor n) ];
               after = [ (anchor n) ];
             };
             "netns-${n}-network" = {
               description = "netns ${n} network";
-              # The namespace's links hang off pre.
+              # The namespace's interfaces hang off pre.
               wants = [ (preTarget n) ];
               bindsTo = [ (anchor n) ];
               after = [

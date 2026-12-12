@@ -219,7 +219,7 @@ let
         )
       );
       expected = lib.sort lib.lessThan [
-        "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
+        "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
         "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
         "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
       ];

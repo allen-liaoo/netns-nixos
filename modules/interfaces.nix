@@ -1,6 +1,8 @@
-# The links this module creates or moves, since no upstream module can put a
-# link in another namespace: veth pairs (networking.namespaces.<name>.veths)
-# and existing host interfaces moved in (networking.namespaces.<name>.interfaces).
+# The network interfaces this module creates in or moves into a namespace,
+# since no upstream module can put an interface in another namespace:
+#   - veth pairs (networking.namespaces.<name>.veths),
+#   - existing host interfaces, such as NICs, moved in
+#     (networking.namespaces.<name>.interfaces).
 {
   config,
   lib,
@@ -14,7 +16,7 @@ let
 
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
-  # Links appear after the namespace's firewall is loaded.
+  # Interfaces appear after the namespace's firewall is loaded.
   nsNft = m: lib.optional (enabled.${m}.harvested ? "nftables") "netns-${m}-nftables.service";
 
   veth =
@@ -26,7 +28,7 @@ let
     lib.nameValuePair "netns-${n}-veth-${v}" {
       description = "veth ${v} (netns ${n}) <-> ${veth.peer.name}";
       bindsTo = [ (anchor n) ] ++ lib.optional (peerNs != null) (anchor peerNs);
-      # Links appear after the firewall is loaded, before addresses.
+      # Interfaces appear after the firewall is loaded, before addresses.
       after = [ (anchor n) "netns-${n}-sysctl.service" ] ++ nsNft n
         ++ lib.optionals (peerNs != null) ([ (anchor peerNs) ] ++ nsNft peerNs);
       before = [ (preTarget n) ] ++ (if peerNs == null then [ "network-pre.target" ] else [ (preTarget peerNs) ]);
@@ -57,7 +59,7 @@ let
       # soon as the move succeeds.
       wants = [ dev ];
       bindsTo = [ (anchor n) ];
-      # Links appear after the firewall is loaded, before addresses.
+      # Interfaces appear after the firewall is loaded, before addresses.
       after = [
         dev
         (anchor n)
@@ -121,7 +123,7 @@ in
         message = "networking.namespaces.${m.n}: ${m.nic} is both moved in (interfaces) and a veth name.";
       }) moves;
 
-    # The kernel drops a link's addresses and routes when it moves.
+    # The kernel drops an interface's addresses and routes when it moves.
     warnings = map (
       m:
       "networking.interfaces.${m.nic} has addresses, routes or DHCP on the host, but ${m.nic} is moved into netns ${m.n}. Configure them in networking.namespaces.${m.n}.config.networking.interfaces.${m.nic}."

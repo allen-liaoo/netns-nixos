@@ -9,7 +9,7 @@
 {
   required = {
     # The scripted backend then skips udev .device dependencies, which never
-    # appear for links inside a namespace (udev only sees root).
+    # appear for interfaces inside a namespace (udev only sees root).
     boot.isContainer = true;
     # resolvconf would write the host's /etc/resolv.conf.
     networking.resolvconf.enable = lib.mkDefault false;

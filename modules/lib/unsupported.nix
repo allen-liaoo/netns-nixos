@@ -1,5 +1,5 @@
 # Configuration that evaluates but can't work inside a namespace, mostly
-# because it relies on udev, which never sees links in a namespace. Each
+# because it relies on udev, which never sees interfaces in a namespace. Each
 # reason becomes a warning. Plain functions, not a module.
 { lib }:
 let
@@ -12,7 +12,7 @@ in
     hostConfig: n: ns:
     let
       c = ns.eval.config.networking;
-      # Links that something creates inside this namespace.
+      # Interfaces that something creates inside this namespace.
       createdHere =
         lib.attrNames ns.veths
         ++ lib.concatLists (
@@ -32,7 +32,7 @@ in
           c.greTunnels
           c.wireguard.interfaces
         ];
-      # Links moved in from root.
+      # Interfaces moved in from root.
       movedIn =
         ns.interfaces
         ++ lib.attrNames (
@@ -40,7 +40,7 @@ in
         );
       configured = lib.filter (i: i != "lo") (lib.attrNames c.interfaces);
       # Applied by udev .link files: on the host, before a NIC is moved, and
-      # never to links created inside a namespace.
+      # never to interfaces created inside a namespace.
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
       hostIfs = hostConfig.networking.interfaces;
     in
@@ -50,7 +50,7 @@ in
     ) (lib.subtractLists (createdHere ++ movedIn) configured)
     ++ map (
       i:
-      "networking.interfaces.${i}: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
+      "networking.interfaces.${i}: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
     ) (lib.filter (i: lib.elem i createdHere && udevSettings c.interfaces.${i}) configured)
     ++ map (
       i:
@@ -71,7 +71,7 @@ in
     ) "networking.dhcpcd.setHostname would let this namespace's DHCP lease set the host's hostname (\"${hostConfig.networking.hostName}\" on the host). Set networking.dhcpcd.setHostname = false here, or give the host a hostname."
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
     ++ map (
-      l: "systemd.network.links.${l} is applied by udev, which never sees links inside a namespace."
+      l: "systemd.network.links.${l} is applied by udev, which never sees interfaces inside a namespace."
     ) (harvest.userNetworkEntries ns.eval "links")
     ++ map (
       k: "systemd.network.${k} is read by systemd-networkd, which doesn't run in a namespace."

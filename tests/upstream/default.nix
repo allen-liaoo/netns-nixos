@@ -180,7 +180,7 @@ let
   # Cases the config can't reveal as unsupported, each with its reason.
   # Keep this short: an entry is a gap in `unsupported`, not a case list.
   # (While every user .link file is unsupported, `link` is also caught by the
-  # module; this entry matters once that rule is narrowed to links created
+  # module; this entry matters once that rule is narrowed to interfaces created
   # inside the namespace.)
   knownFailures = {
     link = "the test script creates foo inside the namespace, so udev never applies its .link file";

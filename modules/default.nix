@@ -15,7 +15,7 @@
 #   3. applies the nested evaluation's net.* sysctls inside the namespace
 #      (sysctl.nix),
 #   4. creates veth pairs and moves host interfaces in, since no upstream
-#      module can put a link in another namespace (links.nix),
+#      module can put an interface in another namespace (interfaces.nix),
 #   5. gives the namespace its own DNS (dns.nix), attaches host services to it
 #      (consumers.nix), and orders host WireGuard with interfaceNamespace
 #      (wireguard.nix).
@@ -25,7 +25,7 @@
     ./options.nix
     ./namespace.nix
     ./sysctl.nix
-    ./links.nix
+    ./interfaces.nix
     ./dns.nix
     ./consumers.nix
     ./wireguard.nix

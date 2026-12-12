@@ -26,7 +26,7 @@ let
     lib.filterAttrs (k: v: lib.hasPrefix "net." k && v != null) ns.eval.config.boot.kernel.sysctl
     // ns.sysctl;
 
-  # net.ipv{4,6}.conf.<link>.* needs the link; root re-applies these from a
+  # net.ipv{4,6}.conf.<if>.* needs the interface; root re-applies these from a
   # udev rule, which never fires inside a namespace.
   isLinkKey =
     k:
@@ -60,12 +60,12 @@ in
   config = lib.mkIf (enabled != { }) {
     systemd.services = lib.mkMerge (
       lib.mapAttrsToList (n: ns: {
-        # Global sysctls, before any link appears.
+        # Global sysctls, before any interface appears.
         "netns-${n}-sysctl" = sysctlUnit n "global" (lib.filterAttrs (k: _: !isLinkKey k) (nsSysctl ns)) {
           before = [ (preTarget n) ];
           wantedBy = [ (preTarget n) ];
         };
-        # Per-link sysctls, once the links exist.
+        # Per-interface sysctls, once the interfaces exist.
         "netns-${n}-sysctl-links" = sysctlUnit n "links" (lib.filterAttrs (k: _: isLinkKey k) (nsSysctl ns)) {
           after = [ (preTarget n) ];
           before = [ (networkTarget n) ];
