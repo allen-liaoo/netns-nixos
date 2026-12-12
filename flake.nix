@@ -40,20 +40,20 @@
             module = self.nixosModules.default;
           };
         }
-        # VM tests, only where NixOS VM tests run: this module's own, and
-        # the upstream ones expected to pass. The upstream ones are one check,
-        # so listing the checks doesn't evaluate every upstream test to find
-        # which pass.
+        # VM tests, only where NixOS VM tests run: this module's own (each
+        # tests/vm/<name>.nix is the check netns-<name>), and the upstream
+        # ones expected to pass. The upstream ones are one check, so listing
+        # the checks doesn't evaluate every upstream test to find which pass.
         // lib.optionalAttrs (lib.elem system vmTestSystems) (
-          lib.genAttrs' [ "lifecycle" "firewall" "dns" "wireguard" ] (
-            name:
-            lib.nameValuePair "netns-${name}" (
-              import ./tests/vm.nix {
+          lib.mapAttrs' (
+            file: _:
+            lib.nameValuePair "netns-${lib.removeSuffix ".nix" file}" (
+              import ./tests/lib/vm.nix {
                 pkgs = nixpkgs.legacyPackages.${system};
                 module = self.nixosModules.default;
-              } ./tests/${name}.nix
+              } ./tests/vm/${file}
             )
-          )
+          ) (lib.filterAttrs (file: type: type == "regular" && lib.hasSuffix ".nix" file) (builtins.readDir ./tests/vm))
           // {
             upstream-scripted =
               nixpkgs.legacyPackages.${system}.linkFarm "upstream-scripted"
