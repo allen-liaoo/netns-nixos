@@ -84,11 +84,14 @@ On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root
 Some configuration evaluates fine but can't work in a namespace. The module reports each case as a warning, collected in the internal `networking.namespaces.<name>.unsupported` option (the upstream-test harness also uses it to decide which upstream cases are expected to fail):
 
 - **An interface that nothing creates.** `networking.interfaces.<if>` only configures a link. In the namespace, something has to create it: a veth (from this namespace, or the peer of another namespace's veth), `virtual = true`, a bridge, bond, VLAN, macvlan, ipvlan, sit, ipip, GRE or WireGuard interface, a host-level WireGuard interface with `interfaceNamespace`, or a move with `interfaces`. On the host, the scripted backend waits for a missing link's `.device` unit. In a namespace there's no such dependency (`boot.isContainer`), so the address service runs and fails with `Cannot find device`.
-- **`macAddress` or `mtu` on a link created in the namespace.** The scripted backend applies them through udev `.link` files.
+- **`macAddress`, `mtu` or `wakeOnLan` on a link created in the namespace.** The scripted backend applies them through udev `.link` files.
 - **`macAddress`, `mtu` or `wakeOnLan` on a moved NIC**, unless the host's `networking.interfaces.<nic>` sets them too (see Moved interfaces).
-- **`systemd.network.links` defined outside the upstream networking modules**, such as a user's renaming or MTU `.link`. The scripted backend's own `40-<if>` links are excluded: it writes one for every interface.
+- **`systemd.network.links`, `netdevs` or `networks` defined outside the upstream networking modules**, such as a user's renaming or MTU `.link`. Links need udev, and netdevs and networks need systemd-networkd. The scripted backend's own `40-<if>` links are excluded: it writes one for every interface.
 - **`networking.wlanInterfaces`** (udev rules) and **`networking.vswitches`** (a global daemon).
+- **`networking.hostName`** different from the host's. The hostname isn't per network namespace (see `networking.hostName` below).
 - **`networking.dhcpcd.setHostname`** on a host whose hostname dhcpcd would replace (see `networking.hostName` below).
+
+Services that the namespace's configuration enables but that aren't harvested get a separate warning (see [How services are harvested](#how-services-are-harvested)). That covers the other ❌ options: `mstpd` for RSTP, systemd-networkd, NetworkManager, systemd-resolved and any other daemon.
 
 A link created by `networking.localCommands` can't be seen at evaluation time, so it's reported as "nothing creates it". Its address service would also race with the command.
 
@@ -125,10 +128,11 @@ A short `knownFailures` list covers what the config can't reveal.
 
 ## Limitations
 
-This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into two groups:
+This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into three groups:
 
 - **Won't be supported** (❌). The limitation follows from the design (unmodified upstream modules, no copied upstream code, no patches) or from how the kernel and systemd work. Lifting it here would mean reimplementing upstream, so the fix belongs in nixpkgs, if anywhere.
-- **Not yet supported** (🚧). It fits the design. What's missing is code in this module, a known fix, or a test that shows it works.
+- **Untested** (🧪). It fits the design and needs no more code here. Nothing has checked that it works yet, and the notes say what could still go wrong.
+- **Planned** (🚧). It fits the design, but needs code in this module or a known fix first.
 
 ### What harvesting leaves behind
 
@@ -148,7 +152,7 @@ Most limitations come from one fact: **only `systemd.services` crosses from the 
 
 `BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf** sees the host's paths. `PIDFile=` under a redirected `RuntimeDirectory=` is rewritten to the per-namespace path (dhcpcd's `/run/dhcpcd/pid` becomes `/run/nixos-netns/<ns>/dhcpcd/pid`); other settings such as `ConditionPathExists=` aren't.
 
-Several of the 🚧 entries below are these general gaps showing up in a particular module.
+Several of the 🧪 and 🚧 entries below are these general gaps showing up in a particular module.
 
 ### Won't be supported
 
@@ -207,7 +211,7 @@ Virtual links (veths, WireGuard, tun) are destroyed with the namespace. **Physic
 
 Each namespace is a full `eval-config.nix` run, plus one shared baseline evaluation used for the warning. That's inherent to reusing upstream modules unchanged: the only way to get upstream's option types, defaults and implementations is to evaluate them. Upstream refactors that make the networking modules evaluable per namespace without a full NixOS evaluation would remove the cost. This module can't do that without copying them.
 
-### Not yet supported
+### Untested
 
 #### `networking.interfaces.<n>.virtual` (tun/tap)
 
@@ -216,23 +220,27 @@ Upstream's `<if>-netdev` service runs `ip tuntap add`, which works in a namespac
 - The unit is also `wantedBy` `sys-subsystem-net-devices-<if>.device`. `mapUnit` doesn't rename that unit, so on the host it refers to a **root-namespace** link with the same name. Normally nothing happens, but if root ever has a link with that name, its appearance starts the namespace's tun service.
 - `virtualOwner`/`virtualGroup` must name users that exist on the host, because users aren't harvested.
 
-#### `networking.bridges`, `vlans`, `bonds`, `macvlans`, `ipvlans`
+#### `networking.bridges`
 
-All of these run `ip link add … link <parent>` or `ip link set <member> master <br>`. Netlink resolves interface names in the caller's namespace, so **parent and member links must already be in the same namespace**. A macvlan on a root-namespace NIC (create in root, then move) isn't supported. Move the NIC itself in with `interfaces` instead. Beyond that:
+Bridges, like VLANs, bonds, macvlans, ipvlans and tunnels, are created by `ip link add` scripts. Netlink resolves interface names in the caller's namespace, so **parent, member and underlay links must already be in the same namespace**. A macvlan on a root-namespace NIC (create in root, then move) isn't supported. Move the NIC itself in with `interfaces` instead. For a tunnel whose underlay lives in root, put the endpoint on a veth. Upstream's VM tests run VLANs, bonds, macvlans, ipvlans and GRE, sit, ipip and FOU tunnels this way, and they pass. They also show that `/sys/class/net` inside the harvested units lists the namespace's links, which the bond script waits on.
 
-- **Bridges** save their member list to `/run/<br>.interfaces`. That path is hard-coded, not under `/run/nixos/network` or a `RuntimeDirectory=`, so it isn't redirected. A bridge with the same name on the host or in another namespace overwrites the same file, and `reload` then detaches the wrong members.
-- **Bonds** wait for `/sys/class/net/<bond>` to exist, and RSTP writes under `/sys/class/net`. `/sys/class/net` shows the links of the namespace that **mounted** sysfs. This works only if systemd mounts a fresh `/sys` for units with `NetworkNamespacePath=` (the harvested units always get a mount namespace because of their `BindPaths=`). That hasn't been checked. If it doesn't, the bond script loops forever.
-- **Bonds** also depend on `options bonding max_bonds=0`, which is dropped. If the bonding module first loads because of a namespace, root gets a stray `bond0`.
+Bridges are the exception. In the VM tests, only bridges without members have run (`naughtyInterfaceNames`), and one problem is known:
 
-#### `networking.sits`, `ipips`, `greTunnels`
+- The bridge script saves its member list to `/run/<br>.interfaces`. That path is hard-coded, not under `/run/nixos/network` or a `RuntimeDirectory=`, so it isn't redirected. A bridge with the same name on the host or in another namespace overwrites the same file, and `reload` then detaches the wrong members.
 
-These are the same `ip link add` scripts, with the same rule: the `dev`/`local.dev` underlay must be in the namespace. The encapsulated traffic leaves through the namespace's routes, so for a tunnel whose underlay lives in root, put the endpoint on a veth. This is expected to work, but the kernel modules (`sit`, `gre`) are only autoloaded, not loaded explicitly, and none of it has been tested.
+Bonds also depend on `options bonding max_bonds=0`, which is dropped. If the bonding module first loads because of a namespace, root gets a stray `bond0`.
+
+#### Host: `networking.useNetworkd`, `networking.networkmanager`
+
+The namespace side doesn't depend on the host's backend. The host end of a veth is an ordinary root-namespace link, created `before = network-pre.target`, so networkd should match it like any other `.network` file. NetworkManager might try to manage it. Neither has been run.
+
+### Planned
 
 #### `networking.firewall.*` with `networking.nftables.enable = false` (iptables)
 
 `firewall-iptables.nix` and `nat-iptables.nix` are harvested, and `ip46tables` works per namespace. Two differences from the nftables path haven't been dealt with yet:
 
-- The veth units order themselves after the namespace's firewall by looking for a harvested `nftables` service (`nsNft`). The iptables unit is called `firewall`, so **veths can come up before the iptables firewall is loaded**, and the "links appear after the firewall" guarantee is lost.
+- The veth and NIC move units order themselves after the namespace's firewall by looking for a harvested `nftables` service (`nsNft`). The iptables unit is called `firewall`, so **veths and moved NICs can come up before the iptables firewall is loaded**, and the "links appear after the firewall" guarantee is lost. Upstream's VM tests use the iptables firewall, and it loads and filters there, but nothing in them checks this ordering.
 - Upstream's `firewall.service` is `wantedBy = [ "sysinit.target" ]`, which `mapUnit` doesn't rename. On the host, the namespace's firewall is pulled in at sysinit and with it `netns@<ns>` (which has `DefaultDependencies=false`). That's probably harmless, but it's a boot ordering that hasn't been tested.
 
 #### `networking.wg-quick.interfaces`
@@ -245,11 +253,10 @@ In the nested evaluation these only build `environment.etc.hosts`, which isn't h
 
 #### `networking.useDHCP`, `networking.interfaces.<n>.useDHCP`
 
-`dhcpcd.nix` is harvested, and its `RuntimeDirectory=`/`StateDirectory=` are moved per namespace. A few pieces are still missing:
+`dhcpcd.nix` is harvested, and its `RuntimeDirectory=`/`StateDirectory=` are moved per namespace. In upstream's VM tests, dhcpcd gets DHCPv4 leases and IPv6 addresses on moved NICs, and `dhcpcd -U` from a consumer reaches the namespace's dhcpcd (`dhcpDefault`, `dhcpOneIf`, `dhcpReadGroup`). A few pieces are still missing:
 
-- **DNS:** dhcpcd's hooks publish nameservers through `resolvconf`, which the nested evaluation turns off. The namespace's `resolv.conf` is generated statically from `networking.nameservers`, so nameservers learned over DHCP are never used.
-- **`PIDFile=/run/dhcpcd/pid`:** upstream runs dhcpcd as `Type=forking`. systemd (PID 1) reads the PID file from the **host's** `/run/dhcpcd/pid`, not from the bind-mounted per-namespace directory. It finds no file, or the host dhcpcd's.
-- **`User=dhcpcd`:** the user comes from `users.users` in the nested evaluation, which isn't harvested. It exists only if the host enables DHCP too.
+- **DNS:** dhcpcd's hooks publish nameservers through `resolvconf`. The call fails in the namespace (the VM tests log `Cannot write to /run/resolvconf/lock`), which also keeps them out of the host's `resolv.conf`. The namespace's `resolv.conf` is generated statically from `networking.nameservers`, so nameservers learned over DHCP are never used (`dhcpSimple`).
+- **`User=dhcpcd`:** the user comes from `users.users` in the nested evaluation, which isn't harvested. It exists only if the host enables DHCP too. The VM tests always do, so a host without dhcpcd hasn't run.
 - `/etc/dhcpcd.exit-hook` (`networking.dhcpcd.runHook`) is the host's file.
 
 #### `networking.ifstate`
@@ -263,10 +270,6 @@ These need the Wi-Fi phy in the namespace (`iw phy <phy> set netns`), which isn'
 #### Host: `services.nscd.enableNsncd = false`
 
 The per-namespace resolver (`netns-<ns>-nsncd`) is only generated when `useNsncd` is true. With glibc's nscd, consumers keep the host's `/run/nscd/socket`, so lookups resolve in root, with root's DNS, and land in a cache shared across namespaces. Doing the same for glibc nscd means a per-namespace instance with its own `/etc/nscd.conf` and its persistent cache under `/var/db/nscd` redirected.
-
-#### Host: `networking.useNetworkd`, `networking.networkmanager`
-
-The namespace side doesn't depend on the host's backend. The host end of a veth is an ordinary root-namespace link, created `before = network-pre.target`, so networkd should match it like any other `.network` file. NetworkManager might try to manage it. Neither has been run.
 
 #### Host: `systemd.sockets.<name>.networkNamespace`
 
