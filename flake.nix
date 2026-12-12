@@ -31,9 +31,16 @@
             module = self.nixosModules.default;
           };
         }
-        # Upstream VM tests expected to pass, only where NixOS VM tests run.
+        # VM tests, only where NixOS VM tests run: this module's own, and
+        # the upstream ones expected to pass.
         // lib.optionalAttrs (lib.elem system vmTestSystems) (
-          lib.mapAttrs' (
+          {
+            netns-lifecycle = import ./tests/lifecycle.nix {
+              pkgs = nixpkgs.legacyPackages.${system};
+              module = self.nixosModules.default;
+            };
+          }
+          // lib.mapAttrs' (
             name: test: lib.nameValuePair "upstream-scripted-${name}" test
           ) self.legacyPackages.${system}.upstreamTests.scripted.passing
         )

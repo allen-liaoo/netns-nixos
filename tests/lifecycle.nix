@@ -1,0 +1,143 @@
+# VM test of a namespace's lifecycle (netns@<name>.service):
+#   - boot: the namespace, its units and an attached service come up;
+#   - switch: a config change reloads the namespace's firewall in place,
+#     without restarting the namespace or the services attached to it;
+#   - stop: attached and harvested services stop, the veth goes away and the
+#     moved NIC returns to the host, even while a stray process keeps the
+#     namespace alive;
+#   - start: a namespace that already exists at /run/netns/<name> is reused.
+{
+  pkgs,
+  module,
+}:
+pkgs.testers.runNixOSTest {
+  name = "netns-lifecycle";
+
+  nodes.machine = {
+    imports = [ module ];
+
+    # eth1: a NIC to move in. assignIP defaults to false, so the host gives
+    # it no address.
+    virtualisation.interfaces.eth1.vlan = 1;
+
+    networking.namespaces.lc = {
+      interfaces = [ "eth1" ];
+      veths.ve-lc.peer.name = "ve-lc-host";
+      config = {
+        networking.interfaces.eth1.ipv4.addresses = [
+          {
+            address = "192.0.2.2";
+            prefixLength = 24;
+          }
+        ];
+        networking.interfaces.ve-lc.ipv4.addresses = [
+          {
+            address = "10.250.0.2";
+            prefixLength = 30;
+          }
+        ];
+        networking.firewall.allowedTCPPorts = [ 8080 ];
+      };
+    };
+
+    networking.interfaces.ve-lc-host.ipv4.addresses = [
+      {
+        address = "10.250.0.1";
+        prefixLength = 30;
+      }
+    ];
+
+    systemd.services.probe = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      networkNamespace = "lc";
+    };
+
+    # Only the namespace's firewall changes.
+    specialisation.changed.configuration = {
+      networking.namespaces.lc.config.networking.firewall.allowedTCPPorts = [ 8081 ];
+    };
+  };
+
+  testScript =
+    { nodes, ... }:
+    let
+      ip = "${pkgs.iproute2}/bin/ip";
+      sleep = "${pkgs.coreutils}/bin/sleep";
+      nft = "${pkgs.nftables}/bin/nft";
+      changed = "${nodes.machine.system.build.toplevel}/specialisation/changed";
+    in
+    ''
+      def prop(unit: str, p: str) -> str:
+          return machine.succeed(f"systemctl show -P {p} {unit}").strip()
+
+
+      def state(unit: str) -> str:
+          return machine.succeed(f"systemctl is-active {unit} || true").strip()
+
+
+      def ns_of(unit: str) -> str:
+          pid = prop(unit, "MainPID")
+          return machine.succeed(f"ip netns identify {pid}").strip()
+
+
+      def namespace_up(ruleset_port: int) -> None:
+          machine.wait_for_unit("netns-lc-online.target")
+          machine.wait_for_unit("probe.service")
+          assert ns_of("probe.service") == "lc", "probe isn't in netns lc"
+          machine.succeed("ip -n lc -br link show lo | grep -w UP")
+          # eth1 is in the namespace with its address, not on the host.
+          machine.fail("ip link show eth1")
+          machine.wait_until_succeeds("ip -n lc -4 addr show dev eth1 | grep -F 192.0.2.2/24")
+          # The host's end of the veth gets its address back from root's
+          # udev-triggered address service, and the veth works.
+          machine.wait_until_succeeds("ip -4 addr show dev ve-lc-host | grep -F 10.250.0.1/30")
+          machine.wait_until_succeeds("ping -c1 -W1 10.250.0.2")
+          machine.succeed(f"ip netns exec lc ${nft} list ruleset | grep -w {ruleset_port}")
+
+
+      lifecycle = [
+          "netns@lc.service",
+          "probe.service",
+          "netns-lc-nftables.service",
+          "netns-lc-move-eth1.service",
+          "netns-lc-veth-ve-lc.service",
+          "netns-lc-network-addresses-eth1.service",
+      ]
+
+      machine.start()
+
+      with subtest("boot: the namespace and an attached service come up"):
+          namespace_up(8080)
+          machine.fail("ip netns exec lc ${nft} list ruleset | grep -w 8081")
+
+      with subtest("switch: the firewall reloads without restarting the namespace"):
+          before = {u: prop(u, "InvocationID") for u in lifecycle}
+          machine.succeed("${changed}/bin/switch-to-configuration test")
+          namespace_up(8081)
+          after = {u: prop(u, "InvocationID") for u in lifecycle}
+          restarted = [u for u in lifecycle if before[u] != after[u]]
+          assert not restarted, f"restarted by the switch: {restarted}"
+
+      with subtest("stop: services stop and eth1 returns, despite a stray process"):
+          machine.succeed("systemd-run --unit=stray ${ip} netns exec lc ${sleep} infinity")
+          machine.wait_for_unit("stray.service")
+          machine.succeed("systemctl stop netns@lc.service")
+          not_stopped = {u: s for u in lifecycle + ["netns-lc-online.target"] if (s := state(u)) != "inactive"}
+          assert not not_stopped, f"not stopped cleanly: {not_stopped}"
+          machine.fail("test -e /run/netns/lc")
+          machine.succeed("ip link show eth1")
+          machine.fail("ip link show ve-lc-host")
+          # The stray process still holds the old namespace.
+          assert state("stray.service") == "active", "stray process died"
+          stray = prop("stray.service", "MainPID")
+          machine.fail(f"test $(readlink /proc/{stray}/ns/net) = $(readlink /proc/1/ns/net)")
+          machine.succeed("systemctl stop stray.service")
+
+      with subtest("start: an existing /run/netns/lc is reused"):
+          machine.succeed("ip netns add lc", "ip -n lc link add marker0 type dummy")
+          machine.succeed("systemctl start netns-lc-online.target probe.service")
+          namespace_up(8081)
+          machine.succeed("ip -n lc link show marker0")
+    '';
+}
