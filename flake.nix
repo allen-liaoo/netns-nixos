@@ -2,7 +2,7 @@
   description = "Declarative network namespaces for NixOS, configured with NixOS's own networking options";
 
   inputs = {
-    # Only used by the checks. The module itself runs against the importing
+    # Only used by the checks and tests. The module itself runs against the importing
     # system's nixpkgs (through modulesPath), so it needs no nixpkgs pin.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   };
@@ -11,17 +11,43 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      # The Linux systems nixpkgs exposes in its own flake outputs.
+      # The Linux systems nixpkgs exposes in its own flake outputs
       forAllSystems = lib.genAttrs (lib.filter (lib.hasSuffix "-linux") lib.systems.flakeExposed);
+      # The systems nixpkgs' own CI runs NixOS VM tests on
+      vmTestSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
     in
     {
       nixosModules.default = ./network-namespace.nix;
       nixosModules.network-namespaces = self.nixosModules.default;
 
-      checks = forAllSystems (system: {
-        eval = import ./tests/eval.nix {
-          inherit nixpkgs system;
-          module = self.nixosModules.default;
+      checks = forAllSystems (
+        system:
+        {
+          eval = import ./tests/eval.nix {
+            inherit nixpkgs system;
+            module = self.nixosModules.default;
+          };
+        }
+        # Upstream VM tests expected to pass, only where NixOS VM tests run.
+        // lib.optionalAttrs (lib.elem system vmTestSystems) (
+          lib.mapAttrs' (
+            name: test: lib.nameValuePair "upstream-scripted-${name}" test
+          ) self.legacyPackages.${system}.upstreamTests.scripted.passing
+        )
+      );
+
+      # Upstream NixOS VM tests run inside a namespace, including expected
+      # failures (which can take hours), e.g.
+      #   nix build .#upstreamTests.scripted.passing.loopback
+      #   nix build .#upstreamTests.scripted.expectedFailures.virtual
+      legacyPackages = forAllSystems (system: {
+        upstreamTests = import ./tests/upstream {
+          inherit lib;
+          pkgs = nixpkgs.legacyPackages.${system};
+          netnsModule = self.nixosModules.default;
         };
       });
     };

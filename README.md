@@ -144,11 +144,16 @@ Verified so far:
 - Harvested `nftables.service` and `network-addresses-*.service` units come out correctly redefined, and host-side overrides merge into them.
 - Upstream NAT turns forwarding on inside the namespace; root's ruleset is unchanged.
 - Upstream's generated ruleset (firewall, NAT and a user table) loads into a real network namespace.
+- Upstream's own VM tests run with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). These pass: `loopback` and `naughtyInterfaceNames` from the scripted networking suite. Under systemd, that covers:
+  - the namespace and its units starting in order,
+  - the harvested iptables firewall, bridges, addresses and dhcpcd,
+  - `BindPaths=` onto rewritten `RuntimeDirectory=`s,
+  - a consumer reaching the namespace's units.
 
-Not verified yet, and the first VM tests to write:
+  Most other cases need NIC moves, and are expected to fail until then.
 
-- the units actually starting under systemd,
-- `BindPaths=` onto a rewritten `RuntimeDirectory=`, and systemd creating missing bind-mount targets,
+Not verified yet:
+
 - `nixos-rebuild switch` reloading the namespace's firewall without restarting consumers,
 - a DNS-leak check from a consumer.
 

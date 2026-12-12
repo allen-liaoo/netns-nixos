@@ -80,6 +80,32 @@ A link created by `networking.localCommands` can't be seen at evaluation time, s
 
 A process in a namespace still reaches root's resolvers through filesystem `AF_UNIX` sockets, so lookups leak through nscd, systemd-resolved or D-Bus. Consumers get the namespace's `resolv.conf` bind-mounted over `/etc/resolv.conf`. If the host runs nsncd, each namespace gets its own nsncd running inside it, with `hosts: files myhostname dns`, and consumers see its socket in place of root's. systemd-resolved's stub listener can't be reached from a namespace.
 
+## Upstream tests
+
+`tests/upstream/default.nix` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. They're exposed as `legacyPackages.<system>.upstreamTests`. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks` as `upstream-scripted-<case>`, so `nix flake check` needs KVM there. Expected failures, which can take hours, stay out of `checks`:
+
+```console
+$ nix build -L .#upstreamTests.scripted.passing.loopback
+$ nix eval .#upstreamTests.scripted.expectedFailures.virtual.unsupported
+```
+
+For each node of an upstream test, the same upstream configuration is evaluated twice, using the test's `extend`:
+
+- **As the namespace:** the upstream node plus `nested-base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
+- **As the host:** the upstream node plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are. The adapter does three things:
+  - It masks root's copy of every harvested service.
+  - It makes the test shell (`backdoor.service`) a namespace consumer, so every `machine.succeed()` runs in the namespace.
+  - It attaches the node's other services, those that aren't in a framework-only node, to the namespace.
+
+Upstream's rendered test script runs unchanged after a short Python preamble. The preamble wraps `Machine._execute` and rewrites unit names from the module's `unitMap`, so `systemctl stop network-addresses-tap0` and `wait_for_unit("network.target")` reach the namespace's units.
+
+Each suite has two sets:
+
+- **`passing`**: cases expected to pass.
+- **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`. Before NIC moves exist, the harness also counts test NICs that a script uses, and doesn't create test NICs at all.
+
+A short `knownFailures` list covers what the config can't reveal.
+
 ## Limitations
 
 This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into two groups:
