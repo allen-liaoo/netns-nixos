@@ -111,13 +111,17 @@ $ nix eval .#upstreamTests.scripted.expectedFailures.virtual.unsupported
 For each node of an upstream test, the same upstream configuration is evaluated twice, using the test's `extend`:
 
 - **As the namespace:** the upstream node plus `modules/base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
-- **As the host:** the upstream node plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are. The adapter does three things:
-  - It masks root's copy of every harvested service.
+- **As the host:** the upstream node plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are. The adapter does four things:
+  - It masks root's copy of every harvested service and gives the namespace copy (`netns-sut-dhcpcd`) the upstream name (`dhcpcd.service`) as a systemd alias. NixOS writes aliases after masks, so the alias takes the masked name's place.
   - It makes the test shell (`backdoor.service`) a namespace consumer, so every `machine.succeed()` runs in the namespace.
   - It attaches the node's other services, those that aren't in a framework-only node, to the namespace.
   - It moves the node's test NICs (`virtualisation.allInterfaces`: `eth1`, `enp1s0`, …) into the namespace. QEMU's user-mode `eth0` isn't one of them and stays in root.
 
-Upstream's rendered test script runs unchanged after a short Python preamble. The preamble wraps `Machine._execute` and rewrites unit names from the module's `unitMap`, so `systemctl stop network-addresses-tap0` and `wait_for_unit("network.target")` reach the namespace's units.
+Upstream's rendered test script runs unchanged after a short Python preamble. Through the aliases, `systemctl stop network-addresses-tap0` and `wait_for_unit("dhcpcd.service")` already reach the namespace's units. The network targets can't be aliased, since root keeps its own `network.target`, so the preamble wraps `Machine._execute` and replaces the `.target` names in `unitMap` (`network.target`, `network-online.target`, …) with the namespace's. The script always writes them with the suffix, so a literal replacement can't change anything else.
+
+Services aren't renamed in the script text because a bare service name is also a program name: rewriting `dhcpcd` turned `dhcpcd -U enp1s0` into `netns-sut-dhcpcd -U enp1s0`.
+
+This works while upstream scripts reach harvested services only through systemd (`systemctl`, `wait_for_unit`, `require_unit_state`), as all of them do today. Anything that matches the real unit name rather than resolving the alias would miss the namespace copy and fail. For example, `journalctl -u dhcpcd` filters on the `_SYSTEMD_UNIT` field, which journald records as `netns-sut-dhcpcd.service`, and so do cgroup paths under `/sys/fs/cgroup/system.slice/`. If an upstream test starts doing that, it should fail visibly rather than pass by mistake: rewrite that one command in the preamble, or list the case in `knownFailures`.
 
 Each suite has two sets:
 

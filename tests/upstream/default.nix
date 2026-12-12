@@ -6,11 +6,12 @@
 #   - as the namespace: the upstream node plus base.nix's `required`
 #     defaults. Its networking services are harvested as usual.
 #   - as the host: the upstream node plus this module and `adapter`, which
-#     masks root's copies of the harvested services, runs the test shell
+#     masks root's copies of the harvested services, gives the namespace
+#     copies their upstream names as aliases, runs the test shell
 #     (backdoor.service) as a namespace consumer, and attaches the node's
 #     other services to the namespace.
-# Upstream's test script then runs unchanged, except that unit names in its
-# commands are rewritten from the module's unitMap.
+# Upstream's test script then runs unchanged, except that network target
+# names in its commands are rewritten from the module's unitMap.
 #
 # Whether a case is expected to pass comes from the module's `unsupported`
 # checks.
@@ -70,6 +71,13 @@ let
       systemd.services = lib.mkMerge [
         # Root's copies of everything that now runs in the namespace.
         (lib.mapAttrs (_: _: { enable = lib.mkForce false; }) me.harvested)
+        # Each namespace copy answers to its upstream name, so the test
+        # script's `systemctl stop network-addresses-tap0` or
+        # wait_for_unit("dhcpcd.service") reach it. NixOS writes aliases after
+        # masked units, so the alias replaces root's /dev/null mask.
+        (lib.mapAttrs' (
+          u: _: lib.nameValuePair me.unitMap.${u} { aliases = [ "${u}.service" ]; }
+        ) me.harvested)
         # The test shell runs as a consumer, so every machine.succeed() runs
         # in the namespace, with its resolv.conf, nsncd and /run directories.
         { backdoor.networkNamespace = ns; }
@@ -79,9 +87,12 @@ let
       ];
     };
 
-  # Python run before upstream's script: per machine, rewrite unit names in
-  # every command from the module's unitMap. All driver commands, including
-  # systemctl calls behind wait_for_unit(), go through Machine._execute.
+  # Python run before upstream's script: per machine, rewrite the network
+  # targets in every command to the namespace's. Root has its own
+  # network.target, so these can't be aliases like the services; the
+  # script always spells them out with `.target`, so a literal match can't
+  # hit a command name. All driver commands, including systemctl calls
+  # behind wait_for_unit(), go through Machine._execute.
   preamble = maps: ''
     import json
     import re
@@ -94,13 +105,11 @@ let
         table: dict[str, str] = _netns_maps.get(m.name, {})
         if not table:
             return
-        keys: list[str] = sorted(table, key=len, reverse=True)
-        names = "|".join(re.escape(k) for k in keys)
-        pat = re.compile(r"(?<![\w.@/-])(" + names + r")(?![\w@/-])")
+        pat = re.compile("|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)))
         orig = m._execute
 
         def _execute(command: str, *args: Any, **kwargs: Any) -> Any:
-            return orig(pat.sub(lambda x: table[x.group(1)], command), *args, **kwargs)
+            return orig(pat.sub(lambda x: table[x.group(0)], command), *args, **kwargs)
 
         setattr(m, "_execute", _execute)
 
@@ -147,7 +156,11 @@ let
             { config, ... }:
             {
               testScript = lib.mkForce (
-                preamble (lib.mapAttrs (_: c: c.networking.namespaces.${ns}.unitMap) config.nodes)
+                preamble (
+                  lib.mapAttrs (
+                    _: c: lib.filterAttrs (u: _: lib.hasSuffix ".target" u) c.networking.namespaces.${ns}.unitMap
+                  ) config.nodes
+                )
                 + test.config.testScriptString
               );
             }
