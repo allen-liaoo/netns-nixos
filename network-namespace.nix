@@ -526,7 +526,10 @@ in
                 after = [ (anchor n) ];
                 wantedBy = [ (onlineTarget n) ];
                 before = [ (onlineTarget n) ];
-                inherit (config.systemd.services.nscd) environment;
+                # take nscd's path, so the host
+                # doesn't derive a second, conflicting one for this unit
+                environment = removeAttrs config.systemd.services.nscd.environment [ "PATH" ];
+                inherit (config.systemd.services.nscd) path;
                 serviceConfig = {
                   inherit (config.systemd.services.nscd.serviceConfig) ExecStart User Group Environment;
                   Type = "notify";
