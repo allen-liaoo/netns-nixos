@@ -453,18 +453,17 @@ in
           before = [ "shutdown.target" ];
           conflicts = [ "shutdown.target" ];
           unitConfig.DefaultDependencies = false;
-          path = [
-            pkgs.iproute2
-            pkgs.util-linux
-          ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = "${pkgs.writeShellScript "netns-up" ''
               set -eu
               ns="$1"; p="/run/netns/$ns"
-              if ! mountpoint -q "$p"; then rm -f "$p"; ip netns add "$ns"; fi
-              ip -n "$ns" link set lo up
+              if ! ${pkgs.util-linux}/bin/mountpoint -q "$p"; then
+                ${pkgs.coreutils}/bin/rm -f "$p"
+                ${ip} netns add "$ns"
+              fi
+              ${ip} -n "$ns" link set lo up
             ''} %i";
             ExecStop = "${pkgs.iproute2}/bin/ip netns delete %i";
           };
