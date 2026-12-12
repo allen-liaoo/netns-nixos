@@ -10,7 +10,20 @@ Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eva
 
 ## How services are harvested
 
-The module then **harvests** the systemd services config that upstream networking modules defined in the nested evaluation, and redefines each one on the host as an ordinary `systemd.services."netns-<ns>-<name>"` entry. Which services are harvested is set by `networking.namespaces.<name>.harvest`, a list of regexes matched against service names. The default is `network-addresses-.*`, `.*-netdev`, `network-local-commands`, `nftables`, `firewall`, `nat`, `dhcpcd` and `wireguard-.*`.
+The module then **harvests** the systemd services config that upstream networking modules defined in the nested evaluation, and redefines each one on the host as an ordinary `systemd.services."netns-<ns>-<name>"` entry.
+
+Services are chosen by **provenance**, not by name. A service is harvested if at least one of its definitions (from `options.systemd.services.definitionsWithLocations`) comes from one of these files under `nixos/modules/`:
+
+- `tasks/network-interfaces.nix`, `tasks/network-interfaces-scripted.nix`
+- `services/networking/nftables.nix`
+- `services/networking/firewall{,-iptables,-nftables}.nix`
+- `services/networking/nat{,-iptables,-nftables}.nix`
+- `services/networking/wireguard.nix`
+- `services/networking/dhcpcd.nix`
+
+New services that upstream adds to these files, such as `<n>-fou-encap` for `networking.fooOverUDP`, are picked up without changes here. A service you tweak inside `config` (`systemd.services.nftables.serviceConfig.…`) is still harvested, because an upstream file also defines it. The internal `networking.namespaces.<name>.extraHarvest` option takes extra service-name regexes, for networking services from other modules.
+
+Anything else the user's `config` enables produces a warning at evaluation time, for example `services.openssh.enable = true` inside `config`. To tell those services apart from what NixOS enables anyway, the module compares against a **baseline**: one nested evaluation with no user modules, shared by all namespaces. The warning also catches upstream moving networking code into a file this list doesn't know about.
 
 - **Dependencies are renamed.** Harvested services get the `netns-<ns>-` prefix; `network-pre.target` becomes `netns-<ns>-pre.target`, and `network.target`, `network-online.target`, `networking-scripted.target` and `multi-user.target` become `netns-<ns>-online.target`. Every harvested service is bound to `netns@<ns>.service`.
 - **`NetworkNamespacePath=` is added.** Everything the upstream scripts do to the network goes through netlink (`ip`, `nft`, `wg`) and `/proc/sys/net`, which the kernel scopes to the caller's namespace, so the scripts work unchanged.

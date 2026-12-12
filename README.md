@@ -17,7 +17,7 @@ systemd.services.torrent.networkNamespace = "vpn";
 
 Everything under `config` is an ordinary NixOS module: `networking.interfaces`, `networking.firewall`, `networking.nftables.tables`, `networking.nat`, `networking.wireguard`, `networking.nameservers` and `networking.localCommands` work the same way they do on the host, using upstream's code with no changes.
 
-> **LLM Disclaimer:** This project was written by an LLM, with human-in-the-loop checking code and testing.
+> **LLM Disclaimer:** This project was written by an LLM, with human-in-the-loop checking code and testing.  
 > **Status: experimental MVP.** The module evaluates, the system derivation instantiates, and upstream's generated nftables ruleset has been loaded into a real namespace. **Nothing has run under systemd yet.** VM tests are the next step (see [Status](#status)).
 
 ## Why
@@ -62,7 +62,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 ## Limitations
 
-- **`config` is a whole NixOS configuration, but only networking services are harvested.** Setting `services.openssh.enable` there does nothing. Run non-networking services on the host with `systemd.services.<name>.networkNamespace`.
+- **`config` is a whole NixOS configuration, but only networking services are harvested.** Setting `services.openssh.enable` there does nothing except produce a warning. Run non-networking services on the host with `systemd.services.<name>.networkNamespace`.
 - **No MAC, MTU or Wake-on-LAN.** Those come from udev `.link` files, which never apply inside a namespace. Set MTU with `networking.localCommands` in `config`.
 - **`openFirewall` in host modules opens the root firewall.** Put the ports in the namespace's `config.networking.firewall` instead.
 - **Per-namespace DHCP is untested.** dhcpcd is harvested with its directories redirected, but its hook writes `/etc/resolv.conf`, which is a read-only bind, so it fails rather than leaking.

@@ -67,26 +67,64 @@ let
         }
       ]
       ++ defs;
-    }).config;
- 
-  # Services produced by upstream networking modules. Everything else the
-  # nested evaluation generates (journald, getty, ...) is ignored.
-  defaultHarvest = [
-    "network-addresses-.*"
-    ".*-netdev"
-    "network-local-commands"
-    "nftables"
-    "firewall"
-    "nat"
-    "dhcpcd"
-    "wireguard-.*"
+    });
+
+  # Services are harvested by provenance: a service is redefined on the host
+  # if at least one of its definitions comes from one of these upstream
+  # module files (relative to nixos/modules, without .nix). New services
+  # upstream adds to these files are picked up without changes here.
+  # Everything else the nested evaluation generates (journald, getty, ...) is
+  # ignored; see `dropped` for the warning when that loses something.
+  harvestFiles = [
+    "tasks/network-interfaces(-scripted)?"
+    "services/networking/nftables"
+    "services/networking/firewall(-iptables|-nftables)?"
+    "services/networking/nat(-iptables|-nftables)?"
+    "services/networking/wireguard"
+    "services/networking/dhcpcd"
   ];
- 
-  harvested =
+
+  fromNetworkingModule =
+    file:
+    lib.any (re: builtins.match ".*/nixos/modules/(${re})\\.nix" (toString file) != null) harvestFiles;
+
+  # Service name -> files that define it in the nested evaluation. Top-level
+  # mkIf/mkMerge are already discharged in definitionsWithLocations, so the
+  # definitions of disabled modules don't appear.
+  serviceFiles =
+    nested:
+    lib.zipAttrs (
+      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.services.definitionsWithLocations
+    );
+
+  harvestedOf =
     ns:
+    let
+      files = serviceFiles ns.eval;
+    in
     lib.filterAttrs (
-      u: svc: svc.enable && lib.any (re: builtins.match re u != null) ns.harvest
-    ) ns.evaluated.systemd.services;
+      u: svc:
+      svc.enable
+      && (
+        lib.any fromNetworkingModule (files.${u} or [ ])
+        || lib.any (re: builtins.match re u != null) ns.extraHarvest
+      )
+    ) ns.eval.config.systemd.services;
+
+  # The nested evaluation with no user modules. The base module only reads
+  # host-wide values, so one baseline serves every namespace. It is only
+  # used for the warning below.
+  baseline = (evalNs "_baseline" [ ]).config.systemd.services;
+
+  # Services the user's `config` enabled that are neither harvested nor part
+  # of the baseline: they would silently not run.
+  dropped =
+    ns:
+    lib.attrNames (
+      lib.filterAttrs (
+        u: svc: svc.enable && !(baseline.${u}.enable or false) && !(ns.harvested ? ${u})
+      ) ns.eval.config.systemd.services
+    );
  
   # ------------------------------------------------------- service harvest
   #
@@ -146,7 +184,7 @@ let
     let
       base = lib.removeSuffix ".service" u;
     in
-    if lib.hasSuffix ".service" u && harvested ns ? ${base} then
+    if lib.hasSuffix ".service" u && ns.harvested ? ${base} then
       "netns-${n}-${u}"
     else
       {
@@ -214,7 +252,7 @@ let
           bindsTo = map (mapUnit n ns) svc.bindsTo ++ [ (anchor n) ];
         }
       )
-    ) (harvested ns);
+    ) ns.harvested;
  
   sysctlValue =
     v:
@@ -227,7 +265,7 @@ let
  
   nsSysctl =
     ns:
-    lib.filterAttrs (k: v: lib.hasPrefix "net." k && v != null) ns.evaluated.boot.kernel.sysctl
+    lib.filterAttrs (k: v: lib.hasPrefix "net." k && v != null) ns.eval.config.boot.kernel.sysctl
     // ns.sysctl;
  
   # net.ipv{4,6}.conf.<link>.* needs the link; root re-applies these from a
@@ -289,18 +327,30 @@ let
             }
           '';
         };
-        evaluated = mkOption {
+        eval = mkOption {
           type = types.raw;
           readOnly = true;
           internal = true;
           default = evalNs name [ config.config ];
-          description = "The nested evaluation's config.";
+          description = "The nested evaluation (`config`, `options`, ...).";
         };
-        harvest = mkOption {
+        harvested = mkOption {
+          type = types.raw;
+          readOnly = true;
+          internal = true;
+          default = harvestedOf config;
+          description = "The nested evaluation's services that are redefined on the host.";
+        };
+        extraHarvest = mkOption {
           type = types.listOf types.str;
           internal = true;
-          default = defaultHarvest;
-          description = "Regexes of service names (without `.service`) in the nested evaluation's systemd.services to redefine on the host.";
+          default = [ ];
+          description = ''
+            Regexes of extra service names (without `.service`) in the nested evaluation's
+            systemd.services to redefine on the host, for networking services defined outside
+            the upstream modules this module knows about. Services from those modules are
+            always harvested.
+          '';
         };
         sysctl = mkOption {
           type = types.attrsOf (types.nullOr (types.oneOf [ types.bool types.str types.int ]));
@@ -310,7 +360,7 @@ let
         nameservers = mkOption {
           type = types.listOf types.str;
           readOnly = true;
-          default = config.evaluated.networking.nameservers;
+          default = config.eval.config.networking.nameservers;
         };
         veths = mkOption {
           default = { };
@@ -377,7 +427,7 @@ in
         assertions = lib.concatLists (
           lib.mapAttrsToList (
             n: ns:
-            map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.evaluated.assertions
+            map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.eval.config.assertions
             ++ lib.mapAttrsToList (v: veth: {
               assertion = veth.peer.namespace == null || enabled ? ${veth.peer.namespace};
               message = "networking.namespaces.${n}.veths.${v}.peer.namespace is not declared.";
@@ -385,7 +435,15 @@ in
           ) enabled
         );
         warnings = lib.concatLists (
-          lib.mapAttrsToList (n: ns: map (w: "networking.namespaces.${n}.config: ${w}") ns.evaluated.warnings) enabled
+          lib.mapAttrsToList (
+            n: ns:
+            map (w: "networking.namespaces.${n}.config: ${w}") ns.eval.config.warnings
+            ++ lib.optional (dropped ns != [ ]) (
+              "networking.namespaces.${n}.config enables services that don't run in the namespace: "
+              + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
+              + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.${n}.extraHarvest."
+            )
+          ) enabled
         );
  
         systemd.services."netns@" = {
@@ -437,7 +495,7 @@ in
               let
                 peerNs = if veth.peer.namespace != null && enabled ? ${veth.peer.namespace} then veth.peer.namespace else null;
                 peerIp = if peerNs == null then ip else "${ip} -n ${peerNs}";
-                nsNft = m: lib.optional (harvested enabled.${m} ? "nftables") "netns-${m}-nftables.service";
+                nsNft = m: lib.optional (enabled.${m}.harvested ? "nftables") "netns-${m}-nftables.service";
               in
               lib.nameValuePair "netns-${n}-veth-${v}" {
                 description = "veth ${v} (netns ${n}) <-> ${veth.peer.name}";
@@ -519,7 +577,7 @@ in
             n: ns:
             lib.optionalAttrs (ns.nameservers != [ ]) {
               "netns/${n}/resolv.conf".text =
-                lib.optionalString (ns.evaluated.networking.search != [ ]) "search ${lib.concatStringsSep " " ns.evaluated.networking.search}\n"
+                lib.optionalString (ns.eval.config.networking.search != [ ]) "search ${lib.concatStringsSep " " ns.eval.config.networking.search}\n"
                 + lib.concatMapStrings (s: "nameserver ${s}\n") ns.nameservers;
             }
           ) enabled
@@ -538,7 +596,7 @@ in
             lib.optionalAttrs (n != null && enabled ? ${n}) {
               "wireguard-${i}" = {
                 bindsTo = [ (anchor n) ];
-                after = [ (anchor n) ] ++ lib.optional (harvested enabled.${n} ? "nftables") "netns-${n}-nftables.service";
+                after = [ (anchor n) ] ++ lib.optional (enabled.${n}.harvested ? "nftables") "netns-${n}-nftables.service";
                 before = [ (preTarget n) ];
                 wantedBy = [ (preTarget n) ];
               };
