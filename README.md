@@ -46,7 +46,7 @@ Without flakes, import the file directly:
 
 ```nix
 {
-  imports = [ "${path_to_repo}/modules" ];
+  imports = [ "${path_to_repo}/modules/netns" ];
 }
 ```
 
@@ -152,11 +152,11 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 Verified so far:
 
-- [tests/eval.nix](tests/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
-- [tests/vm/lifecycle.nix](tests/vm/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
-- [tests/vm/firewall.nix](tests/vm/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
-- [tests/vm/dns.nix](tests/vm/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
-- [tests/vm/wireguard.nix](tests/vm/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
+- [tests/netns/eval.nix](tests/netns/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
+- [tests/netns/lifecycle.nix](tests/netns/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
+- [tests/netns/firewall.nix](tests/netns/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
+- [tests/netns/dns.nix](tests/netns/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
+- [tests/netns/wireguard.nix](tests/netns/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 ## Roadmap

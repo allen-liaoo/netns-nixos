@@ -22,7 +22,7 @@
   netnsModule,
 }:
 let
-  base = import ../../modules/lib/base.nix { inherit lib; };
+  base = import ../../modules/netns/lib/base.nix { inherit lib; };
   ns = "sut";
 
   # Exposes a node's `options`, which provenance-based harvesting needs.
