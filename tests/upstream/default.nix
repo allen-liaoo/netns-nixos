@@ -23,15 +23,6 @@ let
   base = import ../../nested-base.nix { inherit lib; };
   ns = "sut";
 
-  # Phase A only: NICs can't be moved into a namespace yet, so test NICs
-  # aren't created at all. Applied to every evaluation. Remove with NIC moves.
-  noNics =
-    { lib, ... }:
-    {
-      virtualisation.vlans = lib.mkForce [ ];
-      virtualisation.interfaces = lib.mkForce { };
-    };
-
   # Exposes a node's `options`, which provenance-based harvesting needs.
   exportOptions =
     { options, lib, ... }:
@@ -48,10 +39,7 @@ let
   frameworkServices =
     (pkgs.testers.runNixOSTest {
       name = "netns-framework-baseline";
-      nodes.n.imports = [
-        base.required
-        noNics
-      ];
+      nodes.n.imports = [ base.required ];
       testScript = "";
     }).config.nodes.n.systemd.services;
 
@@ -73,7 +61,12 @@ let
       me = config.networking.namespaces.${ns};
     in
     {
-      networking.namespaces.${ns}.eval = nested;
+      networking.namespaces.${ns} = {
+        eval = nested;
+        # The test NICs (eth1, ...). QEMU's user-mode eth0 isn't one of them
+        # and stays in root.
+        interfaces = lib.attrNames config.virtualisation.allInterfaces;
+      };
       systemd.services = lib.mkMerge [
         # Root's copies of everything that now runs in the namespace.
         (lib.mapAttrs (_: _: { enable = lib.mkForce false; }) me.harvested)
@@ -129,7 +122,6 @@ let
           (forAll {
             imports = [
               base.required
-              noNics
               exportOptions
             ];
           })
@@ -147,7 +139,6 @@ let
             nodes = lib.genAttrs names (n: {
               imports = [
                 netnsModule
-                noNics
                 (adapter { nested = nested n; })
               ];
             });
@@ -163,22 +154,11 @@ let
           )
         ];
       };
-
-      script = test.config.testScriptString;
-      # Phase A only: a script that uses a test NIC can't pass without NIC
-      # moves, even when the config never names it (caseSensitiveRenaming).
-      nicsInScript = lib.concatMap (
-        n:
-        lib.filter (nic: lib.hasInfix nic script) (
-          lib.attrNames test.config.nodes.${n}.virtualisation.allInterfaces
-        )
-      ) names;
     in
     {
       inherit wrapped;
       unsupported = lib.unique (
         lib.concatMap (n: wrapped.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
-        ++ map (nic: "the test script uses ${nic}, and NICs can't be moved into a namespace yet") nicsInScript
       );
     };
 
@@ -189,6 +169,7 @@ let
   # inside the namespace.)
   knownFailures = {
     link = "the test script creates foo inside the namespace, so udev never applies its .link file";
+    dhcpSimple = "the test checks resolvconf for the nameservers dhcpcd learned, and DHCP nameservers aren't published from a namespace";
   };
 
   # Every case of an upstream suite: expected to pass unless the module
