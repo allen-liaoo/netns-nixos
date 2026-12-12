@@ -103,7 +103,7 @@ Most limitations come from one fact: **only `systemd.services` crosses from the 
 
 `mapUnit` renames only five targets (`network-pre`, `network`, `network-online`, `networking-scripted`, `multi-user`) and the harvested services. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on.
 
-`BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf**, such as `PIDFile=` and `ConditionPathExists=`, still sees the host's paths.
+`BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf** sees the host's paths. `PIDFile=` under a redirected `RuntimeDirectory=` is rewritten to the per-namespace path (dhcpcd's `/run/dhcpcd/pid` becomes `/run/nixos-netns/<ns>/dhcpcd/pid`); other settings such as `ConditionPathExists=` aren't.
 
 Several of the 🚧 entries below are these general gaps showing up in a particular module.
 

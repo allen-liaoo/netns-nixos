@@ -257,6 +257,21 @@ let
         runtimeDirs = asList (sc.RuntimeDirectory or [ ]);
         stateDirs = asList (sc.StateDirectory or [ ]);
         perNs = d: "nixos-netns/${n}/${d}";
+        # PID 1 reads PIDFile= itself, outside the service's bind mounts, so
+        # a PID file under a redirected RuntimeDirectory must name the
+        # per-namespace path. (dhcpcd: /run/dhcpcd/pid.)
+        redirectRun =
+          p:
+          let
+            hit = lib.findFirst (
+              d: lib.hasPrefix "/run/${d}/" p || lib.hasPrefix "/var/run/${d}/" p
+            ) null runtimeDirs;
+          in
+          if hit == null then
+            p
+          else
+            "/run/${perNs hit}/"
+            + lib.removePrefix "/run/${hit}/" (lib.removePrefix "/var/run/${hit}/" p);
       in
       lib.nameValuePair "netns-${n}-${u}" (
         {
@@ -293,6 +308,7 @@ let
                 asList (sc.BindReadOnlyPaths or [ ])
                 ++ lib.optional (ns.nameservers != [ ]) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
             }
+            // lib.optionalAttrs (sc ? PIDFile) { PIDFile = redirectRun sc.PIDFile; }
             // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
             // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
         }
