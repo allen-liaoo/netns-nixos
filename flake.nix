@@ -45,7 +45,7 @@
         # so listing the checks doesn't evaluate every upstream test to find
         # which pass.
         // lib.optionalAttrs (lib.elem system vmTestSystems) (
-          lib.genAttrs' [ "lifecycle" "firewall" "dns" ] (
+          lib.genAttrs' [ "lifecycle" "firewall" "dns" "wireguard" ] (
             name:
             lib.nameValuePair "netns-${name}" (
               import ./tests/vm.nix {
