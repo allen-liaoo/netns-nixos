@@ -23,6 +23,7 @@
 let
   inherit (lib) mkOption types;
  
+  hostConfig = config;
   cfg = config.networking.namespaces;
   enabled = lib.filterAttrs (_: ns: builtins.seq ns.name ns.enable) cfg;
  
@@ -118,6 +119,63 @@ let
       ) ns.eval.config.systemd.services
     );
  
+  # ------------------------------------------------------- unsupported config
+  #
+  # Configuration that evaluates but can't work inside a namespace, mostly
+  # because it relies on udev, which never sees links in a namespace.
+
+  # .link file name -> files that define it in the nested evaluation.
+  linkFiles =
+    nested:
+    lib.zipAttrs (
+      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.network.links.definitionsWithLocations
+    );
+
+  unsupportedOf =
+    n: ns:
+    let
+      c = ns.eval.config.networking;
+      # Links that something creates inside this namespace.
+      createdHere =
+        lib.attrNames ns.veths
+        ++ lib.concatLists (
+          lib.mapAttrsToList (
+            _: other: lib.mapAttrsToList (_: v: v.peer.name) (lib.filterAttrs (_: v: v.peer.namespace == n) other.veths)
+          ) cfg
+        )
+        ++ lib.attrNames (lib.filterAttrs (_: i: i.virtual) c.interfaces)
+        ++ lib.concatMap lib.attrNames [
+          c.bridges
+          c.bonds
+          c.vlans
+          c.macvlans
+          c.ipvlans
+          c.sits
+          c.ipips
+          c.greTunnels
+          c.wireguard.interfaces
+        ];
+      # Links moved in from root.
+      movedIn = lib.attrNames (
+        lib.filterAttrs (_: w: w.interfaceNamespace == n) hostConfig.networking.wireguard.interfaces
+      );
+      configured = lib.filter (i: i != "lo") (lib.attrNames c.interfaces);
+      hasLinkSettings = i: c.interfaces.${i}.macAddress != null || c.interfaces.${i}.mtu != null;
+    in
+    map (
+      i:
+      "networking.interfaces.${i} is configured, but nothing creates it in the namespace. Add networking.namespaces.${n}.veths.${i}, or set virtual = true. (If networking.localCommands creates it, its address setup may still race.)"
+    ) (lib.subtractLists (createdHere ++ movedIn) configured)
+    ++ map (
+      i:
+      "networking.interfaces.${i}: macAddress and mtu are applied by udev .link files, which never apply to links created inside a namespace."
+    ) (lib.filter (i: lib.elem i createdHere && hasLinkSettings i) configured)
+    ++ lib.optional (c.wlanInterfaces != { }) "networking.wlanInterfaces are created by udev rules, which never run in a namespace."
+    ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
+    ++ map (
+      l: "systemd.network.links.${l} is applied by udev, which never sees links inside a namespace."
+    ) (lib.attrNames (lib.filterAttrs (_: files: !lib.all fromNetworkingModule files) (linkFiles ns.eval)));
+
   # ------------------------------------------------------- service harvest
   #
   # A harvested service is rebuilt on the host from the nested evaluation's
@@ -321,10 +379,37 @@ let
         };
         eval = mkOption {
           type = types.raw;
-          readOnly = true;
           internal = true;
           default = evalNs name [ config.config ];
-          description = "The nested evaluation (`config`, `options`, ...).";
+          description = ''
+            The nested evaluation: an attribute set with at least `config` and `options`.
+            Overridden by the upstream-test harness, which supplies an existing evaluation.
+          '';
+        };
+        unitMap = mkOption {
+          type = types.attrsOf types.str;
+          readOnly = true;
+          internal = true;
+          default =
+            lib.mapAttrs' (u: _: lib.nameValuePair u "netns-${name}-${u}") config.harvested
+            // {
+              "network-pre.target" = preTarget name;
+              "network.target" = onlineTarget name;
+              "network-online.target" = onlineTarget name;
+              "networking-scripted.target" = onlineTarget name;
+            };
+          description = ''
+            Unit names in the nested evaluation (services without `.service`) -> unit names
+            on the host. The same renaming harvested services' dependencies get, except
+            `multi-user.target`, which stays root's.
+          '';
+        };
+        unsupported = mkOption {
+          type = types.listOf types.str;
+          readOnly = true;
+          internal = true;
+          default = unsupportedOf name config;
+          description = "Reasons this namespace's configuration can't work in a namespace. Emitted as warnings.";
         };
         harvested = mkOption {
           type = types.raw;
@@ -385,7 +470,18 @@ let
       BindReadOnlyPaths = lib.optional (
         enabled.${n}.nameservers != [ ]
       ) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
-      BindPaths = lib.optional useNsncd "/run/nscd-netns/${n}:/run/nscd";
+      BindPaths =
+        lib.optional useNsncd "/run/nscd-netns/${n}:/run/nscd"
+        # The namespace's own /run and /var/lib directories (dhcpcd's control
+        # socket, ...), as its harvested services see them. "-": a directory
+        # that doesn't exist yet is skipped.
+        ++ lib.concatMap (
+          svc:
+          map (d: "-/run/nixos-netns/${n}/${d}:/run/${d}") (asList (svc.serviceConfig.RuntimeDirectory or [ ]))
+          ++ map (d: "-/var/lib/nixos-netns/${n}/${d}:/var/lib/${d}") (
+            asList (svc.serviceConfig.StateDirectory or [ ])
+          )
+        ) (lib.attrValues enabled.${n}.harvested);
     };
   };
 in
@@ -430,6 +526,7 @@ in
           lib.mapAttrsToList (
             n: ns:
             map (w: "networking.namespaces.${n}.config: ${w}") ns.eval.config.warnings
+            ++ map (m: "networking.namespaces.${n}.config: ${m}") ns.unsupported
             ++ lib.optional (dropped ns != [ ]) (
               "networking.namespaces.${n}.config enables services that don't run in the namespace: "
               + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)

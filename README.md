@@ -66,7 +66,7 @@ Without flakes, import the file directly:
 
 ### `systemd.services.<name>.networkNamespace`
 
-Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<ns>` and the namespace's `resolv.conf` (and, if the host uses nsncd, the namespace's nsncd socket) bind-mounted in. It's ordered after `netns-<ns>-online.target` and bound to the namespace, so it stops when the namespace does.
+Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<ns>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It's ordered after `netns-<ns>-online.target` and bound to the namespace, so it stops when the namespace does.
 
 ## How it works
 
@@ -87,13 +87,13 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `networking.interfaces.<n>.ipv4`/`ipv6` (`addresses`, `routes`) | ✅ | |
 | `networking.defaultGateway`, `networking.defaultGateway6` | ✅ | |
 | `networking.interfaces.<n>.proxyARP`, `networking.enableIPv6`, `networking.tempAddresses` | ✅ | |
-| `networking.interfaces.<n>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Silently ignored. Set MTU with `networking.localCommands` |
+| `networking.interfaces.<n>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Ignored, with a warning for links created in the namespace. Set MTU with `networking.localCommands` |
 | `networking.interfaces.<n>.virtual` (tun/tap) | 🚧 | |
 | `networking.bridges`, `vlans`, `bonds`, `macvlans`, `ipvlans` | 🚧 | Parent and member links must be in the same namespace |
 | `networking.bridges.<n>.rstp` | ❌ | |
 | `networking.sits`, `ipips`, `greTunnels` | 🚧 | |
 | `networking.fooOverUDP` | ✅ | |
-| `networking.vswitches` | ❌ | |
+| `networking.vswitches` | ❌ | Warns |
 | `networking.firewall.*` | ✅ | Separate from the host's firewall |
 | `networking.firewall.*` with `networking.nftables.enable = false` (iptables) | 🚧 | |
 | `networking.nftables.tables`, `networking.nftables.ruleset` | ✅ | Reloads in place on `nixos-rebuild switch` |
@@ -106,7 +106,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `networking.useDHCP`, `networking.interfaces.<n>.useDHCP` | 🚧 | DNS servers from DHCP aren't used |
 | `boot.kernel.sysctl."net.*"` | ✅ | Other keys are ignored |
 | `networking.hostName` | ❌ | Ignored; a network namespace shares the host's hostname |
-| `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager` | ❌ | |
+| `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager` | ❌ | `systemd.network.links` warns |
 | `networking.ifstate` | 🚧 | |
 | `networking.wireless`, `networking.wireless.iwd` | 🚧 | |
 | `services.resolved` | ❌ | |
@@ -131,6 +131,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 ### Other limitations
 
 - **Not yet implemented:** moving physical NICs or Wi-Fi into a namespace, port forwards from the host into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
+- **An interface that nothing creates** in the namespace (no veth, `virtual`, bridge, VLAN, WireGuard, …) produces a warning; its address service would fail at boot.
 - **Interface names over 15 characters** (the Linux limit) aren't caught at evaluation; they fail at boot.
 - **Teardown:** a namespace stays alive while processes still use it, and physical NICs only return to the host once it's gone.
 - **Evaluation cost:** each namespace adds a NixOS evaluation, much like a declarative container does.

@@ -61,6 +61,21 @@ For a namespace `<ns>`:
 
 It also writes `/etc/netns/<ns>/resolv.conf` when `nameservers` is non-empty.
 
+## Consumers
+
+A service with `networkNamespace = "<ns>"` gets `NetworkNamespacePath=`, is bound to `netns@<ns>.service`, and is ordered after `netns-<ns>-online.target`. It also sees what the namespace's services see: the `resolv.conf` and nsncd socket (see DNS below), and the per-namespace copies of every harvested service's `RuntimeDirectory=` and `StateDirectory=`. For example, `/run/dhcpcd` is bind-mounted from `/run/nixos-netns/<ns>/dhcpcd`, so `dhcpcd -U` run from a consumer talks to the namespace's dhcpcd. A directory that doesn't exist yet is skipped (`BindPaths=-…`).
+
+## Unsupported configuration
+
+Some configuration evaluates fine but can't work in a namespace. The module reports each case as a warning, collected in the internal `networking.namespaces.<name>.unsupported` option (the upstream-test harness also uses it to decide which upstream cases are expected to fail):
+
+- **An interface that nothing creates.** `networking.interfaces.<if>` only configures a link. In the namespace, something has to create it: a veth (from this namespace, or the peer of another namespace's veth), `virtual = true`, a bridge, bond, VLAN, macvlan, ipvlan, sit, ipip, GRE or WireGuard interface, or a host-level WireGuard interface with `interfaceNamespace`. On the host, the scripted backend waits for a missing link's `.device` unit. In a namespace there's no such dependency (`boot.isContainer`), so the address service runs and fails with `Cannot find device`.
+- **`macAddress` or `mtu` on a link created in the namespace.** The scripted backend applies them through udev `.link` files.
+- **`systemd.network.links` defined outside the upstream networking modules**, such as a user's renaming or MTU `.link`. The scripted backend's own `40-<if>` links are excluded: it writes one for every interface.
+- **`networking.wlanInterfaces`** (udev rules) and **`networking.vswitches`** (a global daemon).
+
+A link created by `networking.localCommands` can't be seen at evaluation time, so it's reported as "nothing creates it". Its address service would also race with the command.
+
 ## DNS
 
 A process in a namespace still reaches root's resolvers through filesystem `AF_UNIX` sockets, so lookups leak through nscd, systemd-resolved or D-Bus. Consumers get the namespace's `resolv.conf` bind-mounted over `/etc/resolv.conf`. If the host runs nsncd, each namespace gets its own nsncd running inside it, with `hosts: files myhostname dns`, and consumers see its socket in place of root's. systemd-resolved's stub listener can't be reached from a namespace.
