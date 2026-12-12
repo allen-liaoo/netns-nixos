@@ -28,7 +28,21 @@ The long-term goal is an upstream `networking.namespaces.<name>` module, which n
 
 ## Usage
 
-Import the module directly in your NixOS modules:
+With flakes:
+
+```nix
+{
+  inputs.netns-nixos.url = "github:<owner>/netns-nixos";
+
+  outputs = { nixpkgs, netns-nixos, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      modules = [ netns-nixos.nixosModules.default ./configuration.nix ];
+    };
+  };
+}
+```
+
+Without flakes, import the file directly:
 
 ```nix
 {
