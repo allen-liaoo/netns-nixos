@@ -153,6 +153,7 @@ Verified so far:
 
 - [tests/eval.nix](tests/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
 - [tests/lifecycle.nix](tests/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
+- [tests/firewall.nix](tests/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 Not verified yet:
