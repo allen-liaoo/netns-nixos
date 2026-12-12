@@ -32,7 +32,9 @@
           };
         }
         # VM tests, only where NixOS VM tests run: this module's own, and
-        # the upstream ones expected to pass.
+        # the upstream ones expected to pass. The upstream ones are one check,
+        # so listing the checks doesn't evaluate every upstream test to find
+        # which pass.
         // lib.optionalAttrs (lib.elem system vmTestSystems) (
           lib.genAttrs' [ "lifecycle" "firewall" "dns" ] (
             name:
@@ -43,9 +45,11 @@
               }
             )
           )
-          // lib.mapAttrs' (
-            name: test: lib.nameValuePair "upstream-scripted-${name}" test
-          ) self.legacyPackages.${system}.upstreamTests.scripted.passing
+          // {
+            upstream-scripted =
+              nixpkgs.legacyPackages.${system}.linkFarm "upstream-scripted"
+                self.legacyPackages.${system}.upstreamTests.scripted.passing;
+          }
         )
       );
 

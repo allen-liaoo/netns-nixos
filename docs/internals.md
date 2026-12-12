@@ -101,7 +101,7 @@ A process in a namespace still reaches root's resolvers through filesystem `AF_U
 
 ## Upstream tests
 
-`tests/upstream/default.nix` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. They're exposed as `legacyPackages.<system>.upstreamTests`. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks` as `upstream-scripted-<case>`, so `nix flake check` needs KVM there. Expected failures, which can take hours, stay out of `checks`:
+`tests/upstream/default.nix` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. They're exposed as `legacyPackages.<system>.upstreamTests`. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks`, together as `upstream-scripted`, so `nix flake check` needs KVM there. They're one check because which cases pass is computed: as separate checks, listing `checks` would evaluate every upstream test. Expected failures, which can take hours, stay out of `checks`:
 
 ```console
 $ nix build -L .#upstreamTests.scripted.passing.loopback
