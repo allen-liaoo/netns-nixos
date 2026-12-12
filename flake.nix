@@ -34,7 +34,7 @@
         # VM tests, only where NixOS VM tests run: this module's own, and
         # the upstream ones expected to pass.
         // lib.optionalAttrs (lib.elem system vmTestSystems) (
-          lib.genAttrs' [ "lifecycle" "firewall" ] (
+          lib.genAttrs' [ "lifecycle" "firewall" "dns" ] (
             name:
             lib.nameValuePair "netns-${name}" (
               import ./tests/${name}.nix {
