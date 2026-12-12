@@ -98,7 +98,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `vswitches` | ❌ | Needs Open vSwitch, a single system-wide daemon |
 | `sits`, `ipips`, `greTunnels` | ✅ | The tunnel's underlying interface must be in the namespace |
 | `fooOverUDP` | ✅ | |
-| `wireguard.interfaces` | 🧪 | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
+| `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
 | `wg-quick.interfaces` | 🚧 | |
 | `firewall.*` | ✅ | Separate from the host's |
 | `firewall.*` with `nftables.enable = false` | 🚧 | Interfaces can come up before its rules load |
@@ -126,7 +126,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 |---|---|---|
 | `interfaces.<if>` for the host's end of a veth | ✅ | Configured as usual |
 | `interfaces.<if>` for a NIC in `namespaces.<name>.interfaces` | ✅ | Only `macAddress`, `mtu` and `wakeOnLan`, applied before the move. Addresses warn, since the move drops them |
-| `wireguard.interfaces.<if>.interfaceNamespace` | 🧪 | The UDP socket stays on the host and the interface goes in the namespace ([wireguard.com/netns](https://www.wireguard.com/netns/)) |
+| `wireguard.interfaces.<if>.interfaceNamespace` | ✅ | The UDP socket stays on the host and the interface goes in the namespace ([wireguard.com/netns](https://www.wireguard.com/netns/)) |
 | `useNetworkd`, `networkmanager` | 🧪 | |
 
 | Other option | Status | Notes |
@@ -156,13 +156,13 @@ Verified so far:
 - [tests/lifecycle.nix](tests/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
 - [tests/firewall.nix](tests/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
 - [tests/dns.nix](tests/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
+- [tests/wireguard.nix](tests/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 ## Roadmap
 
-1. VM tests for this module's own features: WireGuard, both inside a namespace and with `interfaceNamespace`. Upstream's suite already covers upstream's networking options.
-2. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, assertions on veth name length, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
-3. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
+1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, assertions on veth name length, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
+2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License
 
