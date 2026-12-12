@@ -151,27 +151,17 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 Verified so far:
 
-- A full NixOS evaluation passes with no failed assertions, and the system derivation instantiates.
-- The namespace's copies of upstream's `nftables.service` and `network-addresses-*.service` come out correct, and host-side overrides merge into them.
-- Upstream NAT turns forwarding on inside the namespace; the host's ruleset is unchanged.
-- Upstream's generated ruleset (firewall, NAT and a user table) loads into a real network namespace.
-- Upstream's own VM tests run with the node's networking inside a namespace and its test NICs moved in ([docs/internals.md](docs/internals.md#upstream-tests)). 19 cases from the scripted networking suite pass: `bond`, `caseSensitiveRenaming`, `dhcpDefault`, `dhcpOneIf`, `dhcpReadGroup`, `fou`, `gre`, `ipip`, `ipip-4in6`, `ipvlan`, `loopback`, `macvlan`, `naughtyInterfaceNames`, `privacy`, `routeType`, `sit-6in4`, `sit-fou`, `static` and `vlan-ping`. Under systemd, that covers:
-  - the namespace and its units starting in order,
-  - NICs moved in with `interfaces`, with static addresses, gateways, DHCPv4 and IPv6 autoconfiguration on them,
-  - the namespace's copies of upstream's iptables firewall, bridge, bond, VLAN, macvlan, ipvlan, tunnel, address and dhcpcd services,
-  - `BindPaths=` onto rewritten `RuntimeDirectory=`s,
-  - an attached service reaching the namespace's services.
-
-  The remaining cases are expected failures, each with its reasons in `expectedFailures.<case>.unsupported`.
+- [tests/eval.nix](tests/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
+- [tests/lifecycle.nix](tests/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
+- [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 Not verified yet:
 
-- `nixos-rebuild switch` reloading the namespace's firewall without restarting attached services,
 - a DNS-leak check from an attached service.
 
 ## Roadmap
 
-1. VM tests for this module's own features: veths, attached services and their DNS, nsncd, WireGuard `interfaceNamespace`, and NICs returning to the host when a namespace stops. Upstream's suite already covers upstream's networking options.
+1. VM tests for this module's own features: veths between namespaces, attached services' DNS, nsncd and WireGuard `interfaceNamespace`. Upstream's suite already covers upstream's networking options.
 2. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, assertions on veth name length, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
 3. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
