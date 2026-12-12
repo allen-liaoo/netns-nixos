@@ -46,7 +46,7 @@ Without flakes, import the file directly:
 
 ```nix
 {
-  imports = [ "${path_to_repo}/network-namespace.nix" ];
+  imports = [ "${path_to_repo}/modules/netns.nix" ];
 }
 ```
 

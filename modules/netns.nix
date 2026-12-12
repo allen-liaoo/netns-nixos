@@ -39,7 +39,7 @@ let
  
   # ------------------------------------------------------- nested evaluation
 
-  nestedBase = import ./nested-base.nix { inherit lib; };
+  nestedBase = import ./base.nix { inherit lib; };
 
   evalNs =
     n: defs:

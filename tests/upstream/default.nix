@@ -3,7 +3,7 @@
 #
 # For every node of an upstream test, the same upstream configuration is
 # evaluated twice:
-#   - as the namespace: the upstream node plus nested-base.nix's `required`
+#   - as the namespace: the upstream node plus base.nix's `required`
 #     defaults. Its networking services are harvested as usual.
 #   - as the host: the upstream node plus this module and `adapter`, which
 #     masks root's copies of the harvested services, runs the test shell
@@ -20,7 +20,7 @@
   netnsModule,
 }:
 let
-  base = import ../../nested-base.nix { inherit lib; };
+  base = import ../../modules/base.nix { inherit lib; };
   ns = "sut";
 
   # Exposes a node's `options`, which provenance-based harvesting needs.

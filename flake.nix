@@ -20,7 +20,7 @@
       ];
     in
     {
-      nixosModules.default = ./network-namespace.nix;
+      nixosModules.default = ./modules/netns.nix;
       nixosModules.network-namespaces = self.nixosModules.default;
 
       checks = forAllSystems (
