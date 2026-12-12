@@ -127,12 +127,17 @@ let
   # Configuration that evaluates but can't work inside a namespace, mostly
   # because it relies on udev, which never sees links in a namespace.
 
-  # .link file name -> files that define it in the nested evaluation.
-  linkFiles =
-    nested:
+  # systemd.network.<kind> entry name -> files that define it in the nested
+  # evaluation.
+  networkFiles =
+    nested: kind:
     lib.zipAttrs (
-      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.network.links.definitionsWithLocations
+      map (d: lib.mapAttrs (_: _: d.file) d.value) nested.options.systemd.network.${kind}.definitionsWithLocations
     );
+  # Entries something other than the harvested upstream modules defines.
+  userNetworkEntries =
+    nested: kind:
+    lib.attrNames (lib.filterAttrs (_: files: !lib.all fromNetworkingModule files) (networkFiles nested kind));
 
   unsupportedOf =
     n: ns:
@@ -165,8 +170,8 @@ let
           lib.filterAttrs (_: w: w.interfaceNamespace == n) hostConfig.networking.wireguard.interfaces
         );
       configured = lib.filter (i: i != "lo") (lib.attrNames c.interfaces);
-      hasLinkSettings = i: c.interfaces.${i}.macAddress != null || c.interfaces.${i}.mtu != null;
-      # udev applies these on the host, before a NIC is moved.
+      # Applied by udev .link files: on the host, before a NIC is moved, and
+      # never to links created inside a namespace.
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
       hostIfs = hostConfig.networking.interfaces;
     in
@@ -176,8 +181,8 @@ let
     ) (lib.subtractLists (createdHere ++ movedIn) configured)
     ++ map (
       i:
-      "networking.interfaces.${i}: macAddress and mtu are applied by udev .link files, which never apply to links created inside a namespace."
-    ) (lib.filter (i: lib.elem i createdHere && hasLinkSettings i) configured)
+      "networking.interfaces.${i}: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
+    ) (lib.filter (i: lib.elem i createdHere && udevSettings c.interfaces.${i}) configured)
     ++ map (
       i:
       "networking.interfaces.${i}: macAddress, mtu and wakeOnLan are applied by udev .link files, which are dropped inside a namespace. Set them in the host's networking.interfaces.${i} instead; root's udev applies them before ${i} is moved."
@@ -187,6 +192,7 @@ let
       ) ns.interfaces
     )
     ++ lib.optional (c.wlanInterfaces != { }) "networking.wlanInterfaces are created by udev rules, which never run in a namespace."
+    ++ lib.optional (c.hostName != hostConfig.networking.hostName) "networking.hostName is ignored: a network namespace shares the host's hostname (\"${hostConfig.networking.hostName}\")."
     # The hostname is per UTS namespace, so it's the host's. dhcpcd only
     # changes it while it's one of these, checked at run time.
     ++ lib.optional (
@@ -197,7 +203,15 @@ let
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
     ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees links inside a namespace."
-    ) (lib.attrNames (lib.filterAttrs (_: files: !lib.all fromNetworkingModule files) (linkFiles ns.eval)));
+    ) (userNetworkEntries ns.eval "links")
+    ++ map (
+      k: "systemd.network.${k} is read by systemd-networkd, which doesn't run in a namespace."
+    ) (
+      lib.concatMap (kind: map (e: "${kind}.${e}") (userNetworkEntries ns.eval kind)) [
+        "netdevs"
+        "networks"
+      ]
+    );
 
   # ------------------------------------------------------- service harvest
   #

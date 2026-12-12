@@ -74,6 +74,19 @@ let
           config.networking.interfaces.eth2.useDHCP = true;
         };
 
+        # Options that are ignored in a namespace, each with a warning.
+        networking.namespaces.ignored = {
+          veths.ve-ign.peer.name = "ve-ign-host";
+          config = {
+            networking.interfaces.ve-ign.wakeOnLan.enable = true;
+            networking.hostName = "elsewhere";
+            systemd.network.netdevs."50-d0".netdevConfig = {
+              Name = "d0";
+              Kind = "dummy";
+            };
+          };
+        };
+
         networking.interfaces.ve-vpn-host.ipv4.addresses = [
           {
             address = "10.250.0.1";
@@ -117,6 +130,13 @@ let
     ) "no setHostname warning for lab")
     (lib.assertMsg (!lib.any (w: lib.hasPrefix "networking.namespaces.vpn.config: networking.dhcpcd.setHostname" w) cfg.warnings
     ) "setHostname warning for vpn, which has no DHCP")
+    (lib.assertMsg (lib.all (m: lib.elem "networking.namespaces.ignored.config: ${m}" cfg.warnings) [
+      "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to links created inside a namespace."
+      "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
+      "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
+    ]) "missing a warning for an ignored option in netns ignored")
+    (lib.assertMsg (!lib.any (w: lib.hasPrefix "networking.namespaces.vpn.config: networking.hostName" w) cfg.warnings
+    ) "hostName warning for vpn, which keeps the host's")
   ];
 in
 assert lib.all lib.id checks;
