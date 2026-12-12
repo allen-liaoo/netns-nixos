@@ -60,3 +60,178 @@ It also writes `/etc/netns/<ns>/resolv.conf` when `nameservers` is non-empty.
 ## DNS
 
 A process in a namespace still reaches root's resolvers through filesystem `AF_UNIX` sockets, so lookups leak through nscd, systemd-resolved or D-Bus. Consumers get the namespace's `resolv.conf` bind-mounted over `/etc/resolv.conf`. If the host runs nsncd, each namespace gets its own nsncd running inside it, with `hosts: files myhostname dns`, and consumers see its socket in place of root's. systemd-resolved's stub listener can't be reached from a namespace.
+
+## Limitations
+
+This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into two groups:
+
+- **Won't be supported** (❌). The limitation follows from the design (unmodified upstream modules, no copied upstream code, no patches) or from how the kernel and systemd work. Lifting it here would mean reimplementing upstream, so the fix belongs in nixpkgs, if anywhere.
+- **Not yet supported** (🚧). It fits the design. What's missing is code in this module, a known fix, or a test that shows it works.
+
+### What harvesting leaves behind
+
+Most limitations come from one fact: **only `systemd.services` crosses from the nested evaluation to the host**. Everything else that upstream modules define in the nested evaluation is evaluated and then thrown away:
+
+| Nested option | Used by upstream for | Effect in a namespace |
+|---|---|---|
+| `systemd.network.links` | `macAddress`, `mtu`, `wakeOnLan` (applied by udev's `net_setup_link`) | Dropped |
+| `systemd.network.*`, `systemd.sockets`, `systemd.timers`, `systemd.paths` | the networkd backend, socket-activated daemons | Dropped |
+| `services.udev.*` | `SYSTEMD_WANTS` rules for `network-addresses-*`, the `tun` tag, Wi-Fi interface rules | Dropped |
+| `environment.etc` | `/etc/hosts`, `/etc/dhcpcd.exit-hook`, `/etc/nscd.conf`, … | Dropped; services see the host's `/etc` |
+| `users.users`, `users.groups` | `dhcpcd`'s `User=`/`Group=` | Dropped; the user exists only if the host also defines it |
+| `boot.kernelModules`, `boot.extraModprobeConfig` | `wireguard`, `fou`, `tun`, `sit`, `gre`, `bonding`, conntrack helpers | Dropped; most of these modules autoload when netlink first asks for them |
+| `boot.kernel.sysctl` (non-`net.*`) | — | Dropped on purpose: only `net.*` is per namespace |
+
+`mapUnit` renames only five targets (`network-pre`, `network`, `network-online`, `networking-scripted`, `multi-user`) and the harvested services. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on.
+
+`BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf**, such as `PIDFile=` and `ConditionPathExists=`, still sees the host's paths.
+
+Several of the 🚧 entries below are these general gaps showing up in a particular module.
+
+### Won't be supported
+
+#### `networking.interfaces.<n>.macAddress`, `.mtu`, `.wakeOnLan`
+
+In the scripted backend, upstream doesn't set these with `ip link`. `network-interfaces-scripted.nix` turns them into `systemd.network.links."40-<if>"` entries, which become `.link` files that udev's `net_setup_link` builtin applies when a link appears. That fails twice in a namespace:
+
+1. `systemd.network.links` isn't harvested, so the `.link` files are never installed.
+2. Even if they were, udev runs in the root namespace. The kernel sends a network device's uevents only to listeners in that device's own namespace, so root's udev never sees links created inside one.
+
+Supporting these here would mean translating `.link` semantics into `ip link set` commands, which is reimplementing upstream. The fix belongs upstream: the scripted backend could apply MTU and MAC itself. Until then, use `networking.localCommands` (`ip link set dev <if> mtu …`). Wake-on-LAN only matters for physical NICs, and moving those into a namespace isn't implemented anyway (see below).
+
+Veths are different: this module creates them itself, so their MAC and MTU are a 🚧 entry below.
+
+#### `networking.bridges.<n>.rstp`
+
+RSTP needs `mstpd.service`, a daemon from `services/networking/mstpd.nix`, which isn't on the harvest list. Upstream refers to it by name in `bindsTo`/`partOf`/`after`, and `mapUnit` doesn't rename it, so the namespace's bridge unit would bind to the **host's** `mstpd`, which manages root's bridges, or fail if the host doesn't run one. mstpd is a single system-wide daemon with a control socket and no notion of namespaces. Supporting it would take a per-namespace mstpd, which goes beyond harvesting upstream's oneshot scripts. The bridge script also enables STP by writing `/sys/class/net/<br>/bridge/stp_state` (see the sysfs question under bridges below).
+
+#### `networking.vswitches`
+
+Open vSwitch is a pair of daemons (`ovsdb-server`, `ovs-vswitchd`) with a database under `/var/lib/openvswitch` and control sockets under `/run/openvswitch`. Upstream's `<n>-netdev` service binds to `ovs-vswitchd.service` and drives it with `ovs-vsctl`. A namespace would need its own OVS instance, with its own database, sockets and module wiring, and that's a daemon port, not a harvest. OVS handles namespaces its own way (internal ports can be moved into one), which can be used from the host.
+
+#### `networking.hostName`
+
+The hostname belongs to the UTS namespace, not the network namespace. `NetworkNamespacePath=` only joins the network namespace, so consumers see the host's hostname. The nested evaluation sets `networking.hostName` to the host's value with `mkDefault` only so that upstream assertions pass. A separate hostname for consumers is a systemd setting (`ProtectHostname=`, or a UTS namespace) and outside this module's scope.
+
+#### `networking.useNetworkd`, `systemd.network.*`, `networking.networkmanager`, and `services.resolved` inside `config`
+
+With `useNetworkd = true`, upstream swaps the scripted backend for `network-interfaces-systemd.nix`, which **generates no services**. It generates `systemd.network.{netdevs,networks}` config for a daemon to read. Nothing gets harvested, and the config is dropped (see the table above).
+
+Running another copy of systemd-networkd, systemd-resolved or NetworkManager inside a namespace isn't something this module can do by harvesting. Each one:
+
+- is a single system daemon that owns a fixed D-Bus name (`org.freedesktop.network1`, `org.freedesktop.resolve1`, `org.freedesktop.NetworkManager`) on the one system bus, so a second copy can't register,
+- keeps its state and sockets at fixed paths (`/run/systemd/netif`, `/run/systemd/resolve`, …) that its CLI tools and NSS modules also hard-code,
+- reads its config from a fixed `/etc` path that the host's own instance also uses.
+
+The scripted backend works because it's a set of oneshot scripts that only talk to the kernel. That property is what this module depends on, and these daemons don't have it.
+
+#### Any other `services.*` or `systemd.services.*` inside `config`
+
+This is a design choice. A service is harvested only if an upstream networking file in `harvestFiles` defines it (or it matches `extraHarvest`). An application service such as openssh pulls in config that is all dropped (users, `/etc` files, tmpfiles, sockets), so moving it alone would produce a broken unit. The `dropped` check compares against the baseline evaluation and warns about it. The intended model is that applications run on the host and join the namespace with `systemd.services.<name>.networkNamespace`. That keeps their users, `/etc` and state where NixOS already puts them.
+
+#### `<service>.openFirewall` on the host
+
+`openFirewall = true` in a service module appends to the **host's** `networking.firewall.allowed*Ports`. The service's `networkNamespace` is set on `systemd.services.<name>`, which the service module has no link to. Redirecting the ports would mean finding which of the host firewall's definitions came from which service module and rewriting them, which amounts to patching other modules. Upstream could fix it by making `openFirewall` aware of `networkNamespace`. Until then, put the ports in the namespace's `config.networking.firewall`.
+
+#### Teardown
+
+The kernel keeps a network namespace alive while anything still refers to it: a process, an open `/proc/<pid>/ns/net` file descriptor, or a bind mount. `netns@<ns>`'s `ExecStop` (`ip netns delete`) only removes the `/run/netns/<ns>` bind mount. Consumers and harvested services are `bindsTo` that unit, so systemd stops them, but a stray `ip netns exec` shell, or a process that joined the namespace outside systemd, keeps it alive.
+
+Virtual links (veths, WireGuard, tun) are destroyed with the namespace. **Physical** devices are moved back to the root namespace only when the namespace is destroyed. These are kernel semantics, not something this module can change.
+
+#### Evaluation cost
+
+Each namespace is a full `eval-config.nix` run, plus one shared baseline evaluation used for the warning. That's inherent to reusing upstream modules unchanged: the only way to get upstream's option types, defaults and implementations is to evaluate them. Upstream refactors that make the networking modules evaluable per namespace without a full NixOS evaluation would remove the cost. This module can't do that without copying them.
+
+### Not yet supported
+
+#### `networking.interfaces.<n>.virtual` (tun/tap)
+
+Upstream's `<if>-netdev` service runs `ip tuntap add`, which works in a namespace through netlink. `boot.isContainer = true` drops its `dev-net-tun.device` dependency, and `/dev/net/tun` is shared. Two things are unchecked:
+
+- The unit is also `wantedBy` `sys-subsystem-net-devices-<if>.device`. `mapUnit` doesn't rename that unit, so on the host it refers to a **root-namespace** link with the same name. Normally nothing happens, but if root ever has a link with that name, its appearance starts the namespace's tun service.
+- `virtualOwner`/`virtualGroup` must name users that exist on the host, because users aren't harvested.
+
+#### `networking.bridges`, `vlans`, `bonds`, `macvlans`, `ipvlans`
+
+All of these run `ip link add … link <parent>` or `ip link set <member> master <br>`. Netlink resolves interface names in the caller's namespace, so **parent and member links must already be in the same namespace**. A macvlan on a root-namespace NIC (create in root, then move) isn't supported, and neither is moving the physical NIC in (see below). Beyond that:
+
+- **Bridges** save their member list to `/run/<br>.interfaces`. That path is hard-coded, not under `/run/nixos/network` or a `RuntimeDirectory=`, so it isn't redirected. A bridge with the same name on the host or in another namespace overwrites the same file, and `reload` then detaches the wrong members.
+- **Bonds** wait for `/sys/class/net/<bond>` to exist, and RSTP writes under `/sys/class/net`. `/sys/class/net` shows the links of the namespace that **mounted** sysfs. This works only if systemd mounts a fresh `/sys` for units with `NetworkNamespacePath=` (the harvested units always get a mount namespace because of their `BindPaths=`). That hasn't been checked. If it doesn't, the bond script loops forever.
+- **Bonds** also depend on `options bonding max_bonds=0`, which is dropped. If the bonding module first loads because of a namespace, root gets a stray `bond0`.
+
+#### `networking.sits`, `ipips`, `greTunnels`
+
+These are the same `ip link add` scripts, with the same rule: the `dev`/`local.dev` underlay must be in the namespace. The encapsulated traffic leaves through the namespace's routes, so for a tunnel whose underlay lives in root, put the endpoint on a veth. This is expected to work, but the kernel modules (`sit`, `gre`) are only autoloaded, not loaded explicitly, and none of it has been tested.
+
+#### `networking.firewall.*` with `networking.nftables.enable = false` (iptables)
+
+`firewall-iptables.nix` and `nat-iptables.nix` are harvested, and `ip46tables` works per namespace. Two differences from the nftables path haven't been dealt with yet:
+
+- The veth units order themselves after the namespace's firewall by looking for a harvested `nftables` service (`nsNft`). The iptables unit is called `firewall`, so **veths can come up before the iptables firewall is loaded**, and the "links appear after the firewall" guarantee is lost.
+- Upstream's `firewall.service` is `wantedBy = [ "sysinit.target" ]`, which `mapUnit` doesn't rename. On the host, the namespace's firewall is pulled in at sysinit and with it `netns@<ns>` (which has `DefaultDependencies=false`). That's probably harmless, but it's a boot ordering that hasn't been tested.
+
+#### `networking.wg-quick.interfaces`
+
+`services/networking/wg-quick.nix` isn't in `harvestFiles`, so its services get the "not run" warning. Adding the file is one line. The `dns` option is the hard part: wg-quick calls `resolvconf` (openresolv is on its `path`), which writes to `/run/resolvconf` and `/etc/resolv.conf`. Neither is redirected unless the namespace also sets `nameservers`, so a harvested wg-quick could **rewrite the host's DNS**. Before wg-quick can be enabled, its `dns` needs to feed the namespace's `resolv.conf`, or be rejected.
+
+#### `networking.hosts`, `networking.extraHosts`
+
+In the nested evaluation these only build `environment.etc.hosts`, which isn't harvested. Consumers and the per-namespace nsncd see the host's `/etc/hosts`. The fix follows `resolv.conf`: write `/etc/netns/<ns>/hosts` and bind-mount it read-only into consumers and `netns-<ns>-nsncd`. That also matches the `/etc/netns/<ns>/` convention of `ip netns exec`.
+
+#### `networking.useDHCP`, `networking.interfaces.<n>.useDHCP`
+
+`dhcpcd.nix` is harvested, and its `RuntimeDirectory=`/`StateDirectory=` are moved per namespace. A few pieces are still missing:
+
+- **DNS:** dhcpcd's hooks publish nameservers through `resolvconf`, which the nested evaluation turns off. The namespace's `resolv.conf` is generated statically from `networking.nameservers`, so nameservers learned over DHCP are never used.
+- **`PIDFile=/run/dhcpcd/pid`:** upstream runs dhcpcd as `Type=forking`. systemd (PID 1) reads the PID file from the **host's** `/run/dhcpcd/pid`, not from the bind-mounted per-namespace directory. It finds no file, or the host dhcpcd's.
+- **`User=dhcpcd`:** the user comes from `users.users` in the nested evaluation, which isn't harvested. It exists only if the host enables DHCP too.
+- `/etc/dhcpcd.exit-hook` (`networking.dhcpcd.runHook`) is the host's file.
+
+#### `networking.ifstate`
+
+`services/networking/ifstate.nix` isn't on the harvest list. Its service also runs `udevadm settle` first, which waits on root's udev queue, a queue that never contains the namespace's links. It needs to be checked before it's added.
+
+#### `networking.wireless`, `networking.wireless.iwd`
+
+These need the Wi-Fi phy in the namespace (`iw phy <phy> set netns`), which isn't implemented (see physical NICs below). Their modules aren't on the harvest list either, and both rely on things that aren't harvested: udev rules for wpa_supplicant's interface discovery, and the system D-Bus for iwd. iwd owns `net.connman.iwd` on the one system bus, so at most one iwd can run, in root or in a namespace.
+
+#### Host: `services.nscd.enableNsncd = false`
+
+The per-namespace resolver (`netns-<ns>-nsncd`) is only generated when `useNsncd` is true. With glibc's nscd, consumers keep the host's `/run/nscd/socket`, so lookups resolve in root, with root's DNS, and land in a cache shared across namespaces. Doing the same for glibc nscd means a per-namespace instance with its own `/etc/nscd.conf` and its persistent cache under `/var/db/nscd` redirected.
+
+#### Host: `networking.useNetworkd`, `networking.networkmanager`
+
+The namespace side doesn't depend on the host's backend. The host end of a veth is an ordinary root-namespace link, created `before = network-pre.target`, so networkd should match it like any other `.network` file. NetworkManager might try to manage it. Neither has been run.
+
+#### Host: `systemd.sockets.<name>.networkNamespace`
+
+The option exists only on `systemd.services`. A socket-activated service needs its **socket unit** in the namespace (`NetworkNamespacePath=` on the socket, so the listening socket is created there), plus the same ordering and binding as consumers. The upstream-shaped prototype has this, and it hasn't been ported yet.
+
+#### Host: `containers.<name>.networkNamespace`
+
+nixos-containers start `systemd-nspawn` from `container@.service`. Joining a namespace takes `--network-namespace-path=/run/netns/<ns>` plus ordering after `netns-<ns>-online.target`. This is the prototype's "container hook", and it hasn't been ported yet.
+
+#### Host: podman, `virtualisation.oci-containers`, QEMU taps
+
+Each has its own way to join a namespace: podman's `--network=ns:/run/netns/<ns>`, `extraOptions` for oci-containers, and for QEMU a tap declared with `networking.interfaces.<tap>.virtual` inside `config` plus a QEMU service with `networkNamespace`. These can mostly be done by hand already, but none of them has been tested, and there are no options for them.
+
+#### Physical NICs and Wi-Fi in a namespace
+
+This needs a unit that runs `ip link set <nic> netns <ns>` (`iw phy … set netns` for Wi-Fi), ordered after the root `.device` unit and before `netns-<ns>-pre.target`. Once the device is moved, root's `sys-subsystem-net-devices-<nic>.device` goes away, which stops anything on the host that's bound to it, including upstream's `network-addresses-<nic>`. `wakeOnLan` and `.link` renaming stop working too. When the namespace is destroyed the kernel moves the device back to root (see Teardown).
+
+#### Port forwards from the host into a namespace
+
+There's no option for this yet. It would be host-side DNAT to the namespace's veth address, plus forwarding on the host. Host `networking.nat.forwardPorts` pointing at that address is expected to work, but hasn't been tested.
+
+#### MAC and MTU on veths
+
+The veth unit's script runs only `ip link add name <if> netns <ns> type veth peer name <peer>`. Adding `address`/`mtu` to `veths.<if>` and `veths.<if>.peer` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
+
+#### Adopting a namespace created outside NixOS
+
+`netns@`'s start script already reuses an existing `/run/netns/<ns>` mount. But its `ExecStop` deletes the namespace, and the harvested services assume they own its config. An `external` mode would skip `ExecStop` and leave creation to whoever made the namespace.
+
+#### Interface names over 15 characters
+
+The kernel limits names to 15 characters (`IFNAMSIZ` is 16, including the NUL). The veth options are plain strings, and `ip link add` only fails at boot. An assertion on `veths.<if>` and `veths.<if>.peer.name`, as in the prototype, still needs porting.
