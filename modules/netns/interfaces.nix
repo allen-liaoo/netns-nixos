@@ -86,6 +86,16 @@ let
       '';
     };
 
+  # The kernel's dev_valid_name: anything else evaluates, and then
+  # `ip link add` fails at boot. 15 characters: IFNAMSIZ is 16, with the NUL.
+  validIfname =
+    name:
+    name != ""
+    && name != "."
+    && name != ".."
+    && lib.stringLength name <= 15
+    && builtins.match ".*[/:[:space:]].*" name == null;
+
   moves = lib.concatLists (lib.mapAttrsToList (n: ns: map (nic: { inherit n nic; }) ns.interfaces) enabled);
   moved = map (m: m.nic) moves;
 in
@@ -108,6 +118,23 @@ in
             assertion = veth.peer.namespace == null || enabled ? ${veth.peer.namespace};
             message = "networking.namespaces.${n}.veths.${v}.peer.namespace is not declared.";
           }) ns.veths
+        ) enabled
+      )
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          n: ns:
+          lib.concatLists (
+            lib.mapAttrsToList (
+              v: veth:
+              map (x: {
+                assertion = validIfname x.name;
+                message = "networking.namespaces.${n}.${x.opt}: \"${x.name}\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
+              }) [
+                { opt = "veths.${v}"; name = v; }
+                { opt = "veths.${v}.peer.name"; name = veth.peer.name; }
+              ]
+            ) ns.veths
+          )
         ) enabled
       )
       ++ map (nic: {

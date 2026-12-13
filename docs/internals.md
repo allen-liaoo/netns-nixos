@@ -296,7 +296,3 @@ The veth unit's script runs only `ip link add name <if> netns <ns> type veth pee
 #### Adopting a namespace created outside NixOS
 
 `netns@`'s start script already reuses an existing `/run/netns/<ns>` mount. But its `ExecStop` deletes the namespace, and the harvested services assume they own its config. An `external` mode would skip `ExecStop` and leave creation to whoever made the namespace.
-
-#### Interface names over 15 characters
-
-The kernel limits names to 15 characters (`IFNAMSIZ` is 16, including the NUL). The veth options are plain strings, and `ip link add` only fails at boot. An assertion on `veths.<if>` and `veths.<if>.peer.name`, as in the prototype, still needs porting.

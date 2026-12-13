@@ -184,7 +184,6 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 - **Not yet implemented:** moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
 - **An interface that nothing creates** in the namespace (no veth, `virtual`, bridge, VLAN, WireGuard, …) produces a warning; its address service would fail at boot.
-- **Interface names over 15 characters** (the Linux limit) aren't caught at evaluation; they fail at boot.
 - **Teardown:** a namespace stays alive while processes still use it. NICs listed in a namespace's `interfaces` return to the host when the namespace is stopped, even if processes keep it alive.
 - **Evaluation cost:** each namespace adds a NixOS evaluation, much like a declarative container does.
 
@@ -203,7 +202,7 @@ Verified so far:
 
 ## Roadmap
 
-1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, assertions on veth name length, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
+1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
 2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License

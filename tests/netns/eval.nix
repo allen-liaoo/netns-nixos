@@ -20,17 +20,39 @@ let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
 
+  # What any NixOS system needs to evaluate.
+  base = {
+    system.stateVersion = "26.11";
+    boot.loader.grub.enable = false;
+    fileSystems."/" = {
+      device = "/dev/null";
+      fsType = "ext4";
+    };
+  };
+
+  # Veth names the kernel rejects. A host of their own: the main one must
+  # have no failed assertions.
+  badNames =
+    (nixpkgs.lib.nixosSystem {
+      inherit system;
+      modules = [
+        module
+        base
+        {
+          networking.namespaces.names.veths = {
+            ve-name-too-long.peer.name = "ve-ok-host";
+            ve-exactly-15ch.peer.name = "ve:colon";
+          };
+        }
+      ];
+    }).config;
+
   sys = nixpkgs.lib.nixosSystem {
     inherit system;
     modules = [
       module
+      base
       {
-        system.stateVersion = "26.11";
-        boot.loader.grub.enable = false;
-        fileSystems."/" = {
-          device = "/dev/null";
-          fsType = "ext4";
-        };
         networking.nftables.enable = true;
 
         # vpn: a bit of every networking module that gets harvested, a moved
@@ -224,6 +246,20 @@ let
         netns-vpn-move-eth1 = true;
         netns-ipt-veth-ve-ipt = true;
       };
+    };
+
+    # A name the kernel rejects would evaluate, and fail `ip link add` at
+    # boot. Exactly 15 characters is allowed.
+    testInvalidVethNamesAreRejected = {
+      expr = lib.sort lib.lessThan (
+        lib.filter (lib.hasPrefix "networking.namespaces.names.") (
+          map (a: a.message) (lib.filter (a: !a.assertion) badNames.assertions)
+        )
+      );
+      expected = lib.sort lib.lessThan [
+        "networking.namespaces.names.veths.ve-name-too-long: \"ve-name-too-long\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
+        "networking.namespaces.names.veths.ve-exactly-15ch.peer.name: \"ve:colon\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
+      ];
     };
 
     # --- Warnings for configuration with no effect, or a surprising one.
