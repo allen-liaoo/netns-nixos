@@ -40,6 +40,16 @@ rec {
     else
       u;
 
+  # A namespace's pre-network units: the harvested services upstream orders
+  # before network-pre.target, as host unit names (i.e. the firewall:
+  # nftables, or firewall for iptables). Interfaces created in or moved into
+  # the namespace come up after them, so they never exist without the rules.
+  preNetworkUnits =
+    n: ns:
+    map (u: "netns-${n}-${u}.service") (
+      lib.attrNames (lib.filterAttrs (_: svc: lib.elem "network-pre.target" svc.before) ns.harvested)
+    );
+
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
 
   # ------------------------------------------------------- rebuilding units

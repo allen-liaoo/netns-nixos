@@ -16,8 +16,8 @@ let
 
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
-  # Interfaces appear after the namespace's firewall is loaded.
-  nsNft = m: lib.optional (enabled.${m}.harvested ? "nftables") "netns-${m}-nftables.service";
+  # Interfaces appear after the namespace's pre-network units (i.e. the firewall).
+  nsPreNetwork = m: units.preNetworkUnits m enabled.${m};
 
   veth =
     n: v: veth:
@@ -28,9 +28,9 @@ let
     lib.nameValuePair "netns-${n}-veth-${v}" {
       description = "veth ${v} (netns ${n}) <-> ${veth.peer.name}";
       bindsTo = [ (anchor n) ] ++ lib.optional (peerNs != null) (anchor peerNs);
-      # Interfaces appear after the firewall is loaded, before addresses.
-      after = [ (anchor n) "netns-${n}-sysctl.service" ] ++ nsNft n
-        ++ lib.optionals (peerNs != null) ([ (anchor peerNs) ] ++ nsNft peerNs);
+      # Interfaces appear after the pre-network units (i.e. the firewall), before addresses.
+      after = [ (anchor n) "netns-${n}-sysctl.service" ] ++ nsPreNetwork n
+        ++ lib.optionals (peerNs != null) ([ (anchor peerNs) ] ++ nsPreNetwork peerNs);
       before = [ (preTarget n) ] ++ (if peerNs == null then [ "network-pre.target" ] else [ (preTarget peerNs) ]);
       wantedBy = [ (preTarget n) ] ++ lib.optional (peerNs != null) (preTarget peerNs);
       unitConfig.DefaultDependencies = false;
@@ -59,13 +59,13 @@ let
       # soon as the move succeeds.
       wants = [ dev ];
       bindsTo = [ (anchor n) ];
-      # Interfaces appear after the firewall is loaded, before addresses.
+      # Interfaces appear after the pre-network units (i.e. the firewall), before addresses.
       after = [
         dev
         (anchor n)
         "netns-${n}-sysctl.service"
       ]
-      ++ nsNft n;
+      ++ nsPreNetwork n;
       before = [ (preTarget n) ];
       wantedBy = [ (preTarget n) ];
       # A restart would bounce the NIC and drop its addresses.

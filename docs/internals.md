@@ -65,6 +65,8 @@ For a namespace `<ns>`:
 
 It also writes `/etc/netns/<ns>/resolv.conf` when `nameservers` is non-empty.
 
+**Why interfaces are ordered after the firewall explicitly.** On the host, `network-pre.target` separates the firewall (`before` it) from what configures interfaces (`after` it: `network-addresses-<if>`, dhcpcd). Interfaces themselves aren't part of that ordering. NICs appear when udev finds them, and address units wait for them through `.device` units. In a namespace, this module creates the interfaces with units, and the `.device` dependencies are gone (`boot.isContainer`). The veth and move units are therefore `before = netns-<ns>-pre.target`, so addressing waits for them. That puts them on the same side of the target as the firewall. systemd ordering is pairwise: two units that are both before a target can start in either order. So the veth, move and host-WireGuard units are also ordered after the namespace's pre-network units (`preNetworkUnits` in `lib/units.nix`), meaning every harvested service upstream orders before `network-pre.target`. That's the firewall, whichever backend loads it: `nftables`, or `firewall` for iptables. Splitting the target in two would remove the edge, but it would need `mapUnit` to map `network-pre.target` differently for `before` and `after` dependencies.
+
 ## Consumers
 
 A service with `networkNamespace = "<ns>"` gets `NetworkNamespacePath=`, is bound to `netns@<ns>.service`, pulls in `netns-<ns>.target` (so the namespace's firewall loads even when the consumer is started alone), and is ordered after `netns-<ns>-online.target`. It also sees what the namespace's services see: the `resolv.conf` and nsncd socket (see DNS below), and the per-namespace copies of every harvested service's `RuntimeDirectory=` and `StateDirectory=`. For example, `/run/dhcpcd` is bind-mounted from `/run/nixos-netns/<ns>/dhcpcd`, so `dhcpcd -U` run from a consumer talks to the namespace's dhcpcd. A directory that doesn't exist yet is skipped (`BindPaths=-…`).
@@ -155,7 +157,7 @@ Most limitations come from one fact: **only `systemd.services` crosses from the 
 | `boot.kernelModules`, `boot.extraModprobeConfig` | `wireguard`, `fou`, `tun`, `sit`, `gre`, `bonding`, conntrack helpers | Dropped; most of these modules autoload when netlink first asks for them |
 | `boot.kernel.sysctl` (non-`net.*`) | — | Dropped on purpose: only `net.*` is per namespace |
 
-`mapUnit` renames only four root targets (`network-pre`, `network`, `network-online`, `multi-user`) and the harvested services and targets. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on.
+`mapUnit` renames only four root targets (`network-pre`, `network`, `network-online`, `multi-user`) and the harvested services and targets. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on. For example, the iptables firewall's `firewall.service` is `wantedBy = [ "sysinit.target" ]`, so a namespace that uses it is created during the host's early boot, together with `netns@<ns>` (which has `DefaultDependencies=false`), not with `multi-user.target`. Upstream's VM tests, which use the iptables firewall, boot this way.
 
 `BindPaths=` only changes what the service's own processes see. **Anything PID 1 reads on the service's behalf** sees the host's paths. `PIDFile=` under a redirected `RuntimeDirectory=` is rewritten to the per-namespace path (dhcpcd's `/run/dhcpcd/pid` becomes `/run/nixos-netns/<ns>/dhcpcd/pid`); other settings such as `ConditionPathExists=` aren't.
 
@@ -242,13 +244,6 @@ Bonds also depend on `options bonding max_bonds=0`, which is dropped. If the bon
 The namespace side doesn't depend on the host's backend. The host end of a veth is an ordinary root-namespace interface, created `before = network-pre.target`, so networkd should match it like any other `.network` file. NetworkManager might try to manage it. Neither has been run.
 
 ### Planned
-
-#### `networking.firewall.*` with `networking.nftables.enable = false` (iptables)
-
-`firewall-iptables.nix` and `nat-iptables.nix` are harvested, and `ip46tables` works per namespace. Two differences from the nftables path haven't been dealt with yet:
-
-- The veth and NIC move units order themselves after the namespace's firewall by looking for a harvested `nftables` service (`nsNft`). The iptables unit is called `firewall`, so **veths and moved NICs can come up before the iptables firewall is loaded**, and the "interfaces appear after the firewall" guarantee is lost. Upstream's VM tests use the iptables firewall, and it loads and filters there, but nothing in them checks this ordering.
-- Upstream's `firewall.service` is `wantedBy = [ "sysinit.target" ]`, which `mapUnit` doesn't rename. On the host, the namespace's firewall is pulled in at sysinit and with it `netns@<ns>` (which has `DefaultDependencies=false`). That's probably harmless, but it's a boot ordering that hasn't been tested.
 
 #### `networking.wg-quick.interfaces`
 

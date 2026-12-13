@@ -20,7 +20,8 @@ in
         lib.optionalAttrs (n != null && enabled ? ${n}) {
           "wireguard-${i}" = {
             bindsTo = [ (anchor n) ];
-            after = [ (anchor n) ] ++ lib.optional (enabled.${n}.harvested ? "nftables") "netns-${n}-nftables.service";
+            # The interface appears after the namespace's pre-network units (i.e. the firewall).
+            after = [ (anchor n) ] ++ units.preNetworkUnits n enabled.${n};
             before = [ (preTarget n) ];
             wantedBy = [ (preTarget n) ];
           };

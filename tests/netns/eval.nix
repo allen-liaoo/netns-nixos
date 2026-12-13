@@ -105,6 +105,20 @@ let
           };
         };
 
+        # ipt: the iptables firewall instead of nftables.
+        networking.namespaces.ipt = {
+          veths.ve-ipt.peer.name = "ve-ipt-host";
+          config = {
+            networking.nftables.enable = false;
+            networking.interfaces.ve-ipt.ipv4.addresses = [
+              {
+                address = "10.251.0.2";
+                prefixLength = 30;
+              }
+            ];
+          };
+        };
+
         networking.interfaces.ve-vpn-host.ipv4.addresses = [
           {
             address = "10.250.0.1";
@@ -192,6 +206,24 @@ let
     testNamespaceAddressesOnMovedNicDontWarn = {
       expr = lib.filter (lib.hasInfix "interfaces.eth1") cfg.warnings;
       expected = [ ];
+    };
+
+    # --- Interfaces created in or moved into a namespace.
+
+    # They come up after the namespace's pre-network units (i.e. the
+    # firewall), whichever backend loads it, so they never exist without its
+    # rules. A VM test can't reliably catch them coming up first.
+    testInterfacesWaitForPreNetworkUnits = {
+      expr = lib.mapAttrs (u: fw: lib.elem fw cfg.systemd.services.${u}.after) {
+        netns-vpn-veth-ve-vpn = "netns-vpn-nftables.service";
+        netns-vpn-move-eth1 = "netns-vpn-nftables.service";
+        netns-ipt-veth-ve-ipt = "netns-ipt-firewall.service";
+      };
+      expected = {
+        netns-vpn-veth-ve-vpn = true;
+        netns-vpn-move-eth1 = true;
+        netns-ipt-veth-ve-ipt = true;
+      };
     };
 
     # --- Warnings for configuration with no effect, or a surprising one.

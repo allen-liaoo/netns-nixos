@@ -140,7 +140,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
 | `wg-quick.interfaces` | 🚧 | |
 | `firewall.*` | ✅ | Separate from the host's |
-| `firewall.*` with `nftables.enable = false` | 🚧 | Interfaces can come up before its rules load |
+| `firewall.*` with `nftables.enable = false` | ✅ | |
 | `nftables.tables`, `nftables.ruleset` | ✅ | Reloads in place on `nixos-rebuild switch` |
 | `nat.*` | ✅ | |
 | `useDHCP`, `interfaces.<if>.useDHCP` | 🚧 | DNS servers from DHCP are unused. dhcpcd's user must exist on the host |
