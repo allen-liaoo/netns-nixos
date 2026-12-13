@@ -154,6 +154,26 @@ A short list in `tests/upstream/known-failures.nix` covers what the config can't
 
 Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements: dhcpcd's user and group, the `fou` kernel module, and the `dhcpcd` tool, declared on the host the way a user has to. `upstreamTests.adjustments` lists, per case, the adjustments it runs with.
 
+## Coverage
+
+`tests/coverage/tests.json` catalogs every test case that counts toward coverage, with the options its configuration sets (`tests/coverage/tests.schema.json`). It's committed, and `tests/coverage/generate-tests.sh` regenerates it; CI fails if the committed file differs, so rerun it after changing the nixpkgs pin, `tests/upstream/files.nix`, `tests/upstream/adjustments.nix` or this repository's checks. A case's id is its type and name: `upstream/<nixosTests attribute path>`, `vm/<check>` or `eval/<check>`.
+
+- **Upstream cases** are the `pkgs.nixosTests` tests whose nodes are written in a `files.nix` file, whichever attribute and variant calls it. Of tests run per kernel, only the `linux-latest` variant is kept. Each lists the adjustments it runs with. Finding them evaluates every upstream test at the test level (not NixOS), one process per top-level attribute: some fail in ways Nix can't catch, which ends the process.
+- **This repository's cases** are the checks in `tests/suites.nix`'s suites. An eval check is one case, with its pieces as its `files`. Only the pieces' `module` counts: a `badModule` is configuration expected to be rejected, which doesn't show that anything works.
+
+`tests/coverage/scan.nix` finds the options **without evaluating NixOS**. It calls each node module itself (with `lib`, `pkgs` and the node's lazy `config`, but throwing stubs for `nodes`), and walks the attribute set it returns against the options tree. At an option it records the option and doesn't force the value, which may read anything. It looks inside a value only where the option's type has sub-options (submodules, attribute sets and lists of them, nested NixOS configurations), and through `mkIf`/`mkMerge`/`mkOverride`/`mkOrder`. Options are written in the manual's notation (`<name>`, `*`). Two scopes are recorded:
+
+- **`namespace`:** `networking.*` options in a namespace's configuration. For an upstream case that's its nodes' own definitions, since every node's networking goes into a namespace (the test framework's are left out). For this repository's cases it's the value of `networking.namespaces.<name>.config`: a `deferredModule` has no sub-options, so the walker treats this repository's `deferredModule` options as a NixOS configuration of their own.
+- **`module`:** options only this repository declares, under `modules/`. Not options it merely extends with a sub-option, such as `systemd.services`: `systemd.services.<name>.networkNamespace` is recorded, `systemd.services` isn't.
+
+The host's own networking isn't recorded: it's plain NixOS, which this module doesn't change.
+
+What the scan misses:
+
+- **`coercedTo` shorthands:** `networking.defaultGateway = "10.0.0.1"` records `networking.defaultGateway`, not `.address`. Telling the shorthand from the submodule means forcing the value.
+- **Values:** `useNetworkd = true` and `= false` record the same option.
+- **Structure that throws:** a module whose attribute names depend on `nodes` loses that subtree. The generator prints these as warnings; there are none at the current pin.
+
 ## Limitations
 
 This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into three groups:

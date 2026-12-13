@@ -1,0 +1,95 @@
+# tests.json (tests.schema.json), from the upstream scans generate-tests.sh
+# wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
+# attribute, from scan.nix's `upstream`), this repo's checks,
+# tests/upstream/files.nix and tests/upstream/adjustments.nix.
+#
+# { tests; warnings; }: warnings are cases whose scan lost part of a
+# configuration (a subtree that throws with the scanner's stub arguments),
+# so they may set more options than tests.json says.
+{ upstreamDir }:
+let
+  scan = import ./scan.nix { };
+  inherit (scan) lib;
+
+  entries = import ../upstream/files.nix;
+  inherit (import ../upstream/adjustments.nix { inherit lib; }) adjustments;
+
+  scanned = lib.concatMapAttrs (
+    f: _:
+    if lib.hasSuffix ".json" f then builtins.fromJSON (builtins.readFile "${upstreamDir}/${f}") else { }
+  ) (builtins.readDir upstreamDir);
+
+  failed = lib.attrNames (lib.filterAttrs (_: c: c ? failed) scanned);
+  upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
+
+  # Every files.nix entry must yield a case, and every adjustment apply to
+  # existing cases: tests.json can't refer to a case that isn't there.
+  unmatched = lib.filter (
+    e:
+    !lib.any (c: lib.any (f: scan.matches e (lib.removePrefix "nixos/tests/" f)) c.files) (
+      lib.attrValues upstreamCases
+    )
+  ) entries;
+  missingAdjusted = lib.concatLists (
+    lib.mapAttrsToList (
+      id: a: map (c: "${id}: ${c}") (lib.filter (c: !(upstreamCases ? ${c})) a.cases)
+    ) adjustments
+  );
+  badIds = lib.filter (id: builtins.match "[A-Za-z0-9_.-]+" id == null) (lib.attrNames scanned);
+
+  # Descriptions are wrapped in adjustments.nix; the site reflows them.
+  oneLine =
+    s: lib.concatStringsSep " " (lib.filter (l: l != "") (map lib.trim (lib.splitString "\n" s)));
+
+  # A case's attribute path, quoting attribute names where nix needs it.
+  attrPath = id: lib.concatMapStringsSep "." lib.strings.escapeNixIdentifier (lib.splitString "." id);
+
+  upstream = lib.mapAttrs' (
+    id: c:
+    lib.nameValuePair "upstream/${id}" {
+      type = "upstream";
+      repo = "nixpkgs";
+      inherit (c) files;
+      upstreamAttr = id;
+      attr = "legacyPackages.{system}.upstreamTests.cases.${attrPath id}";
+      options = { inherit (c) namespace module; };
+      adjustments = lib.attrNames (lib.filterAttrs (_: a: lib.elem id a.cases) adjustments);
+    }
+  ) upstreamCases;
+
+  local = lib.mapAttrs' (
+    name: c:
+    lib.nameValuePair "${c.type}/${name}" {
+      inherit (c) type files;
+      repo = "netns-nixos";
+      attr = "checks.{system}.${name}";
+      options = { inherit (c) namespace module; };
+    }
+  ) scan.local;
+
+  withErrors = lib.filterAttrs (_: c: c.errors != [ ]) (
+    lib.mapAttrs' (id: lib.nameValuePair "upstream/${id}") upstreamCases
+    // lib.mapAttrs' (n: c: lib.nameValuePair "${c.type}/${n}" c) scan.local
+  );
+in
+assert lib.assertMsg (failed == [ ]) "upstream cases whose scan failed: ${toString failed}";
+assert lib.assertMsg (unmatched == [ ]) "files.nix entries without a case: ${toString unmatched}";
+assert lib.assertMsg (
+  missingAdjusted == [ ]
+) "adjustments.nix lists cases that don't exist: ${toString missingAdjusted}";
+assert lib.assertMsg (
+  badIds == [ ]
+) "upstream case ids the schema doesn't allow: ${toString badIds}";
+{
+  tests = {
+    version = 1;
+    adjustments = lib.mapAttrs (_: a: {
+      inherit (a) kind;
+      description = oneLine a.description;
+    }) adjustments;
+    cases = upstream // local;
+  };
+  warnings = lib.mapAttrsToList (
+    id: c: "${id}: not scanned (stub arguments threw): ${lib.concatStringsSep ", " c.errors}"
+  ) withErrors;
+}
