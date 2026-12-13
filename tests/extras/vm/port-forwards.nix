@@ -27,10 +27,17 @@ pkgs.testers.runNixOSTest {
     { lib, pkgs, ... }:
     let
       socat = "${pkgs.socat}/bin/socat";
+      answer = pkgs.writeShellScript "whoami" ''echo "$SOCAT_PEERADDR"'';
       whoami = ns: port: {
         wantedBy = [ "multi-user.target" ];
         networkNamespace = ns;
-        serviceConfig.ExecStart = "${socat} TCP-LISTEN:${toString port},fork,reuseaddr EXEC:${pkgs.writeShellScript "whoami" ''echo "$SOCAT_PEERADDR"''}";
+        serviceConfig.ExecStart = "${socat} TCP-LISTEN:${toString port},fork,reuseaddr EXEC:${answer}";
+      };
+      # The same for UDP: answers each datagram, to its sender.
+      whoamiUdp = ns: port: {
+        wantedBy = [ "multi-user.target" ];
+        networkNamespace = ns;
+        serviceConfig.ExecStart = "${socat} UDP4-RECVFROM:${toString port},fork EXEC:${answer}";
       };
       addr = a: {
         ipv4.addresses = [
@@ -67,6 +74,13 @@ pkgs.testers.runNixOSTest {
           {
             port = 8081;
             hostPort = 9081;
+          }
+          # The same over UDP, which has no handshake: a reply that takes the
+          # default route is lost without an error.
+          {
+            proto = "udp";
+            port = 5353;
+            hostPort = 9053;
           }
         ];
         config = {
@@ -109,6 +123,7 @@ pkgs.testers.runNixOSTest {
       systemd.services.whoami-8080 = whoami "vpn" 8080;
       systemd.services.whoami-8081 = whoami "vpn" 8081;
       systemd.services.whoami-8082 = whoami "bare" 8082;
+      systemd.services.whoami-udp-5353 = whoamiUdp "vpn" 5353;
     };
 
   testScript =
@@ -124,7 +139,7 @@ pkgs.testers.runNixOSTest {
 
 
       start_all()
-      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service"]:
+      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service", "whoami-udp-5353.service"]:
           machine.wait_for_unit(unit)
       client.wait_for_unit("multi-user.target")
 
@@ -138,6 +153,14 @@ pkgs.testers.runNixOSTest {
 
       with subtest("without masquerading or a route back to the client, the forward fails"):
           client.fail(connect(host_ip, 9082))
+
+      with subtest("a masqueraded UDP forward answers, over the veth despite the default route"):
+          # -T: give up after 3 s without a reply, which socat doesn't treat
+          # as an error, so check what came back. socat's UDP fork mode can
+          # answer one datagram more than once: every answer must name the
+          # host's end of the veth.
+          peers = set(client.succeed(f"echo ping | socat -T3 - UDP4:{host_ip}:9053").split())
+          assert peers == {"10.250.0.1"}, f"the UDP service answered {peers or 'nothing'}, not only from 10.250.0.1"
 
       with subtest("masquerading is per forward: the same service works through the other one"):
           peer = client.succeed(connect(host_ip, 9083)).strip()
