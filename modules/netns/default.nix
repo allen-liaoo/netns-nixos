@@ -17,8 +17,8 @@
 #   4. creates veth pairs and moves host interfaces in, since no upstream
 #      module can put an interface in another namespace (interfaces.nix),
 #   5. gives the namespace its own DNS (dns.nix), attaches host services to it
-#      (consumers.nix), and orders host WireGuard with interfaceNamespace
-#      (wireguard.nix).
+#      (consumers.nix) and NixOS containers (containers.nix), and orders host
+#      WireGuard with interfaceNamespace (wireguard.nix).
 # What can't work in a namespace is warned about (lib/unsupported.nix).
 {
   imports = [
@@ -29,5 +29,6 @@
     ./dns.nix
     ./consumers.nix
     ./wireguard.nix
+    ./containers.nix
   ];
 }

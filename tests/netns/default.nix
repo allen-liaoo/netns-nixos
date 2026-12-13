@@ -15,4 +15,5 @@
   firewall = vm ./firewall.nix;
   dns = vm ./dns.nix;
   wireguard = vm ./wireguard.nix;
+  containers = vm ./containers.nix;
 }

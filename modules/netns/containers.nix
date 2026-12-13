@@ -1,0 +1,53 @@
+# containers.<name>.networkNamespaceName = <declared namespace>: a NixOS
+# container that runs in the namespace. Upstream's networkNamespace takes a
+# path and only passes it to nspawn, so it can't know which unit creates the
+# namespace. This sets that path and attaches container@<name> like any
+# service with networkNamespace: ordered after the namespace is online, bound
+# to it and its firewall, and given its resolv.conf, which the container's
+# preStart copies in. (The same gap wireguard.nix fills for interfaceNamespace.)
+{ config, lib, ... }:
+let
+  inherit (lib) mkOption types;
+  units = import ./lib/units.nix { inherit lib; };
+
+  enabled = units.enabledNamespaces config.networking.namespaces;
+  inNamespace = lib.filterAttrs (_: c: c.networkNamespaceName != null) config.containers;
+in
+{
+  options.containers = mkOption {
+    type = types.attrsOf (
+      types.submodule (
+        { config, ... }:
+        {
+          options.networkNamespaceName = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            example = "vpn";
+            description = ''
+              Name of a namespace declared in `networking.namespaces` to run this container
+              in. Sets `networkNamespace` to `/run/netns/<name>` and attaches
+              `container@<name>.service` to the namespace like a service with
+              `networkNamespace`. Prefer it to setting the `networkNamespace` path for a
+              declared namespace: the path alone joins the namespace without waiting for it,
+              stopping with it, or using its DNS.
+            '';
+          };
+          config.networkNamespace = lib.mkIf (config.networkNamespaceName != null) (
+            units.nsPath config.networkNamespaceName
+          );
+        }
+      )
+    );
+  };
+
+  config = lib.mkIf (inNamespace != { }) {
+    systemd.services = lib.mapAttrs' (
+      c: cfg: lib.nameValuePair "container@${c}" { networkNamespace = cfg.networkNamespaceName; }
+    ) inNamespace;
+
+    assertions = lib.mapAttrsToList (c: cfg: {
+      assertion = enabled ? ${cfg.networkNamespaceName};
+      message = "containers.${c}.networkNamespaceName: \"${cfg.networkNamespaceName}\" isn't an enabled namespace in networking.namespaces.";
+    }) inNamespace;
+  };
+}

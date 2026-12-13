@@ -30,8 +30,9 @@ let
     };
   };
 
-  # Veth names the kernel rejects. A host of their own: the main one must
-  # have no failed assertions.
+  # Veth names the kernel rejects, and a container in an undeclared
+  # namespace. A host of their own: the main one must have no failed
+  # assertions.
   badNames =
     (nixpkgs.lib.nixosSystem {
       inherit system;
@@ -42,6 +43,10 @@ let
           networking.namespaces.names.veths = {
             ve-name-too-long.peer.name = "ve-ok-host";
             ve-exactly-15ch.peer.name = "ve:colon";
+          };
+          containers.lost = {
+            networkNamespaceName = "nope";
+            config.system.stateVersion = "26.11";
           };
         }
       ];
@@ -156,6 +161,15 @@ let
         systemd.services.lab-probe = {
           script = "sleep infinity";
           networkNamespace = "lab";
+        };
+        # A NixOS container in vpn.
+        containers.ct = {
+          networkNamespaceName = "vpn";
+          autoStart = true;
+          config = {
+            system.stateVersion = "26.11";
+            networking.firewall.enable = false;
+          };
         };
       }
     ];
@@ -296,6 +310,42 @@ let
           };
         };
       };
+
+    # networkNamespaceName sets upstream's networkNamespace path and attaches
+    # container@ct like any service in vpn. The path alone wouldn't wait for
+    # the namespace, stop with it, or use its DNS.
+    testContainerIsAttached =
+      let
+        unit = cfg.systemd.services."container@ct";
+      in
+      {
+        expr = {
+          path = cfg.containers.ct.networkNamespace;
+          bound = lib.all (u: lib.elem u unit.bindsTo) [
+            "netns@vpn.service"
+            "netns-vpn-nftables.service"
+          ];
+          online = lib.elem "netns-vpn-online.target" unit.after;
+          inherit (unit.serviceConfig) NetworkNamespacePath;
+        };
+        expected = {
+          path = "/run/netns/vpn";
+          bound = true;
+          online = true;
+          NetworkNamespacePath = "/run/netns/vpn";
+        };
+      };
+
+    # A name that isn't a declared namespace would leave the container with a
+    # path nothing creates.
+    testUndeclaredContainerNamespaceIsRejected = {
+      expr = lib.filter (lib.hasPrefix "containers.") (
+        map (a: a.message) (lib.filter (a: !a.assertion) badNames.assertions)
+      );
+      expected = [
+        "containers.lost.networkNamespaceName: \"nope\" isn't an enabled namespace in networking.namespaces."
+      ];
+    };
 
     # --- Warnings for configuration with no effect, or a surprising one.
 
