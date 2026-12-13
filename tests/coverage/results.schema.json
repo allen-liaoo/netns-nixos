@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "results.schema.json",
+  "title": "Test run results",
+  "description": "One CI run: what each case was expected to do and what it did. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
+  "type": "object",
+  "required": ["version", "revisions", "system", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "revisions": {
+      "description": "Commits the run used. Links to a case's files are built from these.",
+      "type": "object",
+      "required": ["netns-nixos", "nixpkgs"],
+      "additionalProperties": false,
+      "properties": {
+        "netns-nixos": { "$ref": "#/$defs/rev" },
+        "nixpkgs": { "$ref": "#/$defs/rev" }
+      }
+    },
+    "system": { "type": "string", "examples": ["x86_64-linux"] },
+    "finished": { "type": "string", "format": "date-time" },
+    "cases": {
+      "type": "object",
+      "propertyNames": { "$ref": "tests.schema.json#/$defs/caseId" },
+      "additionalProperties": { "$ref": "#/$defs/result" }
+    }
+  },
+  "$defs": {
+    "rev": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "result": {
+      "type": "object",
+      "required": ["expected", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "expected": {
+          "description": "From evaluation: fail if the module's unsupported checks, a harness limit or known-failures.nix gave a reason.",
+          "enum": ["pass", "fail"]
+        },
+        "reasons": {
+          "description": "Why the case is expected to fail. Present exactly when expected is fail.",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "outcome": {
+          "description": "passed/failed: the test ran. error: it couldn't be built or evaluated. skipped: not run (e.g. the system doesn't run NixOS VM tests).",
+          "enum": ["passed", "failed", "error", "skipped"]
+        },
+        "seconds": { "type": "number", "minimum": 0 },
+        "log": { "description": "Where the run's log is, if published.", "type": "string", "format": "uri" }
+      },
+      "if": { "properties": { "expected": { "const": "fail" } } },
+      "then": { "required": ["reasons"] },
+      "else": { "properties": { "reasons": false } }
+    }
+  }
+}

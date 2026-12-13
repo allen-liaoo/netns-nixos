@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "coverage.schema.json",
+  "title": "Option coverage",
+  "description": "What the website reads: tests.json joined with one results.json, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI, not committed.",
+  "type": "object",
+  "required": [
+    "version",
+    "revisions",
+    "system",
+    "adjustments",
+    "cases",
+    "options"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "revisions": {
+      "$ref": "results.schema.json#/properties/revisions"
+    },
+    "system": {
+      "type": "string"
+    },
+    "adjustments": {
+      "$ref": "tests.schema.json#/properties/adjustments"
+    },
+    "cases": {
+      "description": "Every case, with what tests.json and results.json say about it (minus its option lists, which are inverted into `options`).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "tests.schema.json#/$defs/caseId"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type",
+          "repo",
+          "files",
+          "expected",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "$ref": "tests.schema.json#/$defs/case/properties/type"
+          },
+          "repo": {
+            "$ref": "tests.schema.json#/$defs/repo"
+          },
+          "files": {
+            "$ref": "tests.schema.json#/$defs/case/properties/files"
+          },
+          "upstreamAttr": {
+            "type": "string"
+          },
+          "adjustments": {
+            "$ref": "tests.schema.json#/$defs/case/properties/adjustments"
+          },
+          "expected": {
+            "$ref": "results.schema.json#/$defs/result/properties/expected"
+          },
+          "reasons": {
+            "$ref": "results.schema.json#/$defs/result/properties/reasons"
+          },
+          "outcome": {
+            "$ref": "results.schema.json#/$defs/result/properties/outcome"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "log": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      }
+    },
+    "options": {
+      "type": "object",
+      "required": [
+        "namespace",
+        "module"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "description": "Scope: every networking.* option NixOS declares, as seen inside a namespace's configuration.",
+          "$ref": "#/$defs/optionIndex"
+        },
+        "module": {
+          "description": "Scope: every option this repo's modules declare.",
+          "$ref": "#/$defs/optionIndex"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "optionIndex": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "tests.schema.json#/$defs/optionPath"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/option"
+      }
+    },
+    "option": {
+      "type": "object",
+      "required": [
+        "loc",
+        "declaredIn",
+        "cases"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "loc": {
+          "description": "The option's path as segments, as in NixOS's options.json, so a reader can build a tree without parsing the key (segments may contain dots, as in boot.kernel.sysctl.\"net.ipv4.ip_forward\").",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "examples": [
+            [
+              "networking",
+              "interfaces",
+              "<name>",
+              "ipv4",
+              "addresses",
+              "*",
+              "address"
+            ]
+          ]
+        },
+        "declaredIn": {
+          "description": "Files declaring the option, relative to their repo root, e.g. nixos/modules/services/networking/nat.nix. The website can group rows by these.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "cases": {
+          "description": "Ids of the cases that set this option; look them up in `cases` for type, expectation, outcome and the adjustments they ran with (an option credited by a case with adjustments works with those workarounds). Empty: no case sets it.",
+          "type": "array",
+          "items": {
+            "$ref": "tests.schema.json#/$defs/caseId"
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

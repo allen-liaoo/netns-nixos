@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tests.schema.json",
+  "title": "Test case catalog",
+  "description": "Every test case that counts toward coverage, and the options its configuration sets. Generated from tests/upstream/files.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
+  "type": "object",
+  "required": [
+    "version",
+    "adjustments",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "adjustments": {
+      "description": "Every adjustment in tests/upstream/adjustments.nix, once; cases refer to them by id. What an adjustment does lives there, not here: its effect on coverage shows in each case's option lists.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/adjustmentId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/adjustment"
+      }
+    },
+    "cases": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/caseId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/case"
+      }
+    }
+  },
+  "$defs": {
+    "caseId": {
+      "description": "<type>/<name>: upstream/<nixosTests attribute path> (e.g. upstream/nat.firewall), or vm/<check> and eval/<check> for this repo's flake checks (e.g. vm/netns-dns).",
+      "type": "string",
+      "pattern": "^(upstream|vm|eval)/[A-Za-z0-9_.-]+$"
+    },
+    "repo": {
+      "description": "Where the case's files live. nixpkgs: the revision pinned in flake.lock.",
+      "enum": [
+        "nixpkgs",
+        "netns-nixos"
+      ]
+    },
+    "optionPath": {
+      "description": "An option in the NixOS manual's notation: <name> for attribute-set elements, * for list elements.",
+      "type": "string",
+      "examples": [
+        "networking.nat.enable",
+        "networking.interfaces.<name>.ipv4.addresses.*.address"
+      ]
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "description": "networking.* options set inside a namespace's configuration. For an upstream case: its nodes' own definitions (the test framework's are excluded), on the nodes that go into a namespace. If the case lists adjustments, the options are tested with them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/optionPath"
+          },
+          "uniqueItems": true
+        },
+        "module": {
+          "description": "Options declared by this repo's modules (networking.namespaces.*, systemd.services.<name>.networkNamespace, ...).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/optionPath"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "case": {
+      "type": "object",
+      "required": [
+        "type",
+        "repo",
+        "files",
+        "attr",
+        "options"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "upstream: an upstream NixOS VM test, run with each node's networking in a namespace. vm: one of this repo's VM tests. eval: one of this repo's evaluation checks.",
+          "enum": [
+            "upstream",
+            "vm",
+            "eval"
+          ]
+        },
+        "repo": {
+          "$ref": "#/$defs/repo"
+        },
+        "files": {
+          "description": "Paths relative to the repo root. The first is the file the case is defined in; the rest are files its configuration comes from (an eval check's pieces, helpers a node imports).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "upstreamAttr": {
+          "description": "For upstream cases: the attribute path under nixpkgs' nixosTests.",
+          "type": "string",
+          "examples": [
+            "nat.firewall",
+            "networking.scripted.bond"
+          ]
+        },
+        "attr": {
+          "description": "What to build in this repo's flake, with {system} for the system.",
+          "type": "string",
+          "examples": [
+            "legacyPackages.{system}.upstreamTests.cases.\"nat.firewall\"",
+            "checks.{system}.netns-dns"
+          ]
+        },
+        "options": {
+          "$ref": "#/$defs/options"
+        },
+        "adjustments": {
+          "description": "Upstream cases only: ids of the adjustments applied to this case's nodes. Test scripts are never changed. Absent or empty: the test runs as upstream wrote it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/adjustmentId"
+          },
+          "uniqueItems": true
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "upstream"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "upstreamAttr"
+        ],
+        "properties": {
+          "repo": {
+            "const": "nixpkgs"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "repo": {
+            "const": "netns-nixos"
+          },
+          "upstreamAttr": false,
+          "adjustments": false
+        }
+      }
+    },
+    "adjustmentId": {
+      "description": "The adjustment's name in tests/upstream/adjustments.nix.",
+      "type": "string",
+      "examples": [
+        "link-settings-on-host",
+        "wg-quick-networkd-peer"
+      ]
+    },
+    "adjustment": {
+      "type": "object",
+      "required": [
+        "kind",
+        "description"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "The adjustment's mechanism, as implemented in tests/upstream/adjustments.nix (e.g. translation, placement, host-requirement). Not a closed set: each kind is documented there. Adjustments of one kind differ only in what they apply to, which their description says.",
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "description": "What the adjustment changes and why that leaves the test's subject unchanged. Shown to users on the coverage site, so for a documented workaround it says what a user must do on the host (e.g. which host options it writes).",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
