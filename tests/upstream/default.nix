@@ -9,7 +9,8 @@
 #     masks root's copies of the harvested services, gives the namespace
 #     copies their upstream names as aliases, runs the test shell
 #     (backdoor.service) as a namespace consumer, and attaches the node's
-#     other services to the namespace.
+#     other services to the namespace. The adjustments in adjustments.nix
+#     add what users are told to provide on the host themselves.
 # Upstream's test script then runs unchanged, except that network target
 # names in its commands are rewritten from the module's unitMap. After it,
 # ../lib/no-ordering-cycles.py checks the journal, as in this module's own tests.
@@ -23,6 +24,7 @@
 }:
 let
   base = import ../../modules/netns/lib/base.nix { inherit lib; };
+  adjustments = import ./adjustments.nix { inherit lib; };
   ns = "sut";
 
   # Exposes a node's `options`, which provenance-based harvesting needs.
@@ -57,12 +59,13 @@ let
     );
 
   adapter =
-    { nested }:
+    { case, nested }:
     { config, lib, ... }:
     let
       me = config.networking.namespaces.${ns};
     in
     {
+      imports = lib.catAttrs "host" (lib.attrValues (adjustments.of case));
       networking.namespaces.${ns} = {
         eval = nested;
         # The test NICs (eth1, ...). QEMU's user-mode eth0 isn't one of them
@@ -121,7 +124,7 @@ let
   '';
 
   inNamespace =
-    test:
+    case: test:
     let
       names = lib.attrNames test.config.nodes;
       forAll = m: { nodes = lib.genAttrs names (_: m); };
@@ -149,7 +152,10 @@ let
             nodes = lib.genAttrs names (n: {
               imports = [
                 netnsModule
-                (adapter { nested = nested n; })
+                (adapter {
+                  inherit case;
+                  nested = nested n;
+                })
               ];
             });
           }
@@ -172,6 +178,8 @@ let
     in
     {
       inherit wrapped;
+      # The adjustments (adjustments.nix) the case runs with.
+      adjustments = lib.attrNames (adjustments.of case);
       unsupported = lib.unique (
         lib.concatMap (n: wrapped.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
       );
@@ -195,7 +203,7 @@ let
       all = lib.mapAttrs (
         k: t:
         let
-          r = inNamespace t;
+          r = inNamespace k t;
         in
         r // { unsupported = r.unsupported ++ lib.optional (knownFailures ? ${k}) knownFailures.${k}; }
       ) (lib.filterAttrs (_: t: t.config.nodes != { }) tests);
@@ -212,6 +220,8 @@ let
         # The test itself is a lazy wrapper; testBuildFailure needs the derivation.
         _: r: pkgs.testers.testBuildFailure r.wrapped.config.rawTestDerivation // { inherit (r) unsupported; }
       ) (lib.filterAttrs (_: r: r.unsupported != [ ]) all);
+      # Per case, the ids of the adjustments it runs with.
+      adjustments = lib.mapAttrs (_: r: r.adjustments) all;
     };
 in
 {
