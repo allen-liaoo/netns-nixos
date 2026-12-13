@@ -8,9 +8,10 @@
 # Each adjustment has:
 #   kind: its mechanism, one of `kinds` below, which decides where the action
 #     applies and which arguments it gets.
-#   cases: the cases it applies to. A case is listed only where it fails
-#     without the adjustment, so the record means "needed"; rerunning a case
-#     without its adjustments shows whether that still holds.
+#   cases: the cases it applies to. A case is listed only where, without the
+#     adjustment, it fails or the module reports it unsupported, so the record
+#     means "needed"; rerunning a case without its adjustments shows whether
+#     that still holds.
 #   description: shown to users with the coverage of every case that runs
 #     with it, so it says what a user has to do.
 #   action: a NixOS module, in the form the kind expects.
@@ -30,11 +31,15 @@ let
   adjustments = {
     host-users = {
       kind = "host-requirement";
-      # 217/USER, or no lease, without dhcpcd's user.
+      # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
+      # module reports the configuration unsupported. The first three need
+      # its lease; the last two only run it.
       cases = [
         "dhcpDefault"
         "dhcpReadGroup"
         "macvlan"
+        "naughtyInterfaceNames"
+        "privacy"
       ];
       description = ''
         Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in
