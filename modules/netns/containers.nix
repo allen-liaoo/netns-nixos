@@ -41,9 +41,11 @@ in
   };
 
   config = lib.mkIf (inNamespace != { }) {
+    # Only for an enabled namespace: otherwise the assertion below reports
+    # the container, not a second time as container@<name>'s networkNamespace.
     systemd.services = lib.mapAttrs' (
       c: cfg: lib.nameValuePair "container@${c}" { networkNamespace = cfg.networkNamespaceName; }
-    ) inNamespace;
+    ) (lib.filterAttrs (_: cfg: enabled ? ${cfg.networkNamespaceName}) inNamespace);
 
     assertions = lib.mapAttrsToList (c: cfg: {
       assertion = enabled ? ${cfg.networkNamespaceName};

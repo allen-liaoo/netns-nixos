@@ -30,8 +30,9 @@ let
     };
   };
 
-  # Veth names the kernel rejects, and a container in an undeclared
-  # namespace. A host of their own: the main one must have no failed
+  # Configuration that fails assertions: veth names the kernel rejects, and
+  # services and a container attached to a namespace that isn't declared or
+  # is disabled. A host of their own: the main one must have no failed
   # assertions.
   badNames =
     (nixpkgs.lib.nixosSystem {
@@ -47,6 +48,15 @@ let
           containers.lost = {
             networkNamespaceName = "nope";
             config.system.stateVersion = "26.11";
+          };
+          networking.namespaces.off.enable = false;
+          systemd.services.typo = {
+            script = "true";
+            networkNamespace = "nope";
+          };
+          systemd.services.disabled = {
+            script = "true";
+            networkNamespace = "off";
           };
         }
       ];
@@ -335,6 +345,21 @@ let
           NetworkNamespacePath = "/run/netns/vpn";
         };
       };
+
+    # A service attached to a namespace that isn't declared, or is disabled,
+    # would otherwise run on the host, unconfined. The container lost isn't
+    # reported a second time as container@lost.
+    testUnenabledNetworkNamespaceIsRejected = {
+      expr = lib.sort lib.lessThan (
+        lib.filter (lib.hasPrefix "systemd.services.") (
+          map (a: a.message) (lib.filter (a: !a.assertion) badNames.assertions)
+        )
+      );
+      expected = lib.sort lib.lessThan [
+        "systemd.services.typo.networkNamespace: \"nope\" isn't an enabled namespace in networking.namespaces."
+        "systemd.services.disabled.networkNamespace: \"off\" isn't an enabled namespace in networking.namespaces."
+      ];
+    };
 
     # A name that isn't a declared namespace would leave the container with a
     # path nothing creates.

@@ -62,4 +62,11 @@ in
       )
     );
   };
+
+  # A name that isn't an enabled namespace gets no consumer config above, so
+  # the service would silently run on the host, unconfined.
+  config.assertions = lib.mapAttrsToList (s: svc: {
+    assertion = enabled ? ${svc.networkNamespace};
+    message = "systemd.services.${s}.networkNamespace: \"${svc.networkNamespace}\" isn't an enabled namespace in networking.namespaces.";
+  }) (lib.filterAttrs (_: svc: svc.networkNamespace != null) config.systemd.services);
 }
