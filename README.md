@@ -3,7 +3,7 @@
 Declarative Linux network namespaces for NixOS, configured with NixOS's own networking options.
 
 ```nix
-networking.namespaces.vpn = {
+networking.namespaces."vpn" = {
   veths.ve-vpn.peer.name = "ve-vpn-host";
   config = {
     networking.interfaces.ve-vpn.ipv4.addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
@@ -15,9 +15,9 @@ networking.namespaces.vpn = {
 systemd.services.torrent.networkNamespace = "vpn";
 ```
 
-Everything under `config` is an ordinary NixOS module: `networking.interfaces`, `networking.firewall`, `networking.nftables.tables`, `networking.nat`, `networking.wireguard`, `networking.nameservers` and `networking.localCommands` work the same way they do on the host, using upstream's code with no changes.
+Everything under `config` is an ordinary NixOS module: `networking.*` works the same way it does on the host (with [exceptions](#scope)), using upstream's code with minimal changes.
 
-> **LLM Disclaimer:** This project was written by an LLM, with human-in-the-loop checking code and testing.  
+> **LLM Disclaimer:** This project was written by an clanker, with human in the loop, reading code and testing.  
 > **Status: experimental MVP.** Upstream's own networking VM tests run with their networking inside a namespace (see [Status](#status)).
 
 ## Why
@@ -52,6 +52,12 @@ Without flakes, import the file directly:
 
 Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/extras`), which includes this one. See [Extras](#extras).
 
+## How it works
+
+Each namespace's `config` is evaluated as a nested NixOS configuration, the same way `containers.<name>.config` is. The systemd services that upstream networking modules define there (`nftables`, `network-addresses-*`, `wireguard-*`, …) are redefined on the host as `netns-<name>-<service>` services. Each one gets `NetworkNamespacePath=`, and its hard-coded `/run` and `/var/lib` paths are bind-mounted per namespace. The kernel scopes netlink and `/proc/sys/net` to the caller's namespace, so upstream's scripts work unchanged.
+
+See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults, how upstream's services are copied into the namespace, the generated units and the DNS handling.
+
 ## Options
 
 ### `networking.namespaces.<name>`
@@ -68,62 +74,56 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 | `nameservers` | list of strings | read-only | Taken from `config.networking.nameservers` |
 
 
-### `systemd.services.<name>.networkNamespace`
+<!-- ### `systemd.services.<name>.networkNamespace` -->
+<!---->
+<!-- Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does, and to its firewall unless `requireFirewall = false`. -->
+<!---->
+<!-- ### `systemd.sockets.<name>.networkNamespace` -->
+<!---->
+<!-- Name of a declared namespace (null or string). The socket unit's sockets are bound in it (`NetworkNamespacePath=`), and it's bound to the namespace and, unless `requireFirewall = false`, its firewall. The service it activates must have the same `networkNamespace`. Sockets start before the namespace has addresses: listen on a port, or set `socketConfig.FreeBind = true`. -->
+<!---->
+<!-- ### `containers.<name>.networkNamespaceName` -->
+<!---->
+<!-- Name of a declared namespace (null or string) to run a NixOS container in. It sets upstream's `networkNamespace` to `/run/netns/<name>` and attaches `container@<name>.service` like a service with `networkNamespace`. Prefer it to setting upstream's `networkNamespace` path, which joins the namespace without waiting for it, stopping with it, or using its DNS. Without `privateNetwork`, set `networking.firewall.enable = false` in the container, and put its rules in the namespace's `config`. -->
+<!---->
+<!-- ### Extras -->
+<!---->
+<!-- `nixosModules.netns-extras` adds shorthand for configuration that already works with upstream options alone, but where the module has to make choices for you. -->
+<!---->
+<!-- #### `networking.namespaces.<name>.portForwards` -->
+<!---->
+<!-- Ports on the host forwarded to a service in the namespace, over a veth to the host (IPv4). -->
+<!---->
+<!-- ```nix -->
+<!-- networking.nat.externalInterface = "eth0"; -->
+<!-- networking.namespaces.vpn.portForwards = [ { port = 8080; } ]; -->
+<!-- ``` -->
+<!---->
+<!-- | Option | Type | Default | Description | -->
+<!-- |---|---|---|---| -->
+<!-- | `proto` | `"tcp"` or `"udp"` | `"tcp"` | | -->
+<!-- | `port` | port | — | Port the service listens on in the namespace | -->
+<!-- | `hostPort` | port | `port` | Port on the host's `networking.nat.externalInterface` | -->
+<!-- | `veth` | null or string | `null` | The veth traffic enters by. Its first IPv4 address in `config` is the DNAT target. `null` means the namespace's only veth to the host | -->
+<!-- | `masquerade` | bool | `true` | Masquerade the forward's connections to the host's end of the veth, so replies come back over it whatever the namespace's default route is. The service sees that address as every client's. Needs `networking.nftables.enable` on the host | -->
+<!---->
+<!-- Each forward becomes: -->
+<!---->
+<!-- - **On the host:** a `networking.nat.forwardPorts` entry, which turns on `networking.nat` and IPv4 forwarding. -->
+<!-- - **In the namespace:** the port opened on the veth only (`networking.firewall.interfaces.<veth>`), not on every interface, so in a VPN namespace it isn't reachable over the tunnel. -->
+<!-- - **If `masquerade` is on:** an nftables rule on the host for that forward alone. -->
+<!---->
+<!-- With `masquerade = false`, the service sees real client addresses, but replies only reach clients the namespace routes over the veth. In a VPN namespace, the default route is the tunnel. Add the route in the namespace's `config`. It applies to all of the namespace's traffic to that network, not only the forward's: -->
+<!---->
+<!-- ```nix -->
+<!-- networking.namespaces.vpn.config.networking.interfaces.ve-vpn.ipv4.routes = [ -->
+<!--   { address = "192.168.1.0"; prefixLength = 24; via = "10.250.0.1"; }  # the host's end -->
+<!-- ]; -->
+<!-- ``` -->
+<!---->
+<!-- Without extras, this is `networking.nat.forwardPorts` on the host, plus the same firewall opening and return path. For a TCP service that only needs to be reached through the host, a host socket unit with `systemd-socket-proxyd` in the namespace (`networkNamespace`) needs no veth or NAT at all. -->
 
-Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does, and to its firewall unless `requireFirewall = false`.
-
-### `systemd.sockets.<name>.networkNamespace`
-
-Name of a declared namespace (null or string). The socket unit's sockets are bound in it (`NetworkNamespacePath=`), and it's bound to the namespace and, unless `requireFirewall = false`, its firewall. The service it activates must have the same `networkNamespace`. Sockets start before the namespace has addresses: listen on a port, or set `socketConfig.FreeBind = true`.
-
-### `containers.<name>.networkNamespaceName`
-
-Name of a declared namespace (null or string) to run a NixOS container in. It sets upstream's `networkNamespace` to `/run/netns/<name>` and attaches `container@<name>.service` like a service with `networkNamespace`. Prefer it to setting upstream's `networkNamespace` path, which joins the namespace without waiting for it, stopping with it, or using its DNS. Without `privateNetwork`, set `networking.firewall.enable = false` in the container, and put its rules in the namespace's `config`.
-
-## Extras
-
-`nixosModules.netns-extras` adds shorthand for configuration that already works with upstream options alone, but where the module has to make choices for you.
-
-### `networking.namespaces.<name>.portForwards`
-
-Ports on the host forwarded to a service in the namespace, over a veth to the host (IPv4).
-
-```nix
-networking.nat.externalInterface = "eth0";
-networking.namespaces.vpn.portForwards = [ { port = 8080; } ];
-```
-
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `proto` | `"tcp"` or `"udp"` | `"tcp"` | |
-| `port` | port | — | Port the service listens on in the namespace |
-| `hostPort` | port | `port` | Port on the host's `networking.nat.externalInterface` |
-| `veth` | null or string | `null` | The veth traffic enters by. Its first IPv4 address in `config` is the DNAT target. `null` means the namespace's only veth to the host |
-| `masquerade` | bool | `true` | Masquerade the forward's connections to the host's end of the veth, so replies come back over it whatever the namespace's default route is. The service sees that address as every client's. Needs `networking.nftables.enable` on the host |
-
-Each forward becomes:
-
-- **On the host:** a `networking.nat.forwardPorts` entry, which turns on `networking.nat` and IPv4 forwarding.
-- **In the namespace:** the port opened on the veth only (`networking.firewall.interfaces.<veth>`), not on every interface, so in a VPN namespace it isn't reachable over the tunnel.
-- **If `masquerade` is on:** an nftables rule on the host for that forward alone.
-
-With `masquerade = false`, the service sees real client addresses, but replies only reach clients the namespace routes over the veth. In a VPN namespace, the default route is the tunnel. Add the route in the namespace's `config`. It applies to all of the namespace's traffic to that network, not only the forward's:
-
-```nix
-networking.namespaces.vpn.config.networking.interfaces.ve-vpn.ipv4.routes = [
-  { address = "192.168.1.0"; prefixLength = 24; via = "10.250.0.1"; }  # the host's end
-];
-```
-
-Without extras, this is `networking.nat.forwardPorts` on the host, plus the same firewall opening and return path. For a TCP service that only needs to be reached through the host, a host socket unit with `systemd-socket-proxyd` in the namespace (`networkNamespace`) needs no veth or NAT at all.
-
-## How it works
-
-Each namespace's `config` is evaluated as a nested NixOS configuration, the same way `containers.<name>.config` is. The systemd services that upstream networking modules define there (`nftables`, `network-addresses-*`, `wireguard-*`, …) are redefined on the host as `netns-<name>-<service>` services. Each one gets `NetworkNamespacePath=`, and its hard-coded `/run` and `/var/lib` paths are bind-mounted per namespace. The kernel scopes netlink and `/proc/sys/net` to the caller's namespace, so upstream's scripts work unchanged.
-
-See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults, how upstream's services are copied into the namespace, the generated units and the DNS handling.
-
-## Supported options
+## Scope
 
 - ✅ **Supported:** works and tested (see [Status](#status)).
 - 🧪 **Untested:** expected to work, but not tested yet.
@@ -134,28 +134,28 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 | `networking.` option | Status | Notes |
 |---|---|---|
-| `interfaces.<if>.ipv4`/`ipv6` (`addresses`, `routes`) | ✅ | |
-| `defaultGateway`, `defaultGateway6` | ✅ | |
+| `interfaces.<if>.{ipv4,ipv6}` (`addresses`, `routes`) | ✅ | |
 | `interfaces.<if>.tempAddress` | ✅ | |
-| `interfaces.<if>.proxyARP`, `enableIPv6` | ✅ | |
-| `interfaces.<if>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
+| `interfaces.<if>.{proxyARP,enableIPv6}` | ✅ | |
 | `interfaces.<if>.virtual` (tun/tap) | ✅ | |
-| `vlans`, `bonds`, `macvlans`, `ipvlans` | ✅ | Parent and member interfaces must be in the namespace |
-| `bridges` | 🧪 | Untested with members. A bridge with the same name on the host or in another namespace can detach this one's members on reload |
-| `bridges.<if>.rstp` | ❌ | Needs mstpd, a single system-wide daemon |
-| `vswitches` | ❌ | Needs Open vSwitch, a single system-wide daemon |
-| `sits`, `ipips`, `greTunnels` | ✅ | The tunnel's underlying interface must be in the namespace |
-| `fooOverUDP` | ✅ | |
-| `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
-| `wg-quick.interfaces` | 🚧 | |
+| `interfaces.<if>.{macAddress,mtu,wakeOnLan}` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
 | `firewall.*` | ✅ | Separate from the host's |
 | `firewall.*` with `nftables.enable = false` | ✅ | |
 | `nftables.tables`, `nftables.ruleset` | ✅ | Reloads in place on `nixos-rebuild switch` |
 | `nat.*` | ✅ | |
 | `useDHCP`, `interfaces.<if>.useDHCP` | 🚧 | DNS servers from DHCP are unused. dhcpcd's user must exist on the host |
+| `vlans`, `bonds`, `macvlans`, `ipvlans` | ✅(?) | Parent and member interfaces must be in the namespace |
+| `bridges` | 🧪 | Untested with members. A bridge with the same name on the host or in another namespace can detach this one's members on reload |
+| `bridges.<if>.rstp` | ❌ | Needs mstpd, a single system-wide daemon |
+| `vswitches` | ❌ | Needs Open vSwitch, a single system-wide daemon |
+| `sits`, `ipips`, `greTunnels` (?) | ✅ | The tunnel's underlying interface must be in the namespace |
+| `fooOverUDP` | ✅ | |
+| `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
+| `wg-quick.interfaces` | 🚧 | |
 | `nameservers`, `search` | ✅ | `domain` is ignored |
 | `hosts`, `extraHosts` | 🚧 | The namespace sees the host's `/etc/hosts` |
 | `hostName` | ❌ | Belongs to the UTS namespace, so it's the host's. The namespace's DHCP can rename the host |
+| `defaultGateway`, `defaultGateway6` | ✅ | |
 | `localCommands` | ✅ | For `ip rule`, MTU and anything else without an option |
 | `wireless`, `wireless.iwd` | 🚧 | |
 | `ifstate` | 🚧 | |
@@ -189,12 +189,6 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `services.resolved` | ✅ | Set `nameservers` in the namespace |
 | `services.<service>.openFirewall` | ❌ | Service modules don't know about `networkNamespace`, so it opens the host's firewall. Use the namespace's |
 
-### Other limitations
-
-- **Not yet implemented:** moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
-- **An interface that nothing creates** in the namespace (no veth, `virtual`, bridge, VLAN, WireGuard, …) produces a warning; its address service would fail at boot.
-- **Teardown:** a namespace stays alive while processes still use it. NICs listed in a namespace's `interfaces` return to the host when the namespace is stopped, even if processes keep it alive.
-- **Evaluation cost:** each namespace adds a NixOS evaluation, much like a declarative container does.
 
 ## Status
 
@@ -214,7 +208,7 @@ Verified so far:
 
 ## Roadmap
 
-1. Remaining features: adopting namespaces created outside NixOS.
+1. Remaining features: Moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
 2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License
