@@ -4,6 +4,10 @@
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
       "kind": "host-requirement"
     },
+    "host-nic-mtu": {
+      "description": "Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev applies it before the move, and the kernel keeps it.",
+      "kind": "host-requirement"
+    },
     "host-tools": {
       "description": "Adds dhcpcd to the host's environment.systemPackages, so commands run in the namespace from the host (services attached with networkNamespace, ip netns exec) find it. Upstream's dhcpcd module adds it only in the namespace's configuration.",
       "kind": "host-requirement"
@@ -1635,7 +1639,10 @@
       "upstreamAttr": "networking.scripted.dhcpHostname"
     },
     "upstream/networking.scripted.dhcpOneIf": {
-      "adjustments": [],
+      "adjustments": [
+        "host-nic-mtu",
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpOneIf",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"

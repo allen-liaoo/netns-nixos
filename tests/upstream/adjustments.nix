@@ -22,9 +22,10 @@
 let
   kinds = {
     # Host config the namespace's networking needs, which users must provide
-    # on the host themselves (the module doesn't change the host's
-    # non-networking config). The action is added to the host side of every
-    # node in a namespace.
+    # on the host themselves: non-networking config the module doesn't
+    # change (users, kernel modules), or settings that only work on the host
+    # (a moved NIC's MTU). The action is added to the host side of every node
+    # in a namespace.
     host-requirement = adj: { host = adj.action; };
   };
 
@@ -32,10 +33,11 @@ let
     host-users = {
       kind = "host-requirement";
       # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
-      # module reports the configuration unsupported. The first three need
-      # its lease; the last two only run it.
+      # module reports the configuration unsupported. naughtyInterfaceNames
+      # and privacy only run it; the others need its lease.
       cases = [
         "networking.scripted.dhcpDefault"
+        "networking.scripted.dhcpOneIf"
         "networking.scripted.dhcpReadGroup"
         "networking.scripted.macvlan"
         "networking.scripted.naughtyInterfaceNames"
@@ -88,6 +90,23 @@ let
         { pkgs, ... }:
         {
           environment.systemPackages = [ pkgs.dhcpcd ];
+        };
+    };
+
+    host-nic-mtu = {
+      kind = "host-requirement";
+      # The test checks enp1s0's MTU, set only in the namespace's
+      # configuration, which the module reports unsupported.
+      cases = [ "networking.scripted.dhcpOneIf" ];
+      description = ''
+        Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into
+        the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev
+        applies it before the move, and the kernel keeps it.
+      '';
+      action =
+        { ... }:
+        {
+          networking.interfaces.enp1s0.mtu = 1343;
         };
     };
   };
