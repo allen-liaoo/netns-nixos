@@ -14,10 +14,13 @@
     # resolvconf would write the host's /etc/resolv.conf.
     networking.resolvconf.enable = lib.mkDefault false;
     # devconf_inherit_init_net=0: a new namespace copies root's IPv4
-    # conf/{all,default}. Reset forwarding at mkDefault, so upstream modules
-    # that need it (networking.nat: mkOverride 99) still win.
-    boot.kernel.sysctl."net.ipv4.conf.all.forwarding" = lib.mkDefault false;
-    boot.kernel.sysctl."net.ipv4.conf.default.forwarding" = lib.mkDefault false;
+    # conf/{all,default}, so forwarding would be on whenever the host's is.
+    # Reset it at the lowest priority (mkOptionDefault), so every upstream
+    # module that turns it on still wins: networking.nat (mkOverride 99),
+    # and proxyARP, which sets all.forwarding at mkDefault. At mkDefault
+    # here too, the two would conflict.
+    boot.kernel.sysctl."net.ipv4.conf.all.forwarding" = lib.mkOptionDefault false;
+    boot.kernel.sysctl."net.ipv4.conf.default.forwarding" = lib.mkOptionDefault false;
   };
 
   defaults = {

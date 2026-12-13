@@ -137,7 +137,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `interfaces.<if>.ipv4`/`ipv6` (`addresses`, `routes`) | ✅ | |
 | `defaultGateway`, `defaultGateway6` | ✅ | |
 | `interfaces.<if>.tempAddress` | ✅ | |
-| `interfaces.<if>.proxyARP`, `enableIPv6` | 🧪 | |
+| `interfaces.<if>.proxyARP`, `enableIPv6` | ✅ | |
 | `interfaces.<if>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
 | `interfaces.<if>.virtual` (tun/tap) | 🧪 | |
 | `vlans`, `bonds`, `macvlans`, `ipvlans` | ✅ | Parent and member interfaces must be in the namespace |

@@ -4,9 +4,9 @@
 #   host  ve-gw-host ── ve-gw  [gw]  ve-lan ── ve-lan-in  [lan]
 #         10.250.0.1    10.250.0.2   10.251.0.1  10.251.0.2
 #
-# gw has a firewall, NAT for lan and a user nftables table. lan has net.*
-# sysctls and localCommands. The host has its own nftables firewall, which
-# must not see any of gw's rules.
+# gw has a firewall, NAT for lan, a user nftables table and proxyARP on
+# ve-lan. lan has net.* sysctls, IPv6 turned off and localCommands. The host
+# has its own nftables firewall, which must not see any of gw's rules.
 {
   pkgs,
   module,
@@ -57,6 +57,8 @@ pkgs.testers.runNixOSTest {
               prefixLength = 30;
             }
           ];
+          # A sysctl upstream sets per interface (proxy_arp).
+          networking.interfaces.ve-lan.proxyARP = true;
           networking.firewall.allowedTCPPorts = [ 8080 ];
           networking.nat = {
             enable = true;
@@ -89,6 +91,8 @@ pkgs.testers.runNixOSTest {
             interface = "ve-lan-in";
           };
           boot.kernel.sysctl."net.ipv4.ip_default_ttl" = 42;
+          # Sysctls upstream sets for all interfaces and new ones (disable_ipv6).
+          networking.enableIPv6 = false;
           networking.localCommands = "${ip} link set dev ve-lan-in mtu 1400";
         };
       };
@@ -147,5 +151,14 @@ pkgs.testers.runNixOSTest {
         assert sysctl("net.ipv4.ip_default_ttl") == "64"
         assert sysctl("net.ipv4.conf.ve-lan-in.arp_ignore", "lan") == "1"
         machine.succeed("ip -n lan link show dev ve-lan-in | grep -w 'mtu 1400'")
+
+    with subtest("proxyARP and enableIPv6 apply in their namespace only"):
+        assert sysctl("net.ipv4.conf.ve-lan.proxy_arp", "gw") == "1"
+        # enableIPv6 = false: existing interfaces, and the veth created after.
+        for key in ["all", "default", "ve-lan-in"]:
+            assert sysctl(f"net.ipv6.conf.{key}.disable_ipv6", "lan") == "1", f"IPv6 is on for {key} in lan"
+        machine.fail("ip -n lan -6 addr show dev ve-lan-in | grep -q inet6")
+        assert sysctl("net.ipv6.conf.all.disable_ipv6") == "0", "the host's IPv6 is off"
+        assert sysctl("net.ipv6.conf.all.disable_ipv6", "gw") == "0", "gw's IPv6 is off"
   '';
 }

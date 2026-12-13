@@ -8,7 +8,7 @@ Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eva
 
 - `boot.isContainer = true`, so the scripted backend drops udev `.device` deps (udev in root never sees interfaces inside another namespace),
 - `resolvconf.enable = false` at `mkDefault`, because resolvconf would write the host's `/etc/resolv.conf`,
-- IPv4 forwarding reset to off at `mkDefault`, because a new namespace copies root's IPv4 `conf/{all,default}`. `networking.nat` still wins.
+- IPv4 forwarding reset to off at the lowest priority (`mkOptionDefault`), because a new namespace copies root's IPv4 `conf/{all,default}`. Anything upstream that turns it on still wins: `networking.nat`, and `proxyARP`, which sets it at `mkDefault`.
 
 `defaults`, this module's choices for namespaces you declare: `useDHCP = false` and `nftables.enable = true`, both at `mkDefault`. The upstream-test harness applies only `required`, so upstream tests keep their own backend choices.
 

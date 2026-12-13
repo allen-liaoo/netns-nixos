@@ -21,6 +21,7 @@ import ../../lib/eval.nix { inherit nixpkgs system module; } {
     ./host.nix
     ./harvest.nix
     ./interfaces.nix
+    ./sysctl.nix
     ./attach.nix
     ./warnings.nix
   ];
