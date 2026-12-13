@@ -1,0 +1,5 @@
+# The extras module's VM tests, each a check named netns-extras-<name>. `vm`
+# builds one (tests/lib/vm.nix).
+vm: {
+  port-forwards = vm ./port-forwards.nix;
+}

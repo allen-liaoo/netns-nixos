@@ -1,4 +1,4 @@
-# Builds one VM test (a file listed in a tests/<module>/default.nix) with the
+# Builds one VM test (a file listed in a tests/<module>/vm/default.nix) with the
 # checks every VM test gets appended to its script: see no-ordering-cycles.py.
 # Not a test itself.
 {

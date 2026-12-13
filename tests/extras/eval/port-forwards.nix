@@ -1,5 +1,5 @@
 # Port forwards that can't work. Whether forwards carry traffic is the VM
-# test's job (tests/extras/port-forwards.nix).
+# test's job (tests/extras/vm/port-forwards.nix).
 #
 # One namespace per mistake. The host uses the iptables firewall, so the
 # masquerading forward (e) fails too. g and h don't masquerade.

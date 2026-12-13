@@ -1,0 +1,10 @@
+# The core module's VM tests, each a check named netns-<name>. `vm` builds
+# one (tests/lib/vm.nix).
+vm: {
+  lifecycle = vm ./lifecycle.nix;
+  firewall = vm ./firewall.nix;
+  dns = vm ./dns.nix;
+  wireguard = vm ./wireguard.nix;
+  containers = vm ./containers.nix;
+  sockets = vm ./sockets.nix;
+}
