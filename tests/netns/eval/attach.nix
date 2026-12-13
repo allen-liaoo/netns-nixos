@@ -35,6 +35,13 @@
         networking.firewall.enable = false;
       };
     };
+    # Upstream's container@ units check their scripts with ShellCheck, which
+    # needs GHC, and nixpkgs can't bootstrap GHC on some systems (armv6l,
+    # armv7l, powerpc64le). Upstream's own warnings read every service's
+    # serviceConfig, which forces those scripts, so without this the host's
+    # warnings wouldn't evaluate there.
+    systemd.services."container@".enableStrictShellChecks = lib.mkForce false;
+    systemd.services."container@ct".enableStrictShellChecks = lib.mkForce false;
   };
 
   # Services and a container attached to a namespace that isn't declared or
