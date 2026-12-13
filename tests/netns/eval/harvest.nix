@@ -2,9 +2,18 @@
 #
 # vpn: a bit of every networking module that gets harvested, a veth, and one
 # service that isn't networking (foo).
+# xh: a networking service of the user's own (xh-route), harvested because
+# extraHarvest matches it.
 { lib, ... }:
 {
   module = {
+    networking.namespaces.xh = {
+      extraHarvest = [ "xh-.*" ];
+      config.systemd.services.xh-route = {
+        script = "true";
+        wantedBy = [ "multi-user.target" ];
+      };
+    };
     networking.namespaces.vpn = {
       veths.ve-vpn.peer.name = "ve-vpn-host";
       config = {
@@ -73,6 +82,23 @@
           "wireguard-wg0"
           "wireguard-wg0-peer-p0"
         ];
+      };
+
+      # The warning about a service that doesn't run in the namespace
+      # suggests extraHarvest for a networking service of the user's own.
+      # A matching service is redefined on the host and runs in the
+      # namespace, and the warning goes away.
+      testExtraHarvest = {
+        expr = {
+          harvested = cfg.networking.namespaces.xh.harvested ? xh-route;
+          inherit (cfg.systemd.services.netns-xh-xh-route.serviceConfig) NetworkNamespacePath;
+          warned = lib.any (lib.hasInfix "xh-route.service") cfg.warnings;
+        };
+        expected = {
+          harvested = true;
+          NetworkNamespacePath = "/run/netns/xh";
+          warned = false;
+        };
       };
 
       # A service that isn't networking (foo) would lose the rest of its
