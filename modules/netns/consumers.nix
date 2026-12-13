@@ -9,11 +9,9 @@ let
 
   enabled = units.enabledNamespaces config.networking.namespaces;
 
-  # The namespace's pre-network units (i.e. the firewall), if consumers
-  # require them: a consumer doesn't start without them and stops with
-  # them. BindsTo= needs a direct After= for that, even though the order
-  # already follows from the online target.
-  requiredFirewall = n: lib.optionals enabled.${n}.requireFirewall (units.preNetworkUnits n enabled.${n});
+  # The firewall unit(s) a consumer is bound to if the namespace has
+  # requireFirewall (see units.requiredFirewall)
+  requiredFirewall = n: units.requiredFirewall n enabled.${n};
 
   consumer = n: {
     bindsTo = [ (anchor n) ] ++ requiredFirewall n;

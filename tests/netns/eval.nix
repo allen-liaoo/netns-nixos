@@ -58,6 +58,29 @@ let
             script = "true";
             networkNamespace = "off";
           };
+          # Sockets in names whose service isn't attached: by the socket's
+          # name (leaky.service) and by Service= (other.service). acc's
+          # template service (Accept=) is attached.
+          systemd.sockets.leaky = {
+            listenStreams = [ "9001" ];
+            networkNamespace = "names";
+          };
+          systemd.services.leaky.script = "true";
+          systemd.sockets.named = {
+            listenStreams = [ "9002" ];
+            socketConfig.Service = "other.service";
+            networkNamespace = "names";
+          };
+          systemd.services.other.script = "true";
+          systemd.sockets.acc = {
+            listenStreams = [ "9003" ];
+            socketConfig.Accept = true;
+            networkNamespace = "names";
+          };
+          systemd.services."acc@" = {
+            script = "true";
+            networkNamespace = "names";
+          };
         }
       ];
     }).config;
@@ -171,6 +194,17 @@ let
         systemd.services.lab-probe = {
           script = "sleep infinity";
           networkNamespace = "lab";
+        };
+        # A socket-activated service in vpn.
+        systemd.sockets.echo = {
+          listenStreams = [ "8080" ];
+          socketConfig.Accept = true;
+          networkNamespace = "vpn";
+        };
+        systemd.services."echo@" = {
+          script = "cat";
+          serviceConfig.StandardInput = "socket";
+          networkNamespace = "vpn";
         };
         # A NixOS container in vpn.
         containers.ct = {
@@ -358,6 +392,44 @@ let
       expected = lib.sort lib.lessThan [
         "systemd.services.typo.networkNamespace: \"nope\" isn't an enabled namespace in networking.namespaces."
         "systemd.services.disabled.networkNamespace: \"off\" isn't an enabled namespace in networking.namespaces."
+      ];
+    };
+
+    # A socket in vpn is bound there, and to the namespace and its firewall.
+    # Unlike a service, it isn't ordered after the online target: sockets
+    # start before basic.target, and some harvested units come after it.
+    testSocketIsAttached =
+      let
+        unit = cfg.systemd.sockets.echo;
+      in
+      {
+        expr = {
+          inherit (unit.socketConfig) NetworkNamespacePath;
+          bound = lib.all (u: lib.elem u unit.bindsTo) [
+            "netns@vpn.service"
+            "netns-vpn-nftables.service"
+          ];
+          afterOnline = lib.elem "netns-vpn-online.target" unit.after;
+        };
+        expected = {
+          NetworkNamespacePath = "/run/netns/vpn";
+          bound = true;
+          afterOnline = false;
+        };
+      };
+
+    # The service a socket activates must be in the same namespace, or it
+    # would make its own connections from the host. Found through the
+    # socket's name, Service=, or the template for Accept=.
+    testSocketServiceMustBeAttached = {
+      expr = lib.sort lib.lessThan (
+        lib.filter (lib.hasPrefix "systemd.sockets.") (
+          map (a: a.message) (lib.filter (a: !a.assertion) badNames.assertions)
+        )
+      );
+      expected = lib.sort lib.lessThan [
+        "systemd.sockets.leaky.networkNamespace: its service leaky.service isn't attached. Set systemd.services.\"leaky\".networkNamespace = \"names\"."
+        "systemd.sockets.named.networkNamespace: its service other.service isn't attached. Set systemd.services.\"other\".networkNamespace = \"names\"."
       ];
     };
 

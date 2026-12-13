@@ -72,6 +72,10 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 
 Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does, and to its firewall unless `requireFirewall = false`.
 
+### `systemd.sockets.<name>.networkNamespace`
+
+Name of a declared namespace (null or string). The socket unit's sockets are bound in it (`NetworkNamespacePath=`), and it's bound to the namespace and, unless `requireFirewall = false`, its firewall. The service it activates must have the same `networkNamespace`. Sockets start before the namespace has addresses: listen on a port, or set `socketConfig.FreeBind = true`.
+
 ### `containers.<name>.networkNamespaceName`
 
 Name of a declared namespace (null or string) to run a NixOS container in. It sets upstream's `networkNamespace` to `/run/netns/<name>` and attaches `container@<name>.service` like a service with `networkNamespace`. Prefer it to setting upstream's `networkNamespace` path, which joins the namespace without waiting for it, stopping with it, or using its DNS. Without `privateNetwork`, set `networking.firewall.enable = false` in the container, and put its rules in the namespace's `config`.
@@ -177,7 +181,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | Other option | Status | Notes |
 |---|---|---|
 | `systemd.services.<name>.networkNamespace` | ✅ | Added by this module |
-| `systemd.sockets.<name>.networkNamespace` | 🚧 | |
+| `systemd.sockets.<name>.networkNamespace` | ✅ | Added by this module |
 | `containers.<name>.networkNamespaceName` | ✅ | Added by this module |
 | podman, `virtualisation.oci-containers`, QEMU taps | 🚧 | No options. By hand is untested |
 | `services.nscd` | ✅ | Lookups resolve in the namespace |
@@ -202,13 +206,14 @@ Verified so far:
 - [tests/netns/dns.nix](tests/netns/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
 - [tests/netns/wireguard.nix](tests/netns/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
 - [tests/netns/containers.nix](tests/netns/containers.nix): a NixOS container with `networkNamespaceName` runs in the namespace with its interfaces and DNS, stops with it, and comes back in the new one.
+- [tests/netns/sockets.nix](tests/netns/sockets.nix): a socket unit listens in the namespace and not on the host, the service it activates runs there, and it stops with the namespace's firewall and with the namespace.
 - [tests/extras/eval.nix](tests/extras/eval.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
 - [tests/extras/port-forwards.nix](tests/extras/port-forwards.nix): a LAN client reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one routed back by the namespace. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 ## Roadmap
 
-1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`) and adopting namespaces created outside NixOS.
+1. Remaining features: adopting namespaces created outside NixOS.
 2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License

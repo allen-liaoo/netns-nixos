@@ -50,6 +50,18 @@ rec {
       lib.attrNames (lib.filterAttrs (_: svc: lib.elem "network-pre.target" svc.before) ns.harvested)
     );
 
+  # What services and sockets attached to namespace n (networkNamespace) are
+  # bound to, to enforce requireFirewall: the namespace's pre-network units
+  # (i.e. the firewall), or nothing when requireFirewall is false.
+  #
+  # Callers put these in both bindsTo and after. With BindsTo= alone, systemd
+  # would stop the attached unit when the firewall stops, but could still
+  # start it while the firewall is starting or after it failed to start.
+  # BindsTo= together with After= on the same unit means the firewall must be
+  # active for the attached unit to be active, so it fails closed: no
+  # firewall, no service.
+  requiredFirewall = n: ns: lib.optionals ns.requireFirewall (preNetworkUnits n ns);
+
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
 
   # ------------------------------------------------------- rebuilding units

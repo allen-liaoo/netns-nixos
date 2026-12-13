@@ -79,6 +79,8 @@ It isn't a VPN "kill switch": it follows the firewall unit, not the tunnel or th
 - **Rules changed by hand** (`nft flush ruleset` in the namespace).
 - **The tunnel going down.** With `interfaceNamespace`, WireGuard's routes go with its interface, so traffic has no way out. With WireGuard inside `config`, that's what a rule in `config` is for.
 
+**Socket units** (`systemd.sockets.<s>.networkNamespace = "<ns>"`, `sockets.nix`) get `NetworkNamespacePath=` on the socket, so systemd binds the listening sockets inside the namespace. Without it, the socket would be in root, and the service would accept connections from the host even when it runs in the namespace. Like a consumer, the socket is bound to `netns@<ns>` and, with `requireFirewall`, the firewall, and it pulls in `netns-<ns>.target`. Unlike a consumer, it isn't ordered after `netns-<ns>-online.target`. Sockets start before `sockets.target`, so before `basic.target`. Harvested units that keep systemd's default dependencies (`network-addresses-*`, dhcpcd, wireguard) are after `basic.target`, so ordering a socket after them would be a cycle. The socket waits only for the namespace and its firewall, which both have `DefaultDependencies=false`. The namespace has no addresses yet at that point. A port alone binds, but a specific address needs `FreeBind=`. The service the socket activates must have the same `networkNamespace`, or evaluation fails. That's `Service=` if set, otherwise `<s>.service`, or `<s>@.service` with `Accept=`. Without the same namespace, the service would take connections in the namespace but make its own from the host.
+
 **NixOS containers** (`containers.<c>.networkNamespaceName = "<ns>"`, `containers.nix`) are attached the same way: `container@<c>.service` becomes a consumer, and nspawn runs in the namespace. The option also sets upstream's `networkNamespace` to `/run/netns/<ns>`, so upstream's assertion against combining it with `privateNetwork` or `interfaces` applies. Upstream's option alone is a path. It only passes `--network-namespace-path` to nspawn and can't know which unit creates the namespace, the same gap `wireguard.nix` fills for `interfaceNamespace`. On its own, the container can start before `/run/netns/<ns>` exists, keeps running in an orphaned namespace when the namespace is recreated, and gets the host's DNS. That last one happens because `container@`'s `preStart` copies `/etc/resolv.conf` into the container. As a consumer, that's the namespace's `resolv.conf`.
 
 Without `privateNetwork`, the container shares the namespace's network stack, and its own NixOS networking runs there too. Its firewall, on by default, writes the same nftables table (`nixos-fw`) as the namespace's and replaces it, and `requireFirewall` can't tell, because the namespace's firewall unit stays active. Set `networking.firewall.enable = false` (and leave `networking.nat` off) in the container, and put the rules in the namespace's `config`. A container's own `networking.interfaces` would also act on the namespace's interfaces. That's untested.
@@ -284,11 +286,6 @@ These need the Wi-Fi phy in the namespace (`iw phy <phy> set netns`), which isn'
 #### Host: `services.nscd.enableNsncd = false`
 
 The per-namespace resolver (`netns-<ns>-nsncd`) is only generated when `useNsncd` is true. With glibc's nscd, consumers keep the host's `/run/nscd/socket`, so lookups resolve in root, with root's DNS, and land in a cache shared across namespaces. Doing the same for glibc nscd means a per-namespace instance with its own `/etc/nscd.conf` and its persistent cache under `/var/db/nscd` redirected.
-
-#### Host: `systemd.sockets.<name>.networkNamespace`
-
-The option exists only on `systemd.services`. A socket-activated service needs its **socket unit** in the namespace (`NetworkNamespacePath=` on the socket, so the listening socket is created there), plus the same ordering and binding as consumers. The upstream-shaped prototype has this, and it hasn't been ported yet.
-
 
 #### Host: podman, `virtualisation.oci-containers`, QEMU taps
 

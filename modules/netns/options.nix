@@ -106,7 +106,7 @@ let
           type = types.bool;
           default = true;
           description = ''
-            Whether services attached to this namespace (`systemd.services.<name>.networkNamespace`)
+            Whether services and sockets attached to this namespace (`networkNamespace`)
             are bound to its firewall: they don't start without it, and stop when it stops or
             fails. `false`: they only pull it in, and keep running without it, like services
             on the host.
