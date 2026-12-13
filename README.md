@@ -50,6 +50,8 @@ Without flakes, import the file directly:
 }
 ```
 
+Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/extras`), which includes this one. See [Extras](#extras).
+
 ## Options
 
 ### `networking.namespaces.<name>`
@@ -68,6 +70,43 @@ Without flakes, import the file directly:
 ### `systemd.services.<name>.networkNamespace`
 
 Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does.
+
+## Extras
+
+`nixosModules.netns-extras` adds shorthand for configuration that already works with upstream options alone, but where the module has to make choices for you.
+
+### `networking.namespaces.<name>.portForwards`
+
+Ports on the host forwarded to a service in the namespace, over a veth to the host (IPv4).
+
+```nix
+networking.nat.externalInterface = "eth0";
+networking.namespaces.vpn.portForwards = [ { port = 8080; } ];
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `proto` | `"tcp"` or `"udp"` | `"tcp"` | |
+| `port` | port | — | Port the service listens on in the namespace |
+| `hostPort` | port | `port` | Port on the host's `networking.nat.externalInterface` |
+| `veth` | null or string | `null` | The veth traffic enters by. Its first IPv4 address in `config` is the DNAT target. `null` means the namespace's only veth to the host |
+| `masquerade` | bool | `true` | Masquerade the forward's connections to the host's end of the veth, so replies come back over it whatever the namespace's default route is. The service sees that address as every client's. Needs `networking.nftables.enable` on the host |
+
+Each forward becomes:
+
+- **On the host:** a `networking.nat.forwardPorts` entry, which turns on `networking.nat` and IPv4 forwarding.
+- **In the namespace:** the port opened on the veth only (`networking.firewall.interfaces.<veth>`), not on every interface, so in a VPN namespace it isn't reachable over the tunnel.
+- **If `masquerade` is on:** an nftables rule on the host for that forward alone.
+
+With `masquerade = false`, the service sees real client addresses, but replies only reach clients the namespace routes over the veth. In a VPN namespace, the default route is the tunnel. Add the route in the namespace's `config`. It applies to all of the namespace's traffic to that network, not only the forward's:
+
+```nix
+networking.namespaces.vpn.config.networking.interfaces.ve-vpn.ipv4.routes = [
+  { address = "192.168.1.0"; prefixLength = 24; via = "10.250.0.1"; }  # the host's end
+];
+```
+
+Without extras, this is `networking.nat.forwardPorts` on the host, plus the same firewall opening and return path. For a TCP service that only needs to be reached through the host, a host socket unit with `systemd-socket-proxyd` in the namespace (`networkNamespace`) needs no veth or NAT at all.
 
 ## How it works
 
@@ -127,6 +166,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `interfaces.<if>` for the host's end of a veth | ✅ | Configured as usual |
 | `interfaces.<if>` for a NIC in `namespaces.<name>.interfaces` | ✅ | Only `macAddress`, `mtu` and `wakeOnLan`, applied before the move. Addresses warn, since the move drops them |
 | `wireguard.interfaces.<if>.interfaceNamespace` | ✅ | The UDP socket stays on the host and the interface goes in the namespace ([wireguard.com/netns](https://www.wireguard.com/netns/)) |
+| `nat.forwardPorts` to a namespace's veth address | ✅ | Replies need a way back over the veth. See [`portForwards`](#networkingnamespacesnameportforwards) |
 | `useNetworkd`, `networkmanager` | 🧪 | |
 
 | Other option | Status | Notes |
@@ -142,7 +182,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 ### Other limitations
 
-- **Not yet implemented:** moving Wi-Fi into a namespace, port forwards from the host into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
+- **Not yet implemented:** moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
 - **An interface that nothing creates** in the namespace (no veth, `virtual`, bridge, VLAN, WireGuard, …) produces a warning; its address service would fail at boot.
 - **Interface names over 15 characters** (the Linux limit) aren't caught at evaluation; they fail at boot.
 - **Teardown:** a namespace stays alive while processes still use it. NICs listed in a namespace's `interfaces` return to the host when the namespace is stopped, even if processes keep it alive.
@@ -157,6 +197,8 @@ Verified so far:
 - [tests/netns/firewall.nix](tests/netns/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
 - [tests/netns/dns.nix](tests/netns/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
 - [tests/netns/wireguard.nix](tests/netns/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
+- [tests/extras/eval.nix](tests/extras/eval.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
+- [tests/extras/port-forwards.nix](tests/extras/port-forwards.nix): a LAN client reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one routed back by the namespace. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 ## Roadmap

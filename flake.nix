@@ -30,6 +30,7 @@
     in
     {
       nixosModules.netns = ./modules/netns;
+      nixosModules.netns-extras = ./modules/extras;
       nixosModules.default = self.nixosModules.netns;
 
       checks = forAllSystems (
@@ -56,6 +57,7 @@
             );
         in
         testsOf "netns" ./tests/netns self.nixosModules.netns
+        // testsOf "netns-extras" ./tests/extras self.nixosModules.netns-extras
         # The upstream VM tests expected to pass, as one check, so listing
         # the checks doesn't evaluate every upstream test to find which pass.
         // lib.optionalAttrs vmTests {

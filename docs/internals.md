@@ -294,10 +294,6 @@ Each has its own way to join a namespace: podman's `--network=ns:/run/netns/<ns>
 
 A wireless netdev can't be moved with `ip link set … netns`. The whole phy moves instead, with `iw phy <phy> set netns name <ns>`, and phy names (`phy0`, …) aren't stable across boots. A move unit for Wi-Fi would need to find the phy behind a netdev name (`/sys/class/net/<if>/phy80211/name`) at run time, then wait for the netdev to reappear inside the namespace. The daemons that use it are a separate problem (see `networking.wireless` above).
 
-#### Port forwards from the host into a namespace
-
-There's no option for this yet. It would be host-side DNAT to the namespace's veth address, plus forwarding on the host. Host `networking.nat.forwardPorts` pointing at that address is expected to work, but hasn't been tested.
-
 #### MAC and MTU on veths
 
 The veth unit's script runs only `ip link add name <if> netns <ns> type veth peer name <peer>`. Adding `address`/`mtu` to `veths.<if>` and `veths.<if>.peer` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
