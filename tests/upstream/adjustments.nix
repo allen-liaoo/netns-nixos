@@ -8,10 +8,10 @@
 # Each adjustment has:
 #   kind: its mechanism, one of `kinds` below, which decides where the action
 #     applies and which arguments it gets.
-#   cases: the cases it applies to. A case is listed only where, without the
-#     adjustment, it fails or the module reports it unsupported, so the record
-#     means "needed"; rerunning a case without its adjustments shows whether
-#     that still holds.
+#   cases: the ids of the cases it applies to (see default.nix). A case is
+#     listed only where, without the adjustment, it fails or the module
+#     reports it unsupported, so the record means "needed"; rerunning a case
+#     without its adjustments shows whether that still holds.
 #   description: shown to users with the coverage of every case that runs
 #     with it, so it says what a user has to do.
 #   action: a NixOS module, in the form the kind expects.
@@ -35,11 +35,11 @@ let
       # module reports the configuration unsupported. The first three need
       # its lease; the last two only run it.
       cases = [
-        "dhcpDefault"
-        "dhcpReadGroup"
-        "macvlan"
-        "naughtyInterfaceNames"
-        "privacy"
+        "networking.scripted.dhcpDefault"
+        "networking.scripted.dhcpReadGroup"
+        "networking.scripted.macvlan"
+        "networking.scripted.naughtyInterfaceNames"
+        "networking.scripted.privacy"
       ];
       description = ''
         Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in
@@ -60,8 +60,8 @@ let
       kind = "host-requirement";
       # fou endpoints fail with ENOENT without the fou module.
       cases = [
-        "fou"
-        "sit-fou"
+        "networking.scripted.fou"
+        "networking.scripted.sit-fou"
       ];
       description = ''
         Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the
@@ -78,7 +78,7 @@ let
     host-tools = {
       kind = "host-requirement";
       # The test script runs `dhcpcd -U`.
-      cases = [ "dhcpReadGroup" ];
+      cases = [ "networking.scripted.dhcpReadGroup" ];
       description = ''
         Adds dhcpcd to the host's environment.systemPackages, so commands run in the namespace from
         the host (services attached with networkNamespace, ip netns exec) find it. Upstream's dhcpcd

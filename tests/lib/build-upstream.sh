@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds every upstream case expected to pass, one `nix build` per case.
 # Each case's evaluation needs about 7 GB; evaluating them all in one process
-# (the upstream-scripted check) needs more memory than a CI runner has. Keeps
+# (the upstream check) needs more memory than a CI runner has. Keeps
 # going after a failure, and exits non-zero if any case failed. Not a test
 # itself.
 #
@@ -12,12 +12,12 @@
 set -uo pipefail
 
 system=${1:-x86_64-linux}
-suite=".#legacyPackages.$system.upstreamTests.scripted"
+suite=".#legacyPackages.$system.upstreamTests"
 gha=${GITHUB_ACTIONS:-}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
-cases=$(nix eval --raw "$suite.passing" --apply 'p: builtins.concatStringsSep " " (builtins.attrNames p)') || exit 1
+cases=$(nix eval --raw "$suite.passingIds" --apply 'builtins.concatStringsSep " "') || exit 1
 failed=()
 summary='| Case | Result | Time |\n|---|---|---|\n'
 

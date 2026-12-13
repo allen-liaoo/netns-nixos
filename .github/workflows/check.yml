@@ -34,7 +34,7 @@ jobs:
         run: echo "matrix=$(nix eval --json .#githubActions.matrix)" >> "$GITHUB_OUTPUT"
 
   # Builds each x86_64-linux check, VM tests included, except
-  # upstream-scripted (see the next job). GitHub's x86_64 Linux runners have
+  # upstream (see the next job). GitHub's x86_64 Linux runners have
   # KVM, but it's root-only by default.
   build:
     name: ${{ matrix.name }} (${{ matrix.system }})
@@ -58,10 +58,10 @@ jobs:
       - run: nix build -L --keep-going '.#${{ matrix.attr }}'
 
   # The upstream VM tests expected to pass, one `nix build` per case:
-  # evaluating them all at once (the upstream-scripted check) needs more
+  # evaluating them all at once (the upstream check) needs more
   # memory than the runner has. See tests/lib/build-upstream.sh.
-  upstream-scripted:
-    name: upstream-scripted (x86_64-linux)
+  upstream:
+    name: upstream (x86_64-linux)
     runs-on: ubuntu-latest
     steps:
       - name: Allow access to /dev/kvm

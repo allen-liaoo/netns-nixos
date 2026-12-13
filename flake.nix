@@ -61,27 +61,31 @@
         # The upstream VM tests expected to pass, as one check, so listing
         # the checks doesn't evaluate every upstream test to find which pass.
         // lib.optionalAttrs vmTests {
-          upstream-scripted =
-            nixpkgs.legacyPackages.${system}.linkFarm "upstream-scripted"
-              self.legacyPackages.${system}.upstreamTests.scripted.passing;
+          upstream =
+            let
+              t = self.legacyPackages.${system}.upstreamTests;
+            in
+            nixpkgs.legacyPackages.${system}.linkFarm "upstream" (
+              lib.genAttrs t.passingIds (id: lib.getAttrFromPath (lib.splitString "." id) t.passing)
+            );
         }
       );
 
       # One CI job per x86_64-linux check. (GitHub's arm64 runners have no
       # KVM, so aarch64's VM tests aren't run there.)
       githubActions = nix-github-actions.lib.mkGithubMatrix {
-        # Not upstream-scripted: evaluating every upstream case at once needs
+        # Not upstream: evaluating every upstream case at once needs
         # more memory than a CI runner has. CI builds the cases one by one
         # instead (tests/lib/build-upstream.sh).
-        checks = lib.mapAttrs (_: c: removeAttrs c [ "upstream-scripted" ]) (
+        checks = lib.mapAttrs (_: c: removeAttrs c [ "upstream" ]) (
           lib.getAttrs [ "x86_64-linux" ] self.checks
         );
       };
 
       # Upstream NixOS VM tests run inside a namespace, including expected
       # failures (which can take hours), e.g.
-      #   nix build .#upstreamTests.scripted.passing.loopback
-      #   nix build .#upstreamTests.scripted.expectedFailures.virtual
+      #   nix build .#upstreamTests.passing.networking.scripted.loopback
+      #   nix build .#upstreamTests.expectedFailures.networking.scripted.virtual
       legacyPackages = forAllSystems (system: {
         upstreamTests = import ./tests/upstream {
           inherit lib;

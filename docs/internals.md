@@ -123,14 +123,14 @@ A process in a namespace still reaches root's resolvers through filesystem `AF_U
 
 ## Upstream tests
 
-`tests/upstream/default.nix` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. They're exposed as `legacyPackages.<system>.upstreamTests`. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks`, together as `upstream-scripted`, so `nix flake check` needs KVM there. They're one check because which cases pass is computed: as separate checks, listing `checks` would evaluate every upstream test. Expected failures, which can take hours, stay out of `checks`:
+`tests/upstream` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. A case is one `pkgs.nixosTests` entry, and its id is its attribute path there (`networking.scripted.loopback`). The cases are exposed as `legacyPackages.<system>.upstreamTests`, nested by that path. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks`, together as `upstream`, so `nix flake check` needs KVM there. They're one check because which cases pass is computed: as separate checks, listing `checks` would evaluate every upstream test. Expected failures, which can take hours, stay out of `checks`:
 
 ```console
-$ nix build -L .#upstreamTests.scripted.passing.loopback
-$ nix eval .#upstreamTests.scripted.expectedFailures.virtual.unsupported
+$ nix build -L .#upstreamTests.passing.networking.scripted.loopback
+$ nix eval .#upstreamTests.expectedFailures.networking.scripted.virtual.unsupported
 ```
 
-For each node of an upstream test, the same upstream configuration is evaluated twice, using the test's `extend`:
+For each node of an upstream test (`tests/upstream/harness.nix`), the same upstream configuration is evaluated twice, using the test's `extend`:
 
 - **As the namespace:** the upstream node plus `modules/netns/lib/base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
 - **As the host:** the upstream node **without its `networking.*` definitions**, as a user would write it on the host, plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are, and so do the test framework's own definitions (VLAN addresses, `/etc/hosts`, the hostname). Without this, everything the namespace's networking doesn't carry over (users, kernel modules, `/etc` files, tools) would reach the host through the copy, and tests would pass for reasons a user doesn't get. The host brings no networking of its own either (`useDHCP = false`). The adapter does four things:
@@ -143,16 +143,16 @@ Upstream's rendered test script runs unchanged after a short Python preamble. Th
 
 Services aren't renamed in the script text because a bare service name is also a program name: rewriting `dhcpcd` turned `dhcpcd -U enp1s0` into `netns-sut-dhcpcd -U enp1s0`.
 
-This works while upstream scripts reach harvested services only through systemd (`systemctl`, `wait_for_unit`, `require_unit_state`), as all of them do today. Anything that matches the real unit name rather than resolving the alias would miss the namespace copy and fail. For example, `journalctl -u dhcpcd` filters on the `_SYSTEMD_UNIT` field, which journald records as `netns-sut-dhcpcd.service`, and so do cgroup paths under `/sys/fs/cgroup/system.slice/`. If an upstream test starts doing that, it should fail visibly rather than pass by mistake: rewrite that one command in the preamble, or list the case in `knownFailures`.
+This works while upstream scripts reach harvested services only through systemd (`systemctl`, `wait_for_unit`, `require_unit_state`), as all of them do today. Anything that matches the real unit name rather than resolving the alias would miss the namespace copy and fail. For example, `journalctl -u dhcpcd` filters on the `_SYSTEMD_UNIT` field, which journald records as `netns-sut-dhcpcd.service`, and so do cgroup paths under `/sys/fs/cgroup/system.slice/`. If an upstream test starts doing that, it should fail visibly rather than pass by mistake: rewrite that one command in the preamble, or list the case in `tests/upstream/known-failures.nix`.
 
-Each suite has two sets:
+The cases fall in two sets:
 
 - **`passing`**: cases expected to pass.
 - **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`.
 
-A short `knownFailures` list covers what the config can't reveal.
+A short list in `tests/upstream/known-failures.nix` covers what the config can't reveal.
 
-Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements: dhcpcd's user and group, the `fou` kernel module, and the `dhcpcd` tool, declared on the host the way a user has to. `upstreamTests.scripted.adjustments` lists, per case, the adjustments it runs with.
+Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements: dhcpcd's user and group, the `fou` kernel module, and the `dhcpcd` tool, declared on the host the way a user has to. `upstreamTests.adjustments` lists, per case, the adjustments it runs with.
 
 ## Limitations
 
