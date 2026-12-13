@@ -5,7 +5,9 @@
 # evaluated twice:
 #   - as the namespace: the upstream node plus base.nix's `required`
 #     defaults. Its networking services are harvested as usual.
-#   - as the host: the upstream node plus this module and `adapter`, which
+#   - as the host: the upstream node without its networking.* definitions
+#     (withoutNetworking), as a user would write it on the host, plus this
+#     module and `adapter`, which
 #     masks root's copies of the harvested services, gives the namespace
 #     copies their upstream names as aliases, runs the test shell
 #     (backdoor.service) as a namespace consumer, and attaches the node's
@@ -58,6 +60,82 @@ let
       ) nested.config.systemd.services
     );
 
+  # An upstream node module as a user would write it on the host: the same
+  # module without its networking.* definitions, which go in the namespace
+  # instead. Only attribute names are read, as the module system reads them.
+  # NixOS's own modules in `imports` are kept as they are.
+  withoutNetworking =
+    let
+      nixosModules = "${toString pkgs.path}/nixos/modules/";
+      dropNet =
+        v:
+        let
+          t = v._type or null;
+        in
+        if t == "merge" then
+          v // { contents = map dropNet v.contents; }
+        else if
+          lib.elem t [
+            "if"
+            "override"
+            "order"
+          ]
+        then
+          v // { content = dropNet v.content; }
+        else
+          removeAttrs v [ "networking" ];
+      importable =
+        i: !((builtins.isPath i || builtins.isString i) && lib.hasPrefix nixosModules (toString i));
+      attrs =
+        m:
+        (if m ? config || m ? options then m // { config = dropNet (m.config or { }); } else dropNet m)
+        // lib.optionalAttrs (m ? imports) {
+          imports = map (i: if importable i then withoutNetworking i else i) m.imports;
+        };
+    in
+    m:
+    if builtins.isPath m || builtins.isString m then
+      # Keyed by its path, so a file imported twice is still deduplicated.
+      {
+        key = toString m;
+        _file = toString m;
+        imports = [ (withoutNetworking (import m)) ];
+      }
+    else if lib.isFunction m then
+      lib.setFunctionArgs (args: attrs (m args)) (lib.functionArgs m)
+    else
+      attrs m;
+
+  # Marks the harness's own definitions of `nodes`, which keep their
+  # networking.
+  harnessFile = "netns upstream harness";
+
+  # The host side's node type: upstream's, with each of the test's own node
+  # definitions passed through withoutNetworking. The test framework's
+  # definitions (VLAN addresses, /etc/hosts, hostname) are test
+  # infrastructure and stay. Test-level `defaults` are part of the base
+  # type's modules and aren't stripped; no case uses them.
+  hostNodeType =
+    base:
+    let
+      strip =
+        d:
+        if d.file == harnessFile || lib.hasPrefix "${toString pkgs.path}/nixos/lib/testing/" d.file then
+          d
+        else
+          d // { value = withoutNetworking d.value; };
+    in
+    base
+    // {
+      merge = {
+        __functor = _: loc: defs: base.merge loc (map strip defs);
+        v2 = { loc, defs }: base.merge.v2 { inherit loc; defs = map strip defs; };
+      };
+      # The module system rebuilds a submodule option's type through this
+      # (mergeOptionDecls), which would otherwise drop the merge above.
+      substSubModules = m: hostNodeType (base.substSubModules m);
+    };
+
   adapter =
     { case, nested }:
     { config, lib, ... }:
@@ -72,6 +150,10 @@ let
         # and stays in root.
         interfaces = lib.attrNames config.virtualisation.allInterfaces;
       };
+      # No networking of the host's own: NixOS's default DHCP would start
+      # dhcpcd on root and create its user, hiding what the namespace's
+      # networking needs from the host.
+      networking.useDHCP = lib.mkDefault false;
       systemd.services = lib.mkMerge [
         # Root's copies of everything that now runs in the namespace.
         (lib.mapAttrs (_: _: { enable = lib.mkForce false; }) me.harvested)
@@ -145,10 +227,18 @@ let
         options = nestedTest.config.nodes.${n}.netnsTest.options;
       };
 
-      # Evaluation 2: the upstream node plus this module and the adapter.
+      # Evaluation 2: the upstream node without its networking, plus this
+      # module and the adapter.
       wrapped = test.extend {
         modules = [
+          (
+            { options, ... }:
+            {
+              node.type = lib.mkForce (hostNodeType options.node.type.default);
+            }
+          )
           {
+            _file = harnessFile;
             nodes = lib.genAttrs names (n: {
               imports = [
                 netnsModule
