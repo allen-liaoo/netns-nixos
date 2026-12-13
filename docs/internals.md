@@ -236,13 +236,6 @@ Each namespace is a full `eval-config.nix` run, plus one shared baseline evaluat
 
 ### Untested
 
-#### `networking.interfaces.<n>.virtual` (tun/tap)
-
-Upstream's `<if>-netdev` service runs `ip tuntap add`, which works in a namespace through netlink. `boot.isContainer = true` drops its `dev-net-tun.device` dependency, and `/dev/net/tun` is shared. Two things are unchecked:
-
-- The unit is also `wantedBy` `sys-subsystem-net-devices-<if>.device`. `mapUnit` doesn't rename that unit, so on the host it refers to a **root-namespace** interface with the same name. Normally nothing happens, but if root ever has an interface with that name, its appearance starts the namespace's tun service.
-- `virtualOwner`/`virtualGroup` must name users that exist on the host, because users aren't harvested.
-
 #### `networking.bridges`
 
 Bridges, like VLANs, bonds, macvlans, ipvlans and tunnels, are created by `ip link add` scripts. Netlink resolves interface names in the caller's namespace, so **parent, member and underlay interfaces must already be in the same namespace**. A macvlan on a root-namespace NIC (create in root, then move) isn't supported. Move the NIC itself in with `interfaces` instead. For a tunnel whose underlay lives in root, put the endpoint on a veth. Upstream's VM tests run VLANs, bonds, macvlans, ipvlans and GRE, sit, ipip and FOU tunnels this way, and they pass. They also show that `/sys/class/net` inside the harvested units lists the namespace's interfaces, which the bond script waits on.

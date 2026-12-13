@@ -7,4 +7,5 @@ vm: {
   wireguard = vm ./wireguard.nix;
   containers = vm ./containers.nix;
   sockets = vm ./sockets.nix;
+  tuntap = vm ./tuntap.nix;
 }

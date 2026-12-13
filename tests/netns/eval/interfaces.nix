@@ -2,9 +2,15 @@
 #
 # nic: a moved NIC (eth1) and a veth, with the nftables firewall.
 # ipt: a veth, with the iptables firewall.
+# tt: a tun interface (virtual), whose upstream netdev unit names a device
+# unit.
 { lib, h }:
 {
   module = {
+    networking.namespaces.tt.config.networking.interfaces.tun0 = {
+      virtual = true;
+      virtualType = "tun";
+    };
     networking.namespaces.nic = {
       veths.ve-nic.peer.name = "ve-nic-host";
       interfaces = [ "eth1" ];
@@ -50,6 +56,23 @@
       # drops. eth1's are set in nic's config, where they belong.
       testNamespaceAddressesOnMovedNicDontWarn = {
         expr = lib.filter (lib.hasInfix "interfaces.eth1") cfg.warnings;
+        expected = [ ];
+      };
+
+      # Upstream makes a tun/tap's netdev unit wantedBy the interface's
+      # device unit. On the host, that's the device of a host interface with
+      # the same name, whose appearance would start the namespace's unit.
+      # Harvested units keep no such dependency.
+      testHarvestedUnitsHaveNoNetDevices = {
+        expr = lib.filter (lib.hasPrefix "sys-subsystem-net-devices-") (
+          lib.concatMap (o: cfg.systemd.services.netns-tt-tun0-netdev.${o}) [
+            "wantedBy"
+            "wants"
+            "after"
+            "bindsTo"
+            "requires"
+          ]
+        );
         expected = [ ];
       };
 

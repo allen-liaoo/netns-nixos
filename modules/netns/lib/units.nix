@@ -40,6 +40,24 @@ rec {
     else
       u;
 
+  # A harvested unit's dependency list (after, wantedBy, …), mapped to host
+  # names, without the device units of network interfaces.
+  #
+  # sys-subsystem-net-devices-<if>.device is the device unit udev creates for
+  # interface <if>, and udev only sees the host's interfaces. For a unit in a
+  # namespace, the name refers to a different, host-side interface that
+  # happens to share the name. boot.isContainer already drops most of these
+  # upstream. Without this, the rest would act on the host's interface, e.g.
+  # a tun/tap's <if>-netdev is wantedBy its device unit: a host interface
+  # named like the namespace's tun0 (say, a VPN client's) would start the
+  # namespace's tun0-netdev, and with it a stopped namespace. A moved NIC's
+  # units depend on its move unit instead (harvestedServices below).
+  mapDeps =
+    n: ns: deps:
+    map (mapUnit n ns) (
+      lib.filter (u: !(lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u)) deps
+    );
+
   # A namespace's pre-network units: the harvested services upstream orders
   # before network-pre.target, as host unit names (i.e. the firewall:
   # nftables, or firewall for iptables). Interfaces created in or moved into
@@ -180,7 +198,7 @@ rec {
             // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
             // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
         }
-        // lib.genAttrs depOptions (o: map (mapUnit n ns) svc.${o})
+        // lib.genAttrs depOptions (o: mapDeps n ns svc.${o})
         // (
           let
             # Moved NICs: stand-in for the .device dependency upstream drops
@@ -189,8 +207,8 @@ rec {
             moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
           in
           {
-            after = map (mapUnit n ns) svc.after ++ [ (anchor n) ] ++ moved;
-            bindsTo = map (mapUnit n ns) svc.bindsTo ++ [ (anchor n) ] ++ moved;
+            after = mapDeps n ns svc.after ++ [ (anchor n) ] ++ moved;
+            bindsTo = mapDeps n ns svc.bindsTo ++ [ (anchor n) ] ++ moved;
           }
         )
       )
@@ -209,10 +227,10 @@ rec {
           inherit (t) documentation;
           unitConfig = removeAttrs t.unitConfig derivedUnitKeys;
         }
-        // lib.genAttrs depOptions (o: map (mapUnit n ns) t.${o})
+        // lib.genAttrs depOptions (o: mapDeps n ns t.${o})
         // {
-          after = map (mapUnit n ns) t.after ++ [ (anchor n) ];
-          bindsTo = map (mapUnit n ns) t.bindsTo ++ [ (anchor n) ];
+          after = mapDeps n ns t.after ++ [ (anchor n) ];
+          bindsTo = mapDeps n ns t.bindsTo ++ [ (anchor n) ];
         }
       )
     ) ns.harvestedTargets;

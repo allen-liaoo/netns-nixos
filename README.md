@@ -139,7 +139,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `interfaces.<if>.tempAddress` | ✅ | |
 | `interfaces.<if>.proxyARP`, `enableIPv6` | ✅ | |
 | `interfaces.<if>.macAddress`, `.mtu`, `.wakeOnLan` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
-| `interfaces.<if>.virtual` (tun/tap) | 🧪 | |
+| `interfaces.<if>.virtual` (tun/tap) | ✅ | |
 | `vlans`, `bonds`, `macvlans`, `ipvlans` | ✅ | Parent and member interfaces must be in the namespace |
 | `bridges` | 🧪 | Untested with members. A bridge with the same name on the host or in another namespace can detach this one's members on reload |
 | `bridges.<if>.rstp` | ❌ | Needs mstpd, a single system-wide daemon |
@@ -207,6 +207,7 @@ Verified so far:
 - [tests/netns/vm/wireguard.nix](tests/netns/vm/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
 - [tests/netns/vm/containers.nix](tests/netns/vm/containers.nix): a NixOS container with `networkNamespaceName` runs in the namespace with its interfaces and DNS, stops with it, and comes back in the new one.
 - [tests/netns/vm/sockets.nix](tests/netns/vm/sockets.nix): a socket unit listens in the namespace and not on the host, the service it activates runs there, and it stops with the namespace's firewall and with the namespace.
+- [tests/netns/vm/tuntap.nix](tests/netns/vm/tuntap.nix): tun and tap interfaces are created in the namespace with their type, owner and address, and a host interface with the same name doesn't start the namespace again.
 - [tests/extras/eval](tests/extras/eval/default.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
 - [tests/extras/vm/port-forwards.nix](tests/extras/vm/port-forwards.nix): a LAN client reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one routed back by the namespace. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
