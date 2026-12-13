@@ -109,6 +109,9 @@ Some configuration evaluates fine but can't work in a namespace. The module repo
 - **`networking.wlanInterfaces`** (udev rules) and **`networking.vswitches`** (a global daemon).
 - **`networking.hostName`** different from the host's. The hostname isn't per network namespace (see `networking.hostName` below).
 - **`networking.dhcpcd.setHostname`** on a host whose hostname dhcpcd would replace (see `networking.hostName` below).
+- **A user or group the host doesn't define** that a harvested service runs as (`User=`, `Group=`, `SupplementaryGroups=`), such as dhcpcd's. Users and groups exist host-wide, the namespace's own `users.users` isn't carried over, and the module doesn't add them to the host, so the service would fail with `217/USER` until the host's configuration declares them.
+
+Host config that the namespace's networking comes with but the host lacks, and that may still not matter, gets an advisory warning instead (`advisoriesOf` in `lib/unsupported.nix`; it doesn't make a case expected to fail): **kernel modules** upstream loads at boot (`fou`, `wireguard`, conntrack helpers, …), most of which load on demand anyway, and **tools** upstream puts on `PATH` (`dhcpcd`, `nft`, `wg`, …), needed only to run them in the namespace. The module never adds either to the host itself.
 
 Services that the namespace's configuration enables but that aren't harvested get a separate warning (see [How services are harvested](#how-services-are-harvested)). That covers the other ❌ options: `mstpd` for RSTP, systemd-networkd, NetworkManager, systemd-resolved and any other daemon.
 
@@ -130,7 +133,7 @@ $ nix eval .#upstreamTests.scripted.expectedFailures.virtual.unsupported
 For each node of an upstream test, the same upstream configuration is evaluated twice, using the test's `extend`:
 
 - **As the namespace:** the upstream node plus `modules/netns/lib/base.nix`'s `required` defaults (not `defaults`, so the test keeps its own firewall backend). This is passed to the module as `networking.namespaces.sut.eval`, so the framework's injected addresses come along.
-- **As the host:** the upstream node plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are. The adapter does four things:
+- **As the host:** the upstream node **without its `networking.*` definitions**, as a user would write it on the host, plus this module and an adapter. Users, other services, `virtualisation.*` and specialisations stay where they are, and so do the test framework's own definitions (VLAN addresses, `/etc/hosts`, the hostname). Without this, everything the namespace's networking doesn't carry over (users, kernel modules, `/etc` files, tools) would reach the host through the copy, and tests would pass for reasons a user doesn't get. The host brings no networking of its own either (`useDHCP = false`). The adapter does four things:
   - It masks root's copy of every harvested service and gives the namespace copy (`netns-sut-dhcpcd`) the upstream name (`dhcpcd.service`) as a systemd alias. NixOS writes aliases after masks, so the alias takes the masked name's place.
   - It makes the test shell (`backdoor.service`) a namespace consumer, so every `machine.succeed()` runs in the namespace.
   - It attaches the node's other services, those that aren't in a framework-only node, to the namespace.
@@ -148,6 +151,8 @@ Each suite has two sets:
 - **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`.
 
 A short `knownFailures` list covers what the config can't reveal.
+
+Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements: dhcpcd's user and group, the `fou` kernel module, and the `dhcpcd` tool, declared on the host the way a user has to. `upstreamTests.scripted.adjustments` lists, per case, the adjustments it runs with.
 
 ## Limitations
 
@@ -167,8 +172,10 @@ Most limitations come from one fact: **only `systemd.services` crosses from the 
 | `systemd.network.*`, `systemd.sockets`, `systemd.timers`, `systemd.paths` | the networkd backend, socket-activated daemons | Dropped |
 | `services.udev.*` | `SYSTEMD_WANTS` rules for `network-addresses-*`, the `tun` tag, Wi-Fi interface rules | Dropped |
 | `environment.etc` | `/etc/hosts`, `/etc/dhcpcd.exit-hook`, `/etc/nscd.conf`, … | Dropped; services see the host's `/etc` |
-| `users.users`, `users.groups` | `dhcpcd`'s `User=`/`Group=` | Dropped; the user exists only if the host also defines it |
-| `boot.kernelModules`, `boot.extraModprobeConfig` | `wireguard`, `fou`, `tun`, `sit`, `gre`, `bonding`, conntrack helpers | Dropped; most of these modules autoload when netlink first asks for them |
+| `users.users`, `users.groups` | `dhcpcd`'s `User=`/`Group=` | Dropped; the host must define them. A missing one is reported as unsupported (see Unsupported configuration) |
+| `boot.kernelModules` | `wireguard`, `fou`, `tun`, `sit`, `gre`, `bonding`, `nf_nat_ftp` | Dropped; most of these modules autoload when netlink first asks for them, `fou` and conntrack helpers don't. Those the host doesn't load get an advisory warning |
+| `boot.extraModprobeConfig` | `bonding`'s `max_bonds=0`, conntrack helper autoloading | Dropped: module options are host-wide |
+| `environment.systemPackages` | `dhcpcd`, `nft`, `wg`, `iptables` | Dropped; those the host lacks get an advisory warning |
 | `boot.kernel.sysctl` (non-`net.*`) | — | Dropped on purpose: only `net.*` is per namespace |
 
 `mapUnit` renames only four root targets (`network-pre`, `network`, `network-online`, `multi-user`) and the harvested services and targets. **Every other unit name a harvested service refers to keeps its root-namespace meaning on the host**: `sysinit.target`, `resolvconf.service`, `sys-subsystem-net-devices-<if>.device`, `mstpd.service`, and so on. For example, the iptables firewall's `firewall.service` is `wantedBy = [ "sysinit.target" ]`, so a namespace that uses it is created during the host's early boot, together with `netns@<ns>` (which has `DefaultDependencies=false`), not with `multi-user.target`. Upstream's VM tests, which use the iptables firewall, boot this way.
@@ -262,10 +269,10 @@ In the nested evaluation these only build `environment.etc.hosts`, which isn't h
 
 #### `networking.useDHCP`, `networking.interfaces.<n>.useDHCP`
 
-`dhcpcd.nix` is harvested, and its `RuntimeDirectory=`/`StateDirectory=` are moved per namespace. In upstream's VM tests, dhcpcd gets DHCPv4 leases and IPv6 addresses on moved NICs, and `dhcpcd -U` from a consumer reaches the namespace's dhcpcd (`dhcpDefault`, `dhcpOneIf`, `dhcpReadGroup`). A few pieces are still missing:
+`dhcpcd.nix` is harvested, and its `RuntimeDirectory=`/`StateDirectory=` are moved per namespace. In upstream's VM tests, dhcpcd gets DHCPv4 leases and IPv6 addresses on moved NICs, and `dhcpcd -U` from a consumer reaches the namespace's dhcpcd (`dhcpDefault`, `dhcpReadGroup`, `macvlan`). A few pieces are still missing:
 
 - **DNS:** dhcpcd's hooks publish nameservers through `resolvconf`. The call fails in the namespace (the VM tests log `Cannot write to /run/resolvconf/lock`), which also keeps them out of the host's `resolv.conf`. The namespace's `resolv.conf` is generated statically from `networking.nameservers`, so nameservers learned over DHCP are never used (`dhcpSimple`).
-- **`User=dhcpcd`:** the user comes from `users.users` in the nested evaluation, which isn't harvested. It exists only if the host enables DHCP too. The VM tests always do, so a host without dhcpcd hasn't run.
+- **`User=dhcpcd`:** the user comes from `users.users` in the nested evaluation, which isn't harvested. It exists only if the host enables DHCP too, or declares it (the module reports it unsupported otherwise). The upstream VM tests run on a host without DHCP, with the user declared (`host-users` in `tests/upstream/adjustments.nix`). For `dhcpcd -U` on the host, `dhcpcd` must also be in its `environment.systemPackages`.
 - `/etc/dhcpcd.exit-hook` (`networking.dhcpcd.runHook`) is the host's file.
 
 #### `networking.ifstate`
