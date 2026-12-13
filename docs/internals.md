@@ -156,6 +156,16 @@ Besides the module's `unsupported`, a case gets reasons for what the harness its
 
 Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements, declared on the host the way a user has to: dhcpcd's user and group, the `fou` kernel module, the `dhcpcd` tool, and the MTU of a NIC moved into the namespace. `upstreamTests.adjustments` lists, per case, the adjustments it runs with.
 
+**Triaging a case.** Run it (`nix build -L .#upstreamTests.cases.<id>`), and for each failure take the first of these that applies:
+
+1. **A harness artifact**, such as a leak onto the host, a missing alias, an interface the harness didn't move, or a target name: a rule in `tests/upstream/harness.nix`. Rules are keyed on configuration (provenance, harvested units, test NICs), never on a test's name, and apply to every case, so check the triaged cases still pass under a new one.
+2. **A gap in what the module manages** (harvested units, `net.*` sysctls, DNS, interfaces): fix the module, and test the fix in `tests/netns`. The module never changes the host's other configuration (users, kernel modules, packages) on its own; that's the next rung, with a warning from the module.
+3. **Host configuration users must write themselves**, as the documentation tells them to: an adjustment. It reproduces what a user does, or changes only infrastructure around the test's subject.
+4. **Out of scope, but visible in the configuration:** a check in `unsupported`, which users see as a warning too.
+5. **Visible only in what the test script does:** an entry in `tests/upstream/known-failures.nix`, with its reason.
+
+A test's subject is its assertions and the options whose behaviour they check. No rung edits a test script, weakens or skips an assertion, raises a timeout, changes the value of an option the test checks, or adjusts away something the README lists as unsupported. Once a test file's cases are worked through, its id prefix goes in `triaged`. Both directions are checked: CI builds the passing cases, and an expected failure only builds if the test fails, so building the expected failures after a fix shows which ones it now makes pass.
+
 ## Coverage
 
 `tests/coverage/tests.json` catalogs every test case that counts toward coverage, with the options its configuration sets (`tests/coverage/tests.schema.json`). It's committed, and `tests/coverage/generate-tests.sh` regenerates it; CI fails if the committed file differs, so rerun it after changing the nixpkgs pin, `tests/upstream/files.nix`, `tests/upstream/adjustments.nix` or this repository's checks. A case's id is its type and name: `upstream/<nixosTests attribute path>`, `vm/<check>` or `eval/<check>`.
