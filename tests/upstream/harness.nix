@@ -107,18 +107,59 @@ let
   # Marks the harness's own definitions of `nodes`, which keep their
   # networking.
   harnessFile = "netns upstream harness";
+  fromFramework = file: lib.hasPrefix "${toString pkgs.path}/nixos/lib/testing/" file;
+
+  # A module with nothing in it but (nested) empty imports, like legacy
+  # makeTest's `defaults` when it's given no extraConfigurations.
+  isEmptyModule =
+    m:
+    builtins.isAttrs m
+    && lib.all (
+      k:
+      lib.elem k [
+        "_file"
+        "key"
+        "imports"
+      ]
+    ) (lib.attrNames m)
+    && lib.all isEmptyModule (m.imports or [ ]);
+
+  # What the harness can't do for a test, found from its test-level
+  # configuration. Each is a reason the case is expected to fail.
+  limitsModule =
+    { options, config, ... }:
+    {
+      options.netnsLimits = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        internal = true;
+      };
+      config.netnsLimits =
+        # Part of the node type's own modules, which hostNodeType doesn't
+        # see, so their networking isn't stripped from the host side.
+        map (
+          d:
+          "harness: the test sets `defaults` (config for every node, in ${d.file}), which the harness can't strip networking from, so any networking in it would also apply on the host, not only in the namespace"
+        ) (
+          lib.filter (
+            d: !fromFramework d.file && !isEmptyModule d.value
+          ) options.defaults.definitionsWithLocations
+        )
+        ++
+          lib.optional (config.containers or { } != { })
+            "harness: the test runs nspawn test machines (`containers`: ${lib.concatStringsSep ", " (lib.attrNames config.containers)}), which the harness doesn't put in a namespace, only `nodes`";
+    };
 
   # The host side's node type: upstream's, with each of the test's own node
   # definitions passed through withoutNetworking. The test framework's
   # definitions (VLAN addresses, /etc/hosts, hostname) are test
   # infrastructure and stay. Test-level `defaults` are part of the base
-  # type's modules and aren't stripped; no case uses them.
+  # type's modules and aren't stripped; limitsModule reports them.
   hostNodeType =
     base:
     let
       strip =
         d:
-        if d.file == harnessFile || lib.hasPrefix "${toString pkgs.path}/nixos/lib/testing/" d.file then
+        if d.file == harnessFile || fromFramework d.file then
           d
         else
           d // { value = withoutNetworking d.value; };
@@ -229,6 +270,7 @@ let
       # module and the adapter.
       wrapped = test.extend {
         modules = [
+          limitsModule
           (
             { options, ... }:
             {
@@ -269,7 +311,8 @@ let
       # The adjustments (adjustments.nix) the case runs with.
       adjustments = lib.attrNames (adjustments.of case);
       unsupported = lib.unique (
-        lib.concatMap (n: wrapped.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
+        wrapped.config.netnsLimits
+        ++ lib.concatMap (n: wrapped.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
       );
     };
 in

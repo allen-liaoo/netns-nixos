@@ -27,6 +27,9 @@ let
   triaged = [ "networking.scripted" ];
   isTriaged = id: lib.any (p: id == p || lib.hasPrefix "${p}." id) triaged;
 
+  # Seconds. Passing cases take 30-60 s, including boot.
+  expectedFailureTimeout = 300;
+
   all = lib.genAttrs ids (
     id:
     let
@@ -57,10 +60,19 @@ in
   # `unsupported` to sort them. See ../lib/build-upstream.sh.
   cases = nest (r: r.wrapped) all;
   passing = nest (r: r.wrapped) passing;
-  # Built separately: a failing case can wait out the driver's timeouts.
+  # Built separately, not in CI. They only need to fail, so a hang ends at a
+  # short global timeout instead of the driver's (900 s per wait_until_*).
+  # A case that passes, slower than that, shows as failing.
   expectedFailures = nest (
+    r:
     # The test itself is a lazy wrapper; testBuildFailure needs the derivation.
-    r: pkgs.testers.testBuildFailure r.wrapped.config.rawTestDerivation // { inherit (r) unsupported; }
+    pkgs.testers.testBuildFailure
+      (r.wrapped.extend {
+        modules = [ { globalTimeout = lib.mkForce expectedFailureTimeout; } ];
+      }).config.rawTestDerivation
+    // {
+      inherit (r) unsupported;
+    }
   ) failing;
   # The ids of the cases expected to pass, for building them one at a time.
   passingIds = lib.attrNames passing;

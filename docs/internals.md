@@ -148,9 +148,9 @@ This works while upstream scripts reach harvested services only through systemd 
 Only **triaged** cases, those whose failures have been worked through (`triaged` in `tests/upstream/default.nix`, by id prefix), fall in two sets; `untriaged` lists the rest, which are only in `cases`:
 
 - **`passing`**: cases expected to pass.
-- **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`.
+- **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`. They run with a 300 s global timeout: they only need to fail, not wait out the driver's 900 s `wait_until_*` timeouts.
 
-A short list in `tests/upstream/known-failures.nix` covers what the config can't reveal.
+Besides the module's `unsupported`, a case gets reasons for what the harness itself can't do, found from the test's configuration (`limitsModule` in `tests/upstream/harness.nix`): test-level `defaults`, which are part of the node type and so escape the host-side stripping, and test-level `containers`, which aren't put in a namespace. No listed test has either today; the reasons make a future one fail visibly instead of pass through a leak. A short list in `tests/upstream/known-failures.nix` covers what the config can't reveal.
 
 Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustments.nix`: workarounds users are told about, or infrastructure around a test's subject, never its assertions. Each has a kind (its mechanism, which decides where its action applies), the cases it applies to, a description for users, and an action, a NixOS module. A case is listed only where, without the adjustment, it fails or the module reports it unsupported. Today's adjustments are host requirements: dhcpcd's user and group, the `fou` kernel module, and the `dhcpcd` tool, declared on the host the way a user has to. `upstreamTests.adjustments` lists, per case, the adjustments it runs with.
 
