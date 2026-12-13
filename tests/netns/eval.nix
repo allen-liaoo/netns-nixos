@@ -108,9 +108,11 @@ let
           };
         };
 
-        # lab: DHCP on a host that keeps the default hostname.
+        # lab: DHCP on a host that keeps the default hostname. Its attached
+        # service (lab-probe) doesn't require the firewall.
         networking.namespaces.lab = {
           interfaces = [ "eth2" ];
+          requireFirewall = false;
           config.networking.interfaces.eth2.useDHCP = true;
         };
 
@@ -150,6 +152,10 @@ let
         systemd.services.torrent = {
           script = "sleep infinity";
           networkNamespace = "vpn";
+        };
+        systemd.services.lab-probe = {
+          script = "sleep infinity";
+          networkNamespace = "lab";
         };
       }
     ];
@@ -261,6 +267,35 @@ let
         "networking.namespaces.names.veths.ve-exactly-15ch.peer.name: \"ve:colon\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
       ];
     };
+
+    # --- Attached services.
+
+    # With requireFirewall (the default), an attached service doesn't start
+    # without its namespace's firewall and stops with it: BindsTo= plus a
+    # direct After=. Without, it only pulls the namespace in.
+    testRequireFirewall =
+      let
+        deps = u: fw: {
+          bound = lib.elem fw cfg.systemd.services.${u}.bindsTo;
+          ordered = lib.elem fw cfg.systemd.services.${u}.after;
+        };
+      in
+      {
+        expr = {
+          torrent = deps "torrent" "netns-vpn-nftables.service";
+          lab-probe = deps "lab-probe" "netns-lab-nftables.service";
+        };
+        expected = {
+          torrent = {
+            bound = true;
+            ordered = true;
+          };
+          lab-probe = {
+            bound = false;
+            ordered = false;
+          };
+        };
+      };
 
     # --- Warnings for configuration with no effect, or a surprising one.
 

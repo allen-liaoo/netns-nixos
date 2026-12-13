@@ -71,6 +71,14 @@ It also writes `/etc/netns/<ns>/resolv.conf` when `nameservers` is non-empty.
 
 A service with `networkNamespace = "<ns>"` gets `NetworkNamespacePath=`, is bound to `netns@<ns>.service`, pulls in `netns-<ns>.target` (so the namespace's firewall loads even when the consumer is started alone), and is ordered after `netns-<ns>-online.target`. It also sees what the namespace's services see: the `resolv.conf` and nsncd socket (see DNS below), and the per-namespace copies of every harvested service's `RuntimeDirectory=` and `StateDirectory=`. For example, `/run/dhcpcd` is bind-mounted from `/run/nixos-netns/<ns>/dhcpcd`, so `dhcpcd -U` run from a consumer talks to the namespace's dhcpcd. A directory that doesn't exist yet is skipped (`BindPaths=-…`).
 
+**`requireFirewall`** (on by default) also binds consumers to the namespace's pre-network units (i.e. the firewall), with `BindsTo=` and a direct `After=`. Pulling in `netns-<ns>.target` alone fails open: if the firewall fails to start, the consumer starts anyway, and if the firewall stops, its `ExecStop` deletes the rules while the consumer keeps running. With the binding, the consumer doesn't start until the firewall is active, fails to start if the firewall does, and stops, or restarts, with it. Reloads don't propagate, so `nixos-rebuild switch` still reloads the rules without restarting consumers. Host services aren't bound to the host's firewall, which mostly guards inbound traffic. A consumer is there to be confined. That matters most when the confinement relies on rules: WireGuard declared inside `config` needs a route out through a veth or NIC, and only a rule stops traffic falling through it when `wg0` goes down.
+
+It isn't a VPN "kill switch": it follows the firewall unit, not the tunnel or the rules themselves. It doesn't cover:
+
+- **A failed iptables reload.** Upstream's `firewall-reload` removes the rules and exits 1, but a failed `ExecReload` leaves the unit active. nftables reloads atomically and keeps the old rules on failure.
+- **Rules changed by hand** (`nft flush ruleset` in the namespace).
+- **The tunnel going down.** With `interfaceNamespace`, WireGuard's routes go with its interface, so traffic has no way out. With WireGuard inside `config`, that's what a rule in `config` is for.
+
 ## Moved interfaces
 
 `interfaces = [ "eth1" ]` moves an existing root-namespace interface, typically a physical NIC, into the namespace. Its `netns-<ns>-move-eth1` unit:

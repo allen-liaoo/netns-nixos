@@ -63,13 +63,14 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 | `interfaces` | list of strings | `[ ]` | Existing host interfaces, such as physical NICs (`[ "eth1" ]`), to move into the namespace. Configure them in `config`. They return to the host when the namespace stops |
 | `veths.<ifname>.peer.name` | string | — | Name of the other end of the veth pair |
 | `veths.<ifname>.peer.namespace` | null or string | `null` | Namespace of the other end; `null` means the host |
+| `requireFirewall` | bool | `true` | Attached services don't start without the namespace's firewall, and stop when it stops |
 | `sysctl` | attrs of bool, string, int or null | `{ }` | Extra `net.*` sysctls applied inside the namespace |
 | `nameservers` | list of strings | read-only | Taken from `config.networking.nameservers` |
 
 
 ### `systemd.services.<name>.networkNamespace`
 
-Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does.
+Name of a declared namespace (null or string). The service gets `NetworkNamespacePath=/run/netns/<name>`, and these are bind-mounted in: the namespace's `resolv.conf`, its nsncd socket if the host uses nsncd, and the namespace's own copies of the `/run` and `/var/lib` directories its networking services use (such as dhcpcd's control socket). It pulls in the whole namespace (`netns-<name>.target`), is ordered after `netns-<name>-online.target`, and is bound to the namespace, so it stops when the namespace does, and to its firewall unless `requireFirewall = false`.
 
 ## Extras
 
@@ -202,7 +203,7 @@ Verified so far:
 
 ## Roadmap
 
-1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, stopping attached services when the namespace's firewall stops (a kill switch), and adopting namespaces created outside NixOS.
+1. Remaining features: socket-activated services in a namespace (`systemd.sockets.<name>.networkNamespace`), `containers.<name>.networkNamespace`, and adopting namespaces created outside NixOS.
 2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License

@@ -102,6 +102,16 @@ let
             always harvested.
           '';
         };
+        requireFirewall = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Whether services attached to this namespace (`systemd.services.<name>.networkNamespace`)
+            are bound to its firewall: they don't start without it, and stop when it stops or
+            fails. `false`: they only pull it in, and keep running without it, like services
+            on the host.
+          '';
+        };
         sysctl = mkOption {
           type = types.attrsOf (types.nullOr (types.oneOf [ types.bool types.str types.int ]));
           default = { };

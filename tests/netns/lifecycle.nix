@@ -65,6 +65,9 @@ pkgs.testers.runNixOSTest {
       ip = "${pkgs.iproute2}/bin/ip";
       sleep = "${pkgs.coreutils}/bin/sleep";
       nft = "${pkgs.nftables}/bin/nft";
+      false = "${pkgs.coreutils}/bin/false";
+      # A runtime drop-in that makes the namespace's firewall fail to start.
+      failFirewall = "/run/systemd/system/netns-lc-nftables.service.d";
       changed = "${nodes.machine.system.build.toplevel}/specialisation/changed";
     in
     ''
@@ -118,6 +121,21 @@ pkgs.testers.runNixOSTest {
           after = {u: prop(u, "InvocationID") for u in lifecycle}
           restarted = [u for u in lifecycle if before[u] != after[u]]
           assert not restarted, f"restarted by the switch: {restarted}"
+
+      with subtest("requireFirewall: the attached service stops with the firewall and doesn't start without it"):
+          machine.succeed("systemctl stop netns-lc-nftables.service")
+          assert state("probe.service") != "active", "probe kept running without the firewall"
+          assert state("netns@lc.service") == "active", "the namespace stopped too"
+          machine.succeed(
+              "mkdir -p ${failFirewall}",
+              "printf '[Service]\\nExecStartPre=${false}\\n' > ${failFirewall}/fail.conf",
+              "systemctl daemon-reload",
+          )
+          machine.fail("systemctl start probe.service")
+          assert state("probe.service") != "active", "probe started although its firewall failed"
+          machine.succeed("rm -r ${failFirewall}", "systemctl daemon-reload", "systemctl start probe.service")
+          assert state("netns-lc-nftables.service") == "active", "starting probe didn't start the firewall"
+          namespace_up(8081)
 
       with subtest("stop: services stop and eth1 returns, despite a stray process"):
           machine.succeed("systemd-run --unit=stray ${ip} netns exec lc ${sleep} infinity")
