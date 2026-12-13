@@ -123,7 +123,7 @@ A process in a namespace still reaches root's resolvers through filesystem `AF_U
 
 ## Upstream tests
 
-`tests/upstream` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. A case is one `pkgs.nixosTests` entry, and its id is its attribute path there (`networking.scripted.loopback`). The cases are exposed as `legacyPackages.<system>.upstreamTests`, nested by that path. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks`, together as `upstream`, so `nix flake check` needs KVM there. They're one check because which cases pass is computed: as separate checks, listing `checks` would evaluate every upstream test. Expected failures, which can take hours, stay out of `checks`:
+`tests/upstream` runs upstream's own NixOS VM tests with each node's networking moved into a namespace (`sut`), so this repository's tests only need to cover what it adds. A case is one `pkgs.nixosTests` entry, and its id is its attribute path there (`networking.scripted.loopback`). The cases are the upstream ones in the coverage catalog, `tests/coverage/tests.json` (see [Coverage](#coverage)), exposed as `legacyPackages.<system>.upstreamTests`, nested by that path. On x86_64-linux and aarch64-linux, the systems nixpkgs' CI runs NixOS VM tests on, the `passing` cases are also in `checks`, together as `upstream`, so `nix flake check` needs KVM there. They're one check because which cases pass is computed: as separate checks, listing `checks` would evaluate every upstream test. Expected failures, which can take hours, stay out of `checks`:
 
 ```console
 $ nix build -L .#upstreamTests.passing.networking.scripted.loopback
@@ -145,7 +145,7 @@ Services aren't renamed in the script text because a bare service name is also a
 
 This works while upstream scripts reach harvested services only through systemd (`systemctl`, `wait_for_unit`, `require_unit_state`), as all of them do today. Anything that matches the real unit name rather than resolving the alias would miss the namespace copy and fail. For example, `journalctl -u dhcpcd` filters on the `_SYSTEMD_UNIT` field, which journald records as `netns-sut-dhcpcd.service`, and so do cgroup paths under `/sys/fs/cgroup/system.slice/`. If an upstream test starts doing that, it should fail visibly rather than pass by mistake: rewrite that one command in the preamble, or list the case in `tests/upstream/known-failures.nix`.
 
-The cases fall in two sets:
+Only **triaged** cases, those whose failures have been worked through (`triaged` in `tests/upstream/default.nix`, by id prefix), fall in two sets; `untriaged` lists the rest, which are only in `cases`:
 
 - **`passing`**: cases expected to pass.
 - **`expectedFailures`**: cases where `unsupported` reports something, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`.

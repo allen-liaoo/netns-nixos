@@ -3,8 +3,10 @@
 #
 # A case is one pkgs.nixosTests entry. Its id is its attribute path there,
 # joined with dots (`networking.scripted.loopback`), and the outputs nest
-# cases the same way. A case is expected to pass unless the module reports it
-# unsupported, or it's in known-failures.nix.
+# cases the same way. The cases are the upstream ones in the coverage
+# catalog, ../coverage/tests.json, which maps files.nix to them (see
+# ../coverage/tests.nix). A triaged case is expected to pass unless the
+# module reports it unsupported, or it's in known-failures.nix.
 {
   pkgs,
   lib,
@@ -14,43 +16,29 @@ let
   inNamespace = import ./harness.nix { inherit pkgs lib netnsModule; };
   knownFailures = import ./known-failures.nix;
 
-  # The pkgs.nixosTests attribute paths to run, each a test or a set of
-  # tests.
-  selected = [
-    [
-      "networking"
-      "scripted"
-    ]
-  ];
+  ids = map (c: c.upstreamAttr) (
+    lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../coverage/tests.json).cases)
+  );
 
-  # Every test at or below `path`, by id. Tests without nodes have nothing
-  # to put in a namespace.
-  testsAt =
-    path:
-    let
-      v = lib.getAttrFromPath path pkgs.nixosTests;
-    in
-    if lib.isDerivation v then
-      lib.optionalAttrs (v.config.nodes != { }) {
-        ${lib.concatStringsSep "." path} = {
-          inherit path;
-          test = v;
-        };
-      }
-    else
-      lib.concatMapAttrs (n: _: testsAt (path ++ [ n ])) v;
+  # The cases whose failures have been worked through (the fix ladder in
+  # ../../docs/internals.md), by id or id prefix. Only these are sorted into
+  # `passing` and `expectedFailures`, so CI runs only these: an untriaged
+  # case the module doesn't report unsupported may still fail.
+  triaged = [ "networking.scripted" ];
+  isTriaged = id: lib.any (p: id == p || lib.hasPrefix "${p}." id) triaged;
 
-  all = lib.mapAttrs (
-    id: c:
+  all = lib.genAttrs ids (
+    id:
     let
-      r = inNamespace id c.test;
+      path = lib.splitString "." id;
+      r = inNamespace id (lib.getAttrFromPath path pkgs.nixosTests);
     in
     r
     // {
-      inherit (c) path;
+      inherit path;
       unsupported = r.unsupported ++ lib.optional (knownFailures ? ${id}) knownFailures.${id};
     }
-  ) (lib.mergeAttrsList (map testsAt selected));
+  );
 
   # Nests a set keyed by id by the cases' attribute paths.
   nest =
@@ -59,13 +47,14 @@ let
       acc: _: r:
       lib.recursiveUpdate acc (lib.setAttrByPath r.path (f r))
     ) { } set;
-  passing = lib.filterAttrs (_: r: r.unsupported == [ ]) all;
-  failing = lib.filterAttrs (_: r: r.unsupported != [ ]) all;
+  sorted = lib.filterAttrs (id: _: isTriaged id) all;
+  passing = lib.filterAttrs (_: r: r.unsupported == [ ]) sorted;
+  failing = lib.filterAttrs (_: r: r.unsupported != [ ]) sorted;
 in
 {
-  # Every case, whether it's expected to pass or not. Building one of these
-  # evaluates only that case; `passing` and `expectedFailures` evaluate every
-  # case's `unsupported` to sort them. See ../lib/build-upstream.sh.
+  # Every case, triaged or not. Building one of these evaluates only that
+  # case; `passing` and `expectedFailures` evaluate every triaged case's
+  # `unsupported` to sort them. See ../lib/build-upstream.sh.
   cases = nest (r: r.wrapped) all;
   passing = nest (r: r.wrapped) passing;
   # Built separately: a failing case can wait out the driver's timeouts.
@@ -75,6 +64,8 @@ in
   ) failing;
   # The ids of the cases expected to pass, for building them one at a time.
   passingIds = lib.attrNames passing;
+  # The ids of the cases not triaged yet.
+  untriaged = lib.filter (id: !isTriaged id) ids;
   # Per case, the ids of the adjustments (adjustments.nix) it runs with.
   adjustments = nest (r: r.adjustments) all;
 }
