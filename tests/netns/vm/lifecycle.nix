@@ -2,6 +2,8 @@
 #   - boot: the namespace, its units and an attached service come up;
 #   - switch: a config change reloads the namespace's firewall in place,
 #     without restarting the namespace or the services attached to it;
+#   - requireFirewall: an attached service stops with the firewall and
+#     doesn't start without it, unless requireFirewall = false (loose);
 #   - stop: attached and harvested services stop, the veth goes away and the
 #     moved NIC returns to the host, even while a stray process keeps the
 #     namespace alive;
@@ -51,6 +53,14 @@ pkgs.testers.runNixOSTest {
       wantedBy = [ "multi-user.target" ];
       serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       networkNamespace = "lc";
+    };
+
+    # loose: a namespace whose attached services don't require its firewall.
+    networking.namespaces.loose.requireFirewall = false;
+    systemd.services.loose-probe = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      networkNamespace = "loose";
     };
 
     # Only the namespace's firewall changes.
@@ -136,6 +146,12 @@ pkgs.testers.runNixOSTest {
           machine.succeed("rm -r ${failFirewall}", "systemctl daemon-reload", "systemctl start probe.service")
           assert state("netns-lc-nftables.service") == "active", "starting probe didn't start the firewall"
           namespace_up(8081)
+
+      with subtest("requireFirewall = false: the attached service keeps running without the firewall"):
+          machine.wait_for_unit("loose-probe.service")
+          machine.succeed("systemctl stop netns-loose-nftables.service")
+          assert state("loose-probe.service") == "active", "loose-probe stopped with the firewall"
+          machine.succeed("systemctl start netns-loose-nftables.service")
 
       with subtest("stop: services stop and eth1 returns, despite a stray process"):
           machine.succeed("systemd-run --unit=stray ${ip} netns exec lc ${sleep} infinity")
