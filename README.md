@@ -200,14 +200,14 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 Verified so far:
 
-- [tests/netns/eval.nix](tests/netns/eval.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
+- [tests/netns/eval](tests/netns/eval/default.nix): a host evaluates with no failed assertions, the right services move into the namespace, and the expected warnings appear.
 - [tests/netns/lifecycle.nix](tests/netns/lifecycle.nix): a namespace boots, reloads its firewall on `switch` without restarting, stops cleanly (returning its NIC to the host) and starts again.
 - [tests/netns/firewall.nix](tests/netns/firewall.nix): a namespace's firewall, NAT, user nftables table, `net.*` sysctls and `localCommands` work, and none of it reaches the host.
 - [tests/netns/dns.nix](tests/netns/dns.nix): an attached service resolves with the namespace's nameservers and search domains, through nsncd and with its own resolver, and no query leaks to the host's resolver (systemd-resolved).
 - [tests/netns/wireguard.nix](tests/netns/wireguard.nix): a tunnel between WireGuard declared in a namespace's `config` and WireGuard on the host with `interfaceNamespace` carries traffic, each with its interface and UDP socket in the right namespace, and the host's end comes back when its namespace restarts.
 - [tests/netns/containers.nix](tests/netns/containers.nix): a NixOS container with `networkNamespaceName` runs in the namespace with its interfaces and DNS, stops with it, and comes back in the new one.
 - [tests/netns/sockets.nix](tests/netns/sockets.nix): a socket unit listens in the namespace and not on the host, the service it activates runs there, and it stops with the namespace's firewall and with the namespace.
-- [tests/extras/eval.nix](tests/extras/eval.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
+- [tests/extras/eval](tests/extras/eval/default.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
 - [tests/extras/port-forwards.nix](tests/extras/port-forwards.nix): a LAN client reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one routed back by the namespace. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only.
 - [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 

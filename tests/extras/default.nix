@@ -9,7 +9,7 @@
   vm,
 }:
 {
-  eval = import ./eval.nix { inherit nixpkgs system module; };
+  eval = import ./eval { inherit nixpkgs system module; };
 }
 // nixpkgs.lib.optionalAttrs (vm != null) {
   port-forwards = vm ./port-forwards.nix;
