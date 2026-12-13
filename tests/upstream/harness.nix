@@ -1,22 +1,24 @@
 # Runs an upstream NixOS VM test with each node's networking inside a network
-# namespace: `case: test: { wrapped, adjustments, unsupported }`, where `case`
-# is the test's id (see default.nix) and `test` its pkgs.nixosTests entry.
+# namespace, `sut`: `case: test: { wrapped, adjustments, unsupported }`, where
+# `case` is the test's id (see default.nix) and `test` its pkgs.nixosTests
+# entry.
 #
-# For every node of the test, the same upstream configuration is
-# evaluated twice:
-#   - as the namespace: the upstream node plus base.nix's `required`
-#     defaults. Its networking services are harvested as usual.
-#   - as the host: the upstream node without its networking.* definitions
-#     (withoutNetworking), as a user would write it on the host, plus this
-#     module and `adapter`, which
-#     masks root's copies of the harvested services, gives the namespace
-#     copies their upstream names as aliases, runs the test shell
-#     (backdoor.service) as a namespace consumer, and attaches the node's
-#     other services to the namespace. The adjustments in adjustments.nix
-#     add what users are told to provide on the host themselves.
-# Upstream's test script then runs unchanged, except that network target
-# names in its commands are rewritten from the module's unitMap. After it,
-# ../lib/no-ordering-cycles.py checks the journal, as in this module's own tests.
+# Where a node's module ends up. Upstream's `nodes.<n>` is evaluated twice,
+# with the test framework's own definitions for <n> (VLAN addresses,
+# /etc/hosts, hostname) in both:
+#
+#   upstream nodes.<n>
+#     ├─► stage 1: stage1.config.nodes.<n>
+#     │     the whole node, plus namespaceRules. Never booted: stage 2 only
+#     │     reads it, as the configuration of namespace `sut`.
+#     └─► stage 2: stage2.config.nodes.<n>, the VM that boots
+#           the node without its networking.* (lib/strip-networking.nix),
+#           plus netnsModule and hostRules. hostRules' `namespace` points
+#           networking.namespaces.sut.eval at stage 1's node, and the module
+#           runs that node's networking services in the namespace.
+#
+# Stages 3 and 4 extend stage 2: stage 3 drives its VMs with upstream's test
+# script, and stage 4 adds reasons a case is expected to fail.
 {
   pkgs,
   lib,
@@ -25,18 +27,225 @@
 let
   base = import ../../modules/netns/lib/base.nix { inherit lib; };
   adjustments = import ./adjustments.nix { inherit lib; };
+  stripNetworking = import ./lib/strip-networking.nix { inherit pkgs lib; };
   ns = "sut";
 
-  # Exposes a node's `options`, which provenance-based harvesting needs.
-  exportOptions =
-    { options, lib, ... }:
+  # Stage 1: the namespace side. Each node as upstream wrote it, evaluated on
+  # its own; stage 2 makes it the namespace's configuration.
+  namespaceRules = {
+    # The module's required defaults, not its `defaults`, so the test keeps
+    # its own choices (firewall backend, DHCP).
+    required = base.required;
+
+    # Store options to refer to later when adding them into nested netns module
+    exportOptions =
+      { options, lib, ... }:
+      {
+        options.netnsTest.options = lib.mkOption {
+          type = lib.types.raw;
+          internal = true;
+        };
+        config.netnsTest.options = options;
+      };
+  };
+
+  # Stage 2: the host side. Each node as a user would write it on the host,
+  # with its stage-1 collected modules (`nested`) in namespace `sut`. Besides these,
+  # the node's own definitions lose their networking.* (lib/strip-networking.nix):
+  # a user writes networking in the namespace, and anything else would leak
+  # what the namespace's networking needs onto the host.
+  hostRules =
+    { case, nested }:
     {
-      options.netnsTest.options = lib.mkOption {
-        type = lib.types.raw;
+      # Stage 1's evaluation of this node becomes namespace `sut`'s
+      # configuration, as if the user had written it in
+      # networking.namespaces.sut.config. The module harvests its networking
+      # services, sysctls and DNS from it.
+      namespace = {
+        networking.namespaces.${ns}.eval = nested;
+      };
+
+      # The test NICs (eth1, enp1s0, ...) moves into the namespaces.
+      # QEMU's user-mode eth0 isn't one of them and stays in root.
+      moveTestNics =
+        { config, ... }:
+        {
+          networking.namespaces.${ns}.interfaces = lib.attrNames config.virtualisation.allInterfaces;
+        };
+
+      # NixOS's default DHCP would start dhcpcd on root and create its user,
+      # hiding what the namespace's networking needs from the host.
+      noHostDhcp = {
+        networking.useDHCP = lib.mkDefault false;
+      };
+
+      # Root's copies of everything that now runs in the namespace.
+      maskHarvested =
+        { config, ... }:
+        {
+          systemd.services = lib.mapAttrs (_: _: {
+            enable = lib.mkForce false;
+          }) config.networking.namespaces.${ns}.harvested;
+        };
+
+      # Each namespace copy answers to its upstream name, so the test script's
+      # `systemctl stop network-addresses-tap0` or
+      # wait_for_unit("dhcpcd.service") reach it. NixOS writes aliases after
+      # masked units, so the alias replaces root's /dev/null mask.
+      aliasHarvested =
+        { config, ... }:
+        let
+          me = config.networking.namespaces.${ns};
+        in
+        {
+          systemd.services = lib.mapAttrs' (
+            u: _: lib.nameValuePair me.unitMap.${u} { aliases = [ "${u}.service" ]; }
+          ) me.harvested;
+        };
+
+      # The test shell runs as a consumer, so every machine.succeed() runs in
+      # the namespace, with its resolv.conf, nsncd and /run directories.
+      shellInNamespace = {
+        systemd.services.backdoor.networkNamespace = ns;
+      };
+
+      # The node's own non-networking services (httpd, kea on a router, ...)
+      # run on the host, attached to the namespace.
+      attachServices =
+        { config, ... }:
+        {
+          systemd.services =
+            lib.genAttrs (attachable nested config.networking.namespaces.${ns}.harvested)
+              (_: {
+                networkNamespace = ns;
+              });
+        };
+
+      # Workarounds users are told about (adjustments.nix).
+      adjustments = {
+        imports = lib.catAttrs "host" (lib.attrValues (adjustments.of case));
+      };
+    };
+
+  # Stage 3: the test script, upstream's unchanged between two additions.
+  testScript =
+    { nodes, upstream }:
+    # Root keeps its own network.target, so the namespace's targets can't be
+    # aliases like its services. Instead, each machine's commands get the
+    # namespace's target names, from the module's unitMap.
+    builtins.replaceStrings
+      [ "@targets@" ]
+      [
+        (builtins.toJSON (
+          lib.mapAttrs (
+            _: c: lib.filterAttrs (u: _: lib.hasSuffix ".target" u) c.networking.namespaces.${ns}.unitMap
+          ) nodes
+        ))
+      ]
+      (builtins.readFile ./lib/rewrite-targets.py)
+    + upstream
+    # Ordering cycles that systemd broke, as in this module's own tests.
+    + builtins.readFile ../lib/no-ordering-cycles.py;
+
+  # Stage 4: what the harness can't do for a test, found from its test-level
+  # configuration. Each is a reason the case is expected to fail, next to
+  # the module's own (networking.namespaces.<name>.unsupported).
+  limits =
+    { options, config, ... }:
+    {
+      options.netnsLimits = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
         internal = true;
       };
-      config.netnsTest.options = options;
+      config.netnsLimits =
+        # Part of the node type's own modules, which stage 2 doesn't see, so
+        # their networking isn't stripped from the host side.
+        map
+          (
+            d:
+            "harness: the test sets `defaults` (config for every node, in ${d.file}), which the harness can't strip networking from, so any networking in it would also apply on the host, not only in the namespace"
+          )
+          (
+            lib.filter (
+              d: !stripNetworking.fromFramework d.file && !isEmptyModule d.value
+            ) options.defaults.definitionsWithLocations
+          )
+        ++
+          lib.optional (config.containers or { } != { })
+            "harness: the test runs nspawn test machines (`containers`: ${lib.concatStringsSep ", " (lib.attrNames config.containers)}), which the harness doesn't put in a namespace, only `nodes`";
     };
+
+  # Applies the stages to `test`, in order.
+  inNamespace =
+    case: test:
+    let
+      names = lib.attrNames test.config.nodes;
+      forAll = m: { nodes = lib.genAttrs names (_: m); };
+
+      # Stage 1: every upstream nodes.<n>, unchanged, plus namespaceRules.
+      # Only read, through `nested`; nothing of stage 1 is built.
+      stage1 = test.extend {
+        modules = [ (forAll { imports = lib.attrValues namespaceRules; }) ];
+      };
+      # Stage 1's node <n>, in the form networking.namespaces.<name>.eval
+      # takes.
+      nested = n: {
+        config = stage1.config.nodes.${n};
+        options = stage1.config.nodes.${n}.netnsTest.options;
+      };
+
+      # Stage 2: upstream's nodes.<n> definitions lose their networking.*,
+      # and every node gets the netns module and hostRules, kept whole, with
+      # stage 1's node as the namespace. Extends `test`, not stage 1:
+      # `extend` only adds, so stage 1's namespaceRules (boot.isContainer)
+      # would reach the host VMs.
+      stage2 = test.extend {
+        modules = [
+          stripNetworking.module
+          (stripNetworking.keepNetworking {
+            nodes = lib.genAttrs names (n: {
+              imports = [
+                netnsModule
+              ]
+              ++ lib.attrValues (hostRules {
+                inherit case;
+                nested = nested n;
+              });
+            });
+          })
+        ];
+      };
+
+      # Stage 3: upstream's script, run against the stage-2 nodes.
+      stage3 = stage2.extend {
+        modules = [
+          (
+            { config, ... }:
+            {
+              testScript = lib.mkForce (testScript {
+                inherit (config) nodes;
+                upstream = test.config.testScriptString;
+              });
+            }
+          )
+        ];
+      };
+
+      # Stage 4: the test that's built, with the harness's limits.
+      stage4 = stage3.extend { modules = [ limits ]; };
+    in
+    {
+      wrapped = stage4;
+      # The adjustments (adjustments.nix) the case runs with.
+      adjustments = lib.attrNames (adjustments.of case);
+      # The harness's limits, and the module's own reasons from every node.
+      unsupported = lib.unique (
+        stage4.config.netnsLimits
+        ++ lib.concatMap (n: stage4.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
+      );
+    };
+
+  # Helpers.
 
   # Services a test node has without any test-specific configuration, under
   # the same conditions as the namespace side.
@@ -47,9 +256,9 @@ let
       testScript = "";
     }).config.nodes.n.systemd.services;
 
-  # The node's own non-networking services (httpd, kea on a router, ...):
-  # they run on the host, inside the namespace. Computed from the namespace
-  # side, so it can't recurse into the host's systemd.services.
+  # The node's services that are neither the framework's nor harvested.
+  # Computed from the namespace side, so it can't recurse into the host's
+  # systemd.services.
   attachable =
     nested: harvested:
     lib.attrNames (
@@ -57,57 +266,6 @@ let
         u: s: s.enable && !(frameworkServices ? ${u}) && !(harvested ? ${u}) && u != "backdoor"
       ) nested.config.systemd.services
     );
-
-  # An upstream node module as a user would write it on the host: the same
-  # module without its networking.* definitions, which go in the namespace
-  # instead. Only attribute names are read, as the module system reads them.
-  # NixOS's own modules in `imports` are kept as they are.
-  withoutNetworking =
-    let
-      nixosModules = "${toString pkgs.path}/nixos/modules/";
-      dropNet =
-        v:
-        let
-          t = v._type or null;
-        in
-        if t == "merge" then
-          v // { contents = map dropNet v.contents; }
-        else if
-          lib.elem t [
-            "if"
-            "override"
-            "order"
-          ]
-        then
-          v // { content = dropNet v.content; }
-        else
-          removeAttrs v [ "networking" ];
-      importable =
-        i: !((builtins.isPath i || builtins.isString i) && lib.hasPrefix nixosModules (toString i));
-      attrs =
-        m:
-        (if m ? config || m ? options then m // { config = dropNet (m.config or { }); } else dropNet m)
-        // lib.optionalAttrs (m ? imports) {
-          imports = map (i: if importable i then withoutNetworking i else i) m.imports;
-        };
-    in
-    m:
-    if builtins.isPath m || builtins.isString m then
-      # Keyed by its path, so a file imported twice is still deduplicated.
-      {
-        key = toString m;
-        _file = toString m;
-        imports = [ (withoutNetworking (import m)) ];
-      }
-    else if lib.isFunction m then
-      lib.setFunctionArgs (args: attrs (m args)) (lib.functionArgs m)
-    else
-      attrs m;
-
-  # Marks the harness's own definitions of `nodes`, which keep their
-  # networking.
-  harnessFile = "netns upstream harness";
-  fromFramework = file: lib.hasPrefix "${toString pkgs.path}/nixos/lib/testing/" file;
 
   # A module with nothing in it but (nested) empty imports, like legacy
   # makeTest's `defaults` when it's given no extraConfigurations.
@@ -123,197 +281,5 @@ let
       ]
     ) (lib.attrNames m)
     && lib.all isEmptyModule (m.imports or [ ]);
-
-  # What the harness can't do for a test, found from its test-level
-  # configuration. Each is a reason the case is expected to fail.
-  limitsModule =
-    { options, config, ... }:
-    {
-      options.netnsLimits = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        internal = true;
-      };
-      config.netnsLimits =
-        # Part of the node type's own modules, which hostNodeType doesn't
-        # see, so their networking isn't stripped from the host side.
-        map (
-          d:
-          "harness: the test sets `defaults` (config for every node, in ${d.file}), which the harness can't strip networking from, so any networking in it would also apply on the host, not only in the namespace"
-        ) (
-          lib.filter (
-            d: !fromFramework d.file && !isEmptyModule d.value
-          ) options.defaults.definitionsWithLocations
-        )
-        ++
-          lib.optional (config.containers or { } != { })
-            "harness: the test runs nspawn test machines (`containers`: ${lib.concatStringsSep ", " (lib.attrNames config.containers)}), which the harness doesn't put in a namespace, only `nodes`";
-    };
-
-  # The host side's node type: upstream's, with each of the test's own node
-  # definitions passed through withoutNetworking. The test framework's
-  # definitions (VLAN addresses, /etc/hosts, hostname) are test
-  # infrastructure and stay. Test-level `defaults` are part of the base
-  # type's modules and aren't stripped; limitsModule reports them.
-  hostNodeType =
-    base:
-    let
-      strip =
-        d:
-        if d.file == harnessFile || fromFramework d.file then
-          d
-        else
-          d // { value = withoutNetworking d.value; };
-    in
-    base
-    // {
-      merge = {
-        __functor = _: loc: defs: base.merge loc (map strip defs);
-        v2 = { loc, defs }: base.merge.v2 { inherit loc; defs = map strip defs; };
-      };
-      # The module system rebuilds a submodule option's type through this
-      # (mergeOptionDecls), which would otherwise drop the merge above.
-      substSubModules = m: hostNodeType (base.substSubModules m);
-    };
-
-  adapter =
-    { case, nested }:
-    { config, lib, ... }:
-    let
-      me = config.networking.namespaces.${ns};
-    in
-    {
-      imports = lib.catAttrs "host" (lib.attrValues (adjustments.of case));
-      networking.namespaces.${ns} = {
-        eval = nested;
-        # The test NICs (eth1, ...). QEMU's user-mode eth0 isn't one of them
-        # and stays in root.
-        interfaces = lib.attrNames config.virtualisation.allInterfaces;
-      };
-      # No networking of the host's own: NixOS's default DHCP would start
-      # dhcpcd on root and create its user, hiding what the namespace's
-      # networking needs from the host.
-      networking.useDHCP = lib.mkDefault false;
-      systemd.services = lib.mkMerge [
-        # Root's copies of everything that now runs in the namespace.
-        (lib.mapAttrs (_: _: { enable = lib.mkForce false; }) me.harvested)
-        # Each namespace copy answers to its upstream name, so the test
-        # script's `systemctl stop network-addresses-tap0` or
-        # wait_for_unit("dhcpcd.service") reach it. NixOS writes aliases after
-        # masked units, so the alias replaces root's /dev/null mask.
-        (lib.mapAttrs' (
-          u: _: lib.nameValuePair me.unitMap.${u} { aliases = [ "${u}.service" ]; }
-        ) me.harvested)
-        # The test shell runs as a consumer, so every machine.succeed() runs
-        # in the namespace, with its resolv.conf, nsncd and /run directories.
-        { backdoor.networkNamespace = ns; }
-        (lib.genAttrs (attachable nested me.harvested) (_: {
-          networkNamespace = ns;
-        }))
-      ];
-    };
-
-  # Python run before upstream's script: per machine, rewrite the network
-  # targets in every command to the namespace's. Root has its own
-  # network.target, so these can't be aliases like the services; the
-  # script always spells them out with `.target`, so a literal match can't
-  # hit a command name. All driver commands, including systemctl calls
-  # behind wait_for_unit(), go through Machine._execute.
-  preamble = maps: ''
-    import json
-    import re
-    from typing import Any
-
-    _netns_maps: dict[str, dict[str, str]] = json.loads(r"""${builtins.toJSON maps}""")
-
-
-    def _netns_wrap(m: Any) -> None:
-        table: dict[str, str] = _netns_maps.get(m.name, {})
-        if not table:
-            return
-        pat = re.compile("|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)))
-        orig = m._execute
-
-        def _execute(command: str, *args: Any, **kwargs: Any) -> Any:
-            return orig(pat.sub(lambda x: table[x.group(0)], command), *args, **kwargs)
-
-        setattr(m, "_execute", _execute)
-
-
-    for _m in machines:
-        _netns_wrap(_m)
-
-  '';
-
-  inNamespace =
-    case: test:
-    let
-      names = lib.attrNames test.config.nodes;
-      forAll = m: { nodes = lib.genAttrs names (_: m); };
-
-      # Evaluation 1: the upstream node plus the required defaults.
-      nestedTest = test.extend {
-        modules = [
-          (forAll {
-            imports = [
-              base.required
-              exportOptions
-            ];
-          })
-        ];
-      };
-      nested = n: {
-        config = nestedTest.config.nodes.${n};
-        options = nestedTest.config.nodes.${n}.netnsTest.options;
-      };
-
-      # Evaluation 2: the upstream node without its networking, plus this
-      # module and the adapter.
-      wrapped = test.extend {
-        modules = [
-          limitsModule
-          (
-            { options, ... }:
-            {
-              node.type = lib.mkForce (hostNodeType options.node.type.default);
-            }
-          )
-          {
-            _file = harnessFile;
-            nodes = lib.genAttrs names (n: {
-              imports = [
-                netnsModule
-                (adapter {
-                  inherit case;
-                  nested = nested n;
-                })
-              ];
-            });
-          }
-          (
-            { config, ... }:
-            {
-              testScript = lib.mkForce (
-                preamble (
-                  lib.mapAttrs (
-                    _: c: lib.filterAttrs (u: _: lib.hasSuffix ".target" u) c.networking.namespaces.${ns}.unitMap
-                  ) config.nodes
-                )
-                + test.config.testScriptString
-                + builtins.readFile ../lib/no-ordering-cycles.py
-              );
-            }
-          )
-        ];
-      };
-    in
-    {
-      inherit wrapped;
-      # The adjustments (adjustments.nix) the case runs with.
-      adjustments = lib.attrNames (adjustments.of case);
-      unsupported = lib.unique (
-        wrapped.config.netnsLimits
-        ++ lib.concatMap (n: wrapped.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
-      );
-    };
 in
 inNamespace
