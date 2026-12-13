@@ -37,11 +37,12 @@
         system:
         let
           vmTests = lib.elem system vmTestSystems;
-          # Each module's tests/<dir>/default.nix lists its checks, which
-          # become <prefix>-<name>. VM tests are only listed where NixOS VM
-          # tests run.
+          # Each suite's <dir>/default.nix lists its checks, which become
+          # <prefix>-<name> (tests/suites.nix). VM tests are only listed
+          # where NixOS VM tests run.
           testsOf =
-            prefix: dir: module:
+            prefix:
+            { dir, module }:
             lib.mapAttrs' (name: lib.nameValuePair "${prefix}-${name}") (
               import dir {
                 inherit nixpkgs system module;
@@ -56,8 +57,7 @@
               }
             );
         in
-        testsOf "netns" ./tests/netns self.nixosModules.netns
-        // testsOf "netns-extras" ./tests/extras self.nixosModules.netns-extras
+        lib.concatMapAttrs testsOf (import ./tests/suites.nix)
         # The upstream VM tests expected to pass, as one check, so listing
         # the checks doesn't evaluate every upstream test to find which pass.
         // lib.optionalAttrs vmTests {
