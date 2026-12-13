@@ -54,6 +54,54 @@ rec {
       u: t: t.enable && lib.any fromNetworkingModule (files.${u} or [ ])
     ) ns.eval.config.systemd.targets;
 
+  # The non-empty definitions of `option` that come from the upstream
+  # networking modules, as they are.
+  networkingDefinitions =
+    option:
+    lib.filter (v: v != [ ] && v != { }) (
+      map (d: d.value) (lib.filter (d: fromNetworkingModule d.file) option.definitionsWithLocations)
+    );
+
+  # Host config the namespace's networking needs that the host lacks.
+  # Harvesting carries over units only, and this module doesn't change the
+  # host's non-networking config, so users provide these themselves:
+  #   users, groups: what the harvested services run as (User=, Group=,
+  #     SupplementaryGroups=; not DynamicUser=). They fail to start without.
+  #   kernelModules: what upstream's networking modules load at boot. Most
+  #     load on demand anyway; fou and conntrack helpers don't.
+  #   tools: what upstream's networking modules put on PATH (dhcpcd, nft,
+  #     wg), for running them in the namespace.
+  hostGapsOf =
+    hostConfig: ns:
+    let
+      services = lib.filter (s: !(s.serviceConfig.DynamicUser or false)) (lib.attrValues ns.harvested);
+      # The users or groups the services name in these serviceConfig keys.
+      runAs =
+        keys:
+        lib.unique (
+          lib.concatMap (s: lib.concatMap (k: lib.toList (s.serviceConfig.${k} or [ ])) keys) services
+        );
+      fromModules = option: lib.unique (lib.concatLists (networkingDefinitions option));
+      hostTools = map lib.getName hostConfig.environment.systemPackages;
+    in
+    {
+      users = lib.filter (u: !(hostConfig.users.users ? ${u})) (runAs [ "User" ]);
+      groups = lib.filter (g: !(hostConfig.users.groups ? ${g})) (
+        runAs [
+          "Group"
+          "SupplementaryGroups"
+        ]
+      );
+      kernelModules = lib.subtractLists hostConfig.boot.kernelModules (
+        fromModules ns.eval.options.boot.kernelModules
+      );
+      tools = map lib.getName (
+        lib.filter (p: !(lib.elem (lib.getName p) hostTools)) (
+          fromModules ns.eval.options.environment.systemPackages
+        )
+      );
+    };
+
   # systemd.network.<kind> entries something other than the harvested
   # upstream modules defines.
   userNetworkEntries =

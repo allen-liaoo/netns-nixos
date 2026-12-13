@@ -11,6 +11,7 @@
 let
   units = import ./lib/units.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
+  unsupported = import ./lib/unsupported.nix { inherit lib; };
   inherit (units) anchor preTarget networkTarget onlineTarget;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
@@ -53,6 +54,7 @@ in
           + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
           + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.${n}.extraHarvest."
         )
+        ++ map (m: "networking.namespaces.${n}.config: ${m}") (unsupported.advisoriesOf config ns)
       ) enabled
     );
 

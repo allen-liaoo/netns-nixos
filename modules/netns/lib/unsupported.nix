@@ -1,6 +1,8 @@
 # Configuration that evaluates but can't work inside a namespace, mostly
-# because it relies on udev, which never sees interfaces in a namespace. Each
-# reason becomes a warning. Plain functions, not a module.
+# because it relies on udev, which never sees interfaces in a namespace, and
+# configuration that may not. Each becomes a warning; only the first kind is
+# `unsupported`, which the upstream-test harness also reads. Plain functions,
+# not a module.
 { lib }:
 let
   harvest = import ./harvest.nix { inherit lib; };
@@ -43,6 +45,7 @@ in
       # never to interfaces created inside a namespace.
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
       hostIfs = hostConfig.networking.interfaces;
+      gaps = harvest.hostGapsOf hostConfig ns;
     in
     map (
       i:
@@ -70,6 +73,14 @@ in
       && lib.elem hostConfig.networking.hostName [ "" "localhost" "nixos" ]
     ) "networking.dhcpcd.setHostname would let this namespace's DHCP lease set the host's hostname (\"${hostConfig.networking.hostName}\" on the host). Set networking.dhcpcd.setHostname = false here, or give the host a hostname."
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
+    # Users and groups exist host-wide, and the namespace's own users.users
+    # isn't carried over (lib/harvest.nix, hostGapsOf).
+    ++ map (
+      u: "A service of this namespace runs as user ${u}, which the host doesn't define. Declare users.users.${u} in the host's configuration."
+    ) gaps.users
+    ++ map (
+      g: "A service of this namespace runs with group ${g}, which the host doesn't define. Declare users.groups.${g} in the host's configuration."
+    ) gaps.groups
     ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees interfaces inside a namespace."
     ) (harvest.userNetworkEntries ns.eval "links")
@@ -80,5 +91,25 @@ in
         "netdevs"
         "networks"
       ]
+    );
+
+  # What may keep namespace `ns` of a host with `hostConfig` from working,
+  # but doesn't for certain: host config its networking comes with that the
+  # host lacks (lib/harvest.nix, hostGapsOf). Missing users and groups are
+  # unsupportedOf's instead.
+  advisoriesOf =
+    hostConfig: ns:
+    let
+      gaps = harvest.hostGapsOf hostConfig ns;
+    in
+    lib.optional (gaps.kernelModules != [ ]) (
+      "Uses kernel modules the host doesn't load at boot: "
+      + lib.concatStringsSep ", " gaps.kernelModules
+      + ". Most load on demand; add any that don't (such as fou, or conntrack helpers) to the host's boot.kernelModules."
+    )
+    ++ lib.optional (gaps.tools != [ ]) (
+      "Its networking comes with tools the host doesn't have: "
+      + lib.concatStringsSep ", " gaps.tools
+      + ". To run them in the namespace (ip netns exec, services attached with networkNamespace), add them to the host's environment.systemPackages."
     );
 }

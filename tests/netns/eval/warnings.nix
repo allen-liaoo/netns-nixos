@@ -2,9 +2,33 @@
 #
 # lab: DHCP, on a host that keeps the default hostname.
 # ignored: options that have no effect in a namespace.
+# req: needs host config the host lacks: a user and groups to run a service
+# as, kernel modules (fou, wireguard) and tools (wireguard-tools).
 { lib, ... }:
 {
   module = {
+    networking.namespaces.req = {
+      extraHarvest = [ "req-.*" ];
+      config = {
+        systemd.services.req-daemon = {
+          script = "true";
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            User = "netns-req";
+            Group = "netns-req";
+            SupplementaryGroups = [ "netns-req-extra" ];
+          };
+        };
+        networking.fooOverUDP.fou9 = {
+          port = 9009;
+          protocol = 4;
+        };
+        networking.wireguard.interfaces.wg9 = {
+          ips = [ "10.65.0.2/32" ];
+          privateKeyFile = "/run/keys/wg9";
+        };
+      };
+    };
     networking.namespaces.lab = {
       interfaces = [ "eth2" ];
       config.networking.interfaces.eth2.useDHCP = true;
@@ -44,6 +68,45 @@
       testDhcpHostnameWarningOnlyWhereDhcpRuns = {
         expr = warnedNamespaces "networking.dhcpcd.setHostname";
         expected = [ "lab" ];
+      };
+
+      # Users and groups exist host-wide, and the namespace's own users.users
+      # isn't carried over, so a harvested service running as one the host
+      # doesn't define fails to start (217/USER). The module doesn't add them
+      # to the host itself: it reports them, and they make the configuration
+      # unsupported until the user declares them.
+      testMissingHostUsersAndGroupsAreUnsupported = {
+        expr = lib.filter (lib.hasInfix "which the host doesn't define") cfg.networking.namespaces.req.unsupported;
+        expected = [
+          "A service of this namespace runs as user netns-req, which the host doesn't define. Declare users.users.netns-req in the host's configuration."
+          "A service of this namespace runs with group netns-req, which the host doesn't define. Declare users.groups.netns-req in the host's configuration."
+          "A service of this namespace runs with group netns-req-extra, which the host doesn't define. Declare users.groups.netns-req-extra in the host's configuration."
+        ];
+      };
+
+      # lab's dhcpcd runs as user dhcpcd, which this host defines (it runs
+      # DHCP itself), so nothing is missing.
+      testHostUsersCount = {
+        expr = lib.any (lib.hasInfix "which the host doesn't define") cfg.networking.namespaces.lab.unsupported;
+        expected = false;
+      };
+
+      # Kernel modules and tools the namespace's networking comes with, but
+      # the host lacks, don't make it fail for certain (most modules load on
+      # demand), so they're plain warnings.
+      testHostKernelModulesAndToolsWarn = {
+        expr = {
+          kernelModules = lib.elem "req" (
+            warnedNamespaces "Uses kernel modules the host doesn't load at boot: fou, wireguard."
+          );
+          tools = lib.elem "req" (
+            warnedNamespaces "Its networking comes with tools the host doesn't have: wireguard-tools."
+          );
+        };
+        expected = {
+          kernelModules = true;
+          tools = true;
+        };
       };
 
       # A namespace's hostName defaults to the host's, so only a different
