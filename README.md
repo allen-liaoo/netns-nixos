@@ -149,7 +149,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `bridges.<if>.rstp` | ❌ | Needs mstpd, a single system-wide daemon |
 | `vswitches` | ❌ | Needs Open vSwitch, a single system-wide daemon |
 | `sits`, `ipips`, `greTunnels` (?) | ✅ | The tunnel's underlying interface must be in the namespace |
-| `fooOverUDP` | ✅ | |
+| `fooOverUDP` | ✅ | The host must load the `fou` kernel module (`boot.kernelModules`) |
 | `wireguard.interfaces` | ✅ | The tunnel's UDP socket is in the namespace too. To keep it on the host, see `interfaceNamespace` below |
 | `wg-quick.interfaces` | 🚧 | |
 | `nameservers`, `search` | ✅ | `domain` is ignored |
