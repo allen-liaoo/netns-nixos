@@ -55,6 +55,10 @@ fi
 count=$(jq length "$tmp/cases.json")
 echo "$suite / $set: $count cases, $JOBS at a time"
 
+# A case's steps file as a list: ✓ or ✗, then the step's name.
+step_list() { awk -F'\t' '{ print "  " ($1 == "passed" ? "✓" : "✗") " " $2 }' "$1"; }
+export -f step_list
+
 # Builds case number $1, then prints its log and result in one piece.
 run_case() {
   local i=$1 c id inst expected type log start rc outcome
@@ -82,6 +86,31 @@ run_case() {
     outcome=error
   fi
 
+  # The case's steps, one "passed|failed<TAB>name" per line: an eval check's
+  # tests (lib/eval.nix), or a VM test's subtests, from the driver's log
+  # ("[1.2s] subtest: <name>", then "[3.4s] (finished: subtest: <name>, in
+  # 2.2 seconds)" unless it failed). A cached build prints no log, so that
+  # comes from the store.
+  local steps="$tmp/$i.steps"
+  if [ "$type" = eval ]; then
+    nix eval --json "$FLAKE#$inst.steps" 2>/dev/null \
+      | jq -r '.[] | "\(if .passed then "passed" else "failed" end)\t\(.name)"' >"$steps"
+  else
+    local src=$log
+    if ! grep -q '] subtest: ' "$log" && [ $rc -eq 0 ]; then
+      nix log "$FLAKE#$inst" >"$tmp/$i.stored" 2>/dev/null
+      src="$tmp/$i.stored"
+    fi
+    awk '
+      { gsub(/\033\[[0-9;]*m/, "") }
+      /\] \(finished: subtest: / {
+        s = $0; sub(/.*\] \(finished: subtest: /, "", s); sub(/, in [0-9.]+ seconds\)$/, "", s)
+        done[s] = 1; next
+      }
+      /\] subtest: / { s = $0; sub(/.*\] subtest: /, "", s); order[++n] = s }
+      END { for (i = 1; i <= n; i++) print (done[order[i]] ? "passed" : "failed") "\t" order[i] }
+    ' "$src" >"$steps" 2>/dev/null
+  fi
   local as_expected=false icon
   case "$expected/$outcome" in
     pass/passed) as_expected=true icon="✅" ;;
@@ -101,11 +130,17 @@ run_case() {
     flock 9
     if [ -n "$GHA" ]; then
       echo "::group::$title"
+      if [ -s "$steps" ]; then
+        echo "Steps:"
+        step_list "$steps"
+        echo
+      fi
       cat "$log"
       echo "::endgroup::"
       [ "$as_expected" = false ] && echo "::error title=$id::expected to ${expected}, but $outcome"
     else
       echo "$title"
+      step_list "$steps" | grep "✗"
       [ "$as_expected" = false ] && tail -n 40 "$log" | sed 's/^/    /'
     fi
   } 9>"$tmp/lock"
@@ -143,6 +178,10 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\(.result.seconds)s)</summary>\n",
         "Expected to \(.result.expected).",
         (.result.reasons // [] | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
+      if [ -s "$tmp/$i.steps" ]; then
+        printf '\nSteps:\n\n'
+        step_list "$tmp/$i.steps" | sed 's/^  /- /'
+      fi
       if [ -f "$tmp/$i.tail" ]; then
         printf '\nEnd of the log:\n\n```\n'
         cat "$tmp/$i.tail"

@@ -68,16 +68,31 @@ let
     in
     if dup == [ ] then acc // t else throw "${name} tests defined twice: ${toString dup}"
   ) { } (map (p: p.tests { inherit cfg bad; }) imported);
+  failures = lib.debug.runTests tests;
 in
-builtins.seq
-  (lib.debug.throwTestFailures {
-    failures = lib.debug.runTests tests;
-    description = "${name} tests";
-  })
-  (
-    pkgs.writeText "${name}-check.json" (
-      builtins.toJSON (output {
-        inherit cfg bad h;
-      })
-    )
-  )
+# The failures are checked in the file's text, which only building reads,
+# so `steps` can be read even when tests fail. Evaluating the check (its
+# drvPath) still fails. (writeText would read the text right away.)
+pkgs.runCommand "${name}-check.json"
+  {
+    text = builtins.seq (lib.debug.throwTestFailures {
+      inherit failures;
+      description = "${name} tests";
+    }) (builtins.toJSON (output { inherit cfg bad h; }));
+    passAsFile = [ "text" ];
+  }
+  ''
+    cp "$textPath" "$out"
+  ''
+// {
+  # Each test and whether it passed, for the runner (run-set.sh), which
+  # reports them like a VM test's subtests.
+  steps =
+    let
+      failed = map (f: f.name) failures;
+    in
+    map (t: {
+      name = t;
+      passed = !lib.elem t failed;
+    }) (lib.attrNames tests);
+}
