@@ -74,6 +74,34 @@ let
   # A namespace's configuration: this repo's deferredModule options.
   isNamespaceConfig = opt: declaredHere opt && (opt.type.name or "") == "deferredModule";
 
+  # Every option in each scope that users see (visible, not internal), for
+  # coverage.json: { <scope> = { <name> = { loc; declaredIn; }; }; }, with
+  # declaredIn relative to its repo. A namespace's options are a plain NixOS
+  # system's, as its nested evaluation sees them (modules/netns/lib/nested.nix).
+  scopeOptions =
+    let
+      plain =
+        (import "${nixosDir}/lib/eval-config.nix" {
+          system = null;
+          modules = [ { nixpkgs.pkgs = pkgs; } ];
+        }).options;
+      shown = opts: lib.filter (o: o.visible && !o.internal) (lib.optionAttrSetToDocList opts);
+      relative =
+        d:
+        let
+          r = relativeTo repo [ d ] ++ relativeTo nixpkgs [ d ];
+        in
+        if r != [ ] then lib.head r else throw "scan.nix: ${d} is in neither repo";
+      index = os: lib.listToAttrs (map (o: lib.nameValuePair o.name {
+        inherit (o) loc;
+        declaredIn = map relative o.declarations;
+      }) os);
+    in
+    {
+      namespace = index (shown { inherit (plain) networking; });
+      module = index (lib.filter declaredHere (shown options));
+    };
+
   # ---------------------------------------------------------------------------
   # Module arguments. Real where they're lazy (lib, pkgs, modulesPath,
   # options, a test's node.specialArgs, a test node's config); throwing
@@ -544,6 +572,7 @@ in
     nixpkgs
     upstream
     matches
+    scopeOptions
     ;
   # Top-level pkgs.nixosTests attributes, for one process each.
   upstreamTops = lib.attrNames pkgs.nixosTests;

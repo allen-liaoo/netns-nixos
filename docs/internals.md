@@ -200,6 +200,8 @@ What the scan misses:
 - **Values:** `useNetworkd = true` and `= false` record the same option.
 - **Structure that throws:** a module whose attribute names depend on `nodes` loses that subtree. The generator prints these as warnings; there are none at the current pin.
 
+`tests/coverage/generate.sh <out.json> <results.json>...` joins `catalog.json` with a run's results (several are merged first) into `coverage.json` (`tests/schemas/coverage.schema.json`), indexed by option. It lists every option in each scope that users see (visible, not internal), with the files declaring it and the cases that set it, so an option no case sets has none. The `namespace` scope is a plain NixOS system's `networking.*`, as a namespace's nested evaluation sees it; `module` is what `module` means above (`scopeOptions` in `scan.nix`). A case keeps what `catalog.json` says about it, minus its options, plus its result if the run has one: an untriaged case, or one whose suite didn't run, has no outcome. An option a case sets outside the index, such as an internal one, is left out with a warning.
+
 ## Limitations
 
 This section explains, from the implementation, why each entry in the README's [supported options](../README.md#supported-options) table is marked the way it is. Limitations fall into three groups:

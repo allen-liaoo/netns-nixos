@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "coverage.schema.json",
   "title": "Option coverage",
-  "description": "What the website reads: catalog.json joined with one results.json, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI, not committed.",
+  "description": "catalog.json joined with one run's results, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI (tests/coverage/generate.sh), not committed.",
   "type": "object",
   "required": [
     "version",
@@ -37,9 +37,7 @@
         "required": [
           "type",
           "repo",
-          "files",
-          "expected",
-          "outcome"
+          "files"
         ],
         "additionalProperties": false,
         "properties": {
@@ -59,21 +57,21 @@
             "$ref": "catalog.schema.json#/$defs/case/properties/adjustments"
           },
           "expected": {
+            "description": "As in catalog.json: absent for an upstream case that isn't triaged yet, which isn't run.",
             "$ref": "catalog.schema.json#/$defs/case/properties/expected"
           },
           "reasons": {
             "$ref": "catalog.schema.json#/$defs/case/properties/reasons"
           },
           "outcome": {
+            "description": "As in results.json: absent if the run has no result for the case (it isn't triaged, or its suite didn't run).",
             "$ref": "results.schema.json#/$defs/result/properties/outcome"
           },
-          "seconds": {
-            "type": "number",
-            "minimum": 0
+          "attempts": {
+            "$ref": "results.schema.json#/$defs/result/properties/attempts"
           },
           "log": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "results.schema.json#/$defs/result/properties/log"
           }
         }
       }
@@ -136,7 +134,7 @@
           ]
         },
         "declaredIn": {
-          "description": "Files declaring the option, relative to their repo root, e.g. nixos/modules/services/networking/nat.nix. The website can group rows by these.",
+          "description": "Files declaring the option, relative to their repo root, e.g. nixos/modules/services/networking/nat.nix. A reader can group options by these.",
           "type": "array",
           "items": {
             "type": "string"
