@@ -127,7 +127,7 @@
           "$ref": "#/$defs/options"
         },
         "expected": {
-          "description": "Whether the case should pass, as evaluated: fail if the module's unsupported checks, a harness limit or tests/upstream/known-failures.nix gave a reason. Absent for an upstream case that isn't triaged yet, which isn't run.",
+          "description": "Whether the case should pass, as tests/upstream/cases.nix records it and evaluation checks: fail if the module's unsupported checks, a harness limit or a known reason there (h.known) gives a reason. Absent for an upstream case that isn't triaged yet, which isn't run.",
           "enum": [
             "pass",
             "fail"

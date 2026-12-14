@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Regenerates tests/catalog.json, the test case catalog
 # (catalog.schema.json), and validates it. Rerun it when the nixpkgs pin,
-# tests/upstream/files.nix, tests/upstream/adjustments.nix, which cases are
-# expected to fail (the module's unsupported checks, the harness,
-# tests/upstream/known-*.nix) or this repo's checks change; CI fails if the
+# tests/upstream/files.nix, tests/upstream/cases.nix,
+# tests/upstream/adjustments.nix, the reasons cases fail (the module's
+# unsupported checks, the harness) or this repo's checks change; CI fails if the
 # committed file differs, and run-set.sh if a case's expectation does.
 #
 # Usage: tests/catalog/generate.sh [jobs]    (default: nproc)

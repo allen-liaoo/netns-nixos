@@ -1,7 +1,7 @@
 # Runs an upstream NixOS VM test with each node's networking inside a network
-# namespace, `sut`: `case: test: { wrapped, adjustments, unsupported }`, where
-# `case` is the test's id (see default.nix) and `test` its pkgs.nixosTests
-# entry.
+# namespace, `sut`: `adjust: test: { wrapped, unsupported, explain }`, where
+# `adjust` is the adjustments (adjustments.nix) the test runs with and `test`
+# its pkgs.nixosTests entry. Everything else here applies to every test.
 #
 # Where a node's module ends up. Upstream's `nodes.<n>` is evaluated twice,
 # with the test framework's own definitions for <n> (VLAN addresses,
@@ -59,7 +59,7 @@ let
   # a user writes networking in the namespace, and anything else would leak
   # what the namespace's networking needs onto the host.
   hostRules =
-    { case, nested }:
+    { adjust, nested }:
     {
       # Stage 1's evaluation of this node becomes namespace `sut`'s
       # configuration, as if the user had written it in
@@ -150,15 +150,15 @@ let
           });
         };
 
-      # Workarounds users are told about (adjustments.nix): host config, and
-      # NICs to move besides the test NICs.
+      # The test's adjustments (adjustments.nix), workarounds users are told
+      # about: host config, and NICs to move besides the test NICs.
       adjustments =
         let
-          adjs = lib.attrValues (adjustments.of case);
+          placed = map adjustments.place adjust;
         in
         {
-          imports = lib.catAttrs "host" adjs;
-          networking.namespaces.${ns}.interfaces = lib.concatLists (lib.catAttrs "nics" adjs);
+          imports = lib.catAttrs "host" placed;
+          networking.namespaces.${ns}.interfaces = lib.concatLists (lib.catAttrs "nics" placed);
         };
     };
 
@@ -212,7 +212,7 @@ let
 
   # Applies the stages to `test`, in order.
   inNamespace =
-    case: test:
+    adjust: test:
     let
       names = lib.attrNames test.config.nodes;
       forAll = m: { nodes = lib.genAttrs names (_: m); };
@@ -239,7 +239,7 @@ let
                 netnsModule
               ]
               ++ lib.attrValues (hostRules {
-                inherit case;
+                inherit adjust;
                 nested = nested n;
               });
             });
@@ -267,13 +267,13 @@ let
     in
     {
       wrapped = stage4;
-      # The adjustments (adjustments.nix) the case runs with.
-      adjustments = lib.attrNames (adjustments.of case);
       # The harness's limits, and the module's own reasons from every node
       # and its specialisations.
       unsupported = lib.unique (
         stage4.config.netnsLimits ++ lib.concatMap (n: reasons stage4.config.nodes.${n}) names
       );
+      # What the rules above amount to, per node.
+      explain = lib.genAttrs names (n: explain stage4.config.nodes.${n});
     };
 
   # Helpers.
@@ -290,6 +290,26 @@ let
     node:
     node.networking.namespaces.${ns}.unsupported
     ++ lib.concatMap (s: reasons s.configuration) (lib.attrValues node.specialisation);
+
+  # A stage-2 node (or specialisation) as the harness set it up: the NICs in
+  # the namespace, the services harvested into it (by their upstream names),
+  # the node's own services attached to it, and the same for each
+  # specialisation. Exposed per case and node as upstreamTests.explain, e.g.
+  #   nix eval --json .#upstreamTests.explain.networking.scripted.loopback
+  # which evaluates the case's nodes, but builds nothing.
+  explain =
+    node:
+    let
+      me = node.networking.namespaces.${ns};
+    in
+    {
+      interfaces = me.interfaces;
+      harvested = lib.attrNames me.harvested;
+      attached = attachable me.eval me.harvested;
+    }
+    // lib.optionalAttrs (node.specialisation != { }) {
+      specialisations = lib.mapAttrs (_: s: explain s.configuration) node.specialisation;
+    };
 
   # Services a test node has without any test-specific configuration, under
   # the same conditions as the namespace side.

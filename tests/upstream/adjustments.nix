@@ -2,23 +2,25 @@
 # test nodes, beyond running their networking in a namespace. An adjustment
 # leaves a test's subject (its assertions, and the options they check)
 # unchanged: it's a workaround users are told about, or infrastructure around
-# the subject. Test scripts are never changed. This file is the one place
-# that defines them: the kinds, their plumbing, and every adjustment.
+# the subject. Test scripts are never changed. This file defines them: the
+# kinds, their plumbing, and every adjustment. Which cases run with which is
+# in cases.nix.
 #
 # Each adjustment has:
 #   kind: its mechanism, one of `kinds` below, which decides where the action
 #     applies and which arguments it gets.
-#   cases: the ids of the cases it applies to (see default.nix). A case is
-#     listed only where, without the adjustment, it fails or the module
-#     reports it unsupported, so the record means "needed"; rerunning a case
-#     without its adjustments shows whether that still holds.
 #   description: shown to users with the coverage of every case that runs
 #     with it, so it says what a user has to do.
 #   the kind's own fields: `action`, a NixOS module, or `nics`, a list of
 #     interface names.
 #
-# The harness reads `of case`: the adjustments the case runs with, by id,
-# each placed by its kind as { host ? <module>, nics ? [ <name> ] }.
+# A case lists an adjustment only where, without it, the case fails or the
+# module reports it unsupported, so the record means "needed"; rerunning a
+# case without its adjustments shows whether that still holds. Expected
+# failures get them too, so their reasons show only what makes them fail.
+#
+# The harness reads `place`: an adjustment placed by its kind, as
+# { host ? <module>, nics ? [ <name> ] }.
 { lib }:
 let
   harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
@@ -37,32 +39,13 @@ let
     namespace-nics = adj: { inherit (adj) nics; };
   };
 
-  adjustments = {
+  adjustments = lib.mapAttrs (name: a: a // { inherit name; }) {
     host-users = {
       kind = "host-requirement";
       # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
       # module reports the configuration unsupported. The scripted DHCP cases
       # and macvlan need its lease; the rest only run it, through NixOS's
-      # default useDHCP. Expected failures get it too, so their reasons show
-      # only what makes them fail.
-      cases = [
-        "firewall"
-        "firewall-firewalld"
-        "firewall-nftables"
-        "hostname.explicitDomain"
-        "hostname.noExplicitDomain"
-        "ipv6"
-        "networking.scripted.dhcpDefault"
-        "networking.scripted.dhcpHostname"
-        "networking.scripted.dhcpOneIf"
-        "networking.scripted.dhcpReadGroup"
-        "networking.scripted.dhcpSimple"
-        "networking.scripted.macvlan"
-        "networking.scripted.naughtyInterfaceNames"
-        "networking.scripted.privacy"
-        "networking.scripted.wlanInterface"
-        "networkingProxy"
-      ];
+      # default useDHCP.
       description = ''
         Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in
         the namespace's configuration, and the namespace's dhcpcd runs as that user.
@@ -81,10 +64,6 @@ let
     host-kernel-modules = {
       kind = "host-requirement";
       # fou endpoints fail with ENOENT without the fou module.
-      cases = [
-        "networking.scripted.fou"
-        "networking.scripted.sit-fou"
-      ];
       description = ''
         Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the
         host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only
@@ -101,11 +80,6 @@ let
       kind = "host-requirement";
       # The test scripts run the namespace's networking tools: `dhcpcd -U`,
       # `iptables -P FORWARD DROP`.
-      cases = [
-        "nat.firewall"
-        "nat.standalone"
-        "networking.scripted.dhcpReadGroup"
-      ];
       description = ''
         Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the
         host's environment.systemPackages, so commands run in the namespace from the host (services
@@ -127,10 +101,6 @@ let
       # The test script runs `nixos-firewall-tool open tcp 80`. Without a
       # host firewall, the tool isn't installed; with the other backend, it
       # drives the wrong one and fails.
-      cases = [
-        "firewall"
-        "firewall-nftables"
-      ];
       description = ''
         Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and
         networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a
@@ -157,10 +127,6 @@ let
       # it addresses and routes (networking.interfaces.eth0). That config is
       # the namespace's, where nothing creates eth0 without this, so the module
       # reports it unsupported.
-      cases = [
-        "networking.scripted.routes"
-        "networking.scripted.vlan"
-      ];
       description = ''
         Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists
         every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode
@@ -174,7 +140,6 @@ let
       kind = "host-requirement";
       # The test checks enp1s0's MTU, set only in the namespace's
       # configuration, which the module reports unsupported.
-      cases = [ "networking.scripted.dhcpOneIf" ];
       description = ''
         Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into
         the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev
@@ -190,7 +155,5 @@ let
 in
 {
   inherit adjustments;
-  of =
-    case:
-    lib.mapAttrs (_: a: kinds.${a.kind} a) (lib.filterAttrs (_: a: lib.elem case a.cases) adjustments);
+  place = adj: kinds.${adj.kind} adj;
 }

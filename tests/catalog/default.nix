@@ -1,9 +1,10 @@
 # catalog.json (catalog.schema.json), from the upstream scans generate.sh
 # wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
 # attribute, from scan.nix's `upstream`), this repo's checks,
-# tests/upstream/files.nix and tests/upstream/adjustments.nix, and each
-# triaged upstream case's reasons to fail, which generate.sh wrote to
-# `reasonsDir` (<id>.json, from upstreamTests.triaged.<id>.reasons).
+# tests/upstream/files.nix, tests/upstream/cases.nix and
+# tests/upstream/adjustments.nix, and each triaged upstream case's reasons
+# to fail, which generate.sh wrote to `reasonsDir` (<id>.json, from
+# upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a
 # configuration (a subtree that throws with the scanner's stub arguments),
@@ -15,6 +16,7 @@ let
 
   entries = import ../upstream/files.nix;
   inherit (import ../upstream/adjustments.nix { inherit lib; }) adjustments;
+  caseLib = import ../upstream/lib/case.nix { inherit lib; };
 
   scanned = lib.concatMapAttrs (
     f: _:
@@ -39,18 +41,17 @@ let
   failed = lib.attrNames (lib.filterAttrs (_: c: c ? failed) scanned);
   upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
 
-  # Every files.nix entry must yield a case, and every adjustment apply to
-  # existing cases: catalog.json can't refer to a case that isn't there.
+  # Every files.nix entry must yield a case, and cases.nix have an entry for
+  # every case and none for a case that isn't there (resolve fails
+  # evaluation otherwise).
   unmatched = lib.filter (
     e:
     !lib.any (c: lib.any (f: scan.matches e (lib.removePrefix "nixos/tests/" f)) c.files) (
       lib.attrValues upstreamCases
     )
   ) entries;
-  missingAdjusted = lib.concatLists (
-    lib.mapAttrsToList (
-      id: a: map (c: "${id}: ${c}") (lib.filter (c: !(upstreamCases ? ${c})) a.cases)
-    ) adjustments
+  cases = caseLib.resolve (lib.attrNames upstreamCases) (
+    import ../upstream/cases.nix { inherit (caseLib) h; }
   );
   triagedWithoutCase = lib.filter (id: !(upstreamCases ? ${id})) (lib.attrNames reasons);
   badIds = lib.filter (id: builtins.match "[A-Za-z0-9_.-]+" id == null) (lib.attrNames scanned);
@@ -72,7 +73,7 @@ let
         upstreamAttr = id;
         attr = "legacyPackages.{system}.upstreamTests.cases.${attrPath id}";
         options = { inherit (c) namespace module; };
-        adjustments = lib.attrNames (lib.filterAttrs (_: a: lib.elem id a.cases) adjustments);
+        adjustments = lib.sort lib.lessThan (map (a: a.name) cases.${id}.adjust);
       }
       // lib.optionalAttrs (reasons ? ${id}) (expectation reasons.${id})
     )
@@ -96,9 +97,6 @@ let
 in
 assert lib.assertMsg (failed == [ ]) "upstream cases whose scan failed: ${toString failed}";
 assert lib.assertMsg (unmatched == [ ]) "files.nix entries without a case: ${toString unmatched}";
-assert lib.assertMsg (
-  missingAdjusted == [ ]
-) "adjustments.nix lists cases that don't exist: ${toString missingAdjusted}";
 assert lib.assertMsg (
   triagedWithoutCase == [ ]
 ) "triaged upstream cases that aren't in the catalog: ${toString triagedWithoutCase}";

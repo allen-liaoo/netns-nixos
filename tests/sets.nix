@@ -65,9 +65,10 @@ let
     id: c:
     let
       t = upstreamTests.triaged.${c.upstreamAttr};
+      # Evaluating reasons checks the expectation (upstream/cases.nix).
       e =
-        if t.reasons == [ ] then
-          {
+        if t.expected == "pass" then
+          builtins.seq t.reasons {
             installable = installable c;
             expected = "pass";
           }

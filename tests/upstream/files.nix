@@ -11,31 +11,9 @@
 # services.* option (tinc) isn't: users attach such a service to a namespace
 # with networkNamespace.
 #
-# Non-networking services the nodes enable, which the harness attaches to
-# the namespace (`attachable` in default.nix), as of nixos-26.11:
-#   networking/networkd-and-scripted.nix  networking.{scripted,networkd}.*
-#       routers (dhcp*, static, macvlan, privacy): kea-dhcp4-server, kea-dhcp6-server, radvd
-#       bond: fake-link-settings (the test's own); dhcpHostname client: polkit
-#       networkd variant: systemd-networkd, systemd-resolved; fou: fou3-fou-encap
-#   networking/networkmanager.nix  NetworkManager, ModemManager, wpa_supplicant, polkit;
-#       routers: hostapd, freeradius, systemd-networkd; vwifi-*
-#   networking-proxy.nix  none
-#   firewall.nix  firewall, firewall-nftables, firewall-firewalld: httpd on every node;
-#       firewall-firewalld: firewalld
-#   nat.nix  nat.*: nginx, vsftpd on every node
-#   ipv6.nix  router: radvd; server: httpd
-#   containers-macvlans.nix  container@ (NixOS containers)
-#   rstp.nix  mstpd, container@
-#   openvswitch.nix  ovsdb, ovs-vswitchd, ovs-delete-transient-ports, vs0-netdev, systemd-networkd
-#   wireguard/  basic, namespaces, generated, amneziawg: none;
-#       dynamic-refresh: systemd-networkd, wireguard-dynamic-refresh-wg0;
-#       networkd: systemd-networkd; wg-quick, amneziawg-quick: wg-quick-wg0, systemd-networkd
-#   hostname.nix  none
-#   ifstate/  ifstate on every node
-#   jool.nix  routers: jool-nat64-default, jool-siit-default; other nodes: webserver
-#   rxe.nix  rxe
-#   ucarp.nix  ucarp
-#   wpa_supplicant.nix  wpa_supplicant(-wlan*), most cases: hostapd, wpa-secrets
+# Which cases these files yield, and what each runs with, is in cases.nix.
+# The non-networking services the harness attaches to each node's namespace
+# are in `upstreamTests.explain.<id>`.
 [
   "networking/networkd-and-scripted.nix"
   "networking/networkmanager.nix"
