@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write # the coverage-data branch
   actions: read
 
 jobs:
@@ -70,3 +70,27 @@ jobs:
           name: coverage
           path: coverage.json
           retention-days: 90
+      # The branch holds only coverage.json; its history is the coverage's.
+      # A commit only when it changed. Not from a manual run on another
+      # branch.
+      - name: Commit to the coverage-data branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin coverage-data; then
+            git worktree add -B coverage-data data FETCH_HEAD
+          else
+            git worktree add --orphan -b coverage-data data
+          fi
+          cp coverage.json data/
+          git -C data add coverage.json
+          if git -C data diff --cached --quiet; then
+            echo "coverage.json didn't change."
+            exit 0
+          fi
+          # Each suite's commit, as the body.
+          suites=$(nix run --inputs-from . nixpkgs#jq -- -r \
+            '.suites | to_entries[] | "\(.key): \(.value.revisions["netns-nixos"][:12])"' coverage.json)
+          git -C data commit -q -m "coverage at ${GITHUB_SHA::12}" -m "$suites"
+          git -C data push origin coverage-data
