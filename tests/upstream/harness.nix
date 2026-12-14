@@ -109,6 +109,13 @@ let
         systemd.services.backdoor.networkNamespace = ns;
       };
 
+      # Attached services (the test shell, attachServices) keep running when
+      # the namespace's firewall stops, as on a host: tests stop the firewall
+      # (stop_job("firewall")) and keep driving the machine and its servers.
+      firewallNotRequired = {
+        networking.namespaces.${ns}.requireFirewall = false;
+      };
+
       # The node's own non-networking services (httpd, kea on a router, ...)
       # run on the host, attached to the namespace.
       attachServices =

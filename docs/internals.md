@@ -138,6 +138,7 @@ $ nix eval .#upstreamTests.expectedFailures.networking.scripted.virtual.unsuppor
   - `noHostDhcp`: the host brings no networking of its own (`useDHCP = false`).
   - `maskHarvested` and `aliasHarvested`: root's copy of every harvested service is masked, and the namespace copy (`netns-sut-dhcpcd`) gets the upstream name (`dhcpcd.service`) as a systemd alias. NixOS writes aliases after masks, so the alias takes the masked name's place.
   - `shellInNamespace`: the test shell (`backdoor.service`) is a namespace consumer, so every `machine.succeed()` runs in the namespace.
+  - `firewallNotRequired`: `requireFirewall = false`, so the test shell and attached services keep running when a test stops the namespace's firewall, as they would on a host.
   - `attachServices`: the node's other services, those that aren't in a framework-only node, are attached to the namespace.
   - `adjustments`: the case's adjustments (below).
 
