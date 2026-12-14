@@ -48,11 +48,11 @@ in
       lib.mapAttrsToList (
         n: ns:
         map (w: "networking.namespaces.${n}.config: ${w}") ns.eval.config.warnings
-        ++ map (m: "networking.namespaces.${n}.config: ${m}") ns.unsupported
+        ++ ns.unsupported
         ++ lib.optional (dropped ns != [ ]) (
-          "networking.namespaces.${n}.config enables services that don't run in the namespace: "
+          "networking.namespaces.${n}.config: these services don't run in the namespace: "
           + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
-          + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.${n}.extraHarvest."
+          + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.<n>.extraHarvest."
         )
         ++ map (m: "networking.namespaces.${n}.config: ${m}") (unsupported.advisoriesOf config ns)
       ) enabled

@@ -153,7 +153,7 @@ in
     # The kernel drops an interface's addresses and routes when it moves.
     warnings = map (
       m:
-      "networking.interfaces.${m.nic} has addresses, routes or DHCP on the host, but ${m.nic} is moved into netns ${m.n}. Configure them in networking.namespaces.${m.n}.config.networking.interfaces.${m.nic}."
+      "networking.namespaces.${m.n}.interfaces: ${m.nic} is moved into the namespace, but the host's networking.interfaces.${m.nic} has addresses, routes or DHCP, which the kernel drops on the move. Configure them in networking.namespaces.<n>.config.networking.interfaces.${m.nic}."
     ) (
       lib.filter (
         m:

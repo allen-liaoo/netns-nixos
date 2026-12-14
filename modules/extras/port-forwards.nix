@@ -105,13 +105,13 @@ let
         ;
       problem =
         if v == null then
-          "${at}: set `veth`. ${n} doesn't have exactly one veth with its peer on the host."
+          "${at}: set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
         else if !known then
-          "${at}: ${v} isn't in networking.namespaces.${n}.veths."
+          "${at}: ${v} isn't in networking.namespaces.<n>.veths."
         else if !vethToHost ns f then
           "${at}: ${v}'s peer is in namespace ${peer.namespace}, not on the host."
         else if addr == null then
-          "${at}: ${v} needs an IPv4 address in networking.namespaces.${n}.config.networking.interfaces.${v}, the DNAT target."
+          "${at}: ${v} needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.${v}, the DNAT target."
         else if f.masquerade && !hostConfig.networking.nftables.enable then
           "${at}: `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
         else

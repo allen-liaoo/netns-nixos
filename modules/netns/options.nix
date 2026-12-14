@@ -74,7 +74,9 @@ let
           type = types.listOf types.str;
           readOnly = true;
           internal = true;
-          default = unsupported.unsupportedOf hostConfig name config;
+          # Each reason starts with the namespace's config, which the option
+          # paths in it are relative to, as in the warnings it becomes.
+          default = map (r: "networking.namespaces.${name}.config: ${r}") (unsupported.unsupportedOf hostConfig name config);
           description = "Reasons this namespace's configuration can't work in a namespace. Emitted as warnings.";
         };
         harvested = mkOption {

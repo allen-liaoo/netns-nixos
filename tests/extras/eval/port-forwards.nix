@@ -93,10 +93,10 @@ in
       testBrokenForwardsAreReported = {
         expr = lib.sort lib.lessThan (h.failedAssertions bad);
         expected = lib.sort lib.lessThan [
-          "networking.namespaces.a.portForwards (tcp 1001): set `veth`. a doesn't have exactly one veth with its peer on the host."
-          "networking.namespaces.b.portForwards (tcp 1002): nope isn't in networking.namespaces.b.veths."
+          "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
+          "networking.namespaces.b.portForwards (tcp 1002): nope isn't in networking.namespaces.<n>.veths."
           "networking.namespaces.c.portForwards (tcp 1003): vc's peer is in namespace a, not on the host."
-          "networking.namespaces.d.portForwards (tcp 1004): vd needs an IPv4 address in networking.namespaces.d.config.networking.interfaces.vd, the DNAT target."
+          "networking.namespaces.d.portForwards (tcp 1004): vd needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.vd, the DNAT target."
           "networking.namespaces.e.portForwards (tcp 1005): `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
           "Host port udp 2000 is forwarded more than once, in the portForwards of namespaces g, h."
         ];

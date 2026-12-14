@@ -95,9 +95,9 @@
       testMissingHostUsersAndGroupsAreUnsupported = {
         expr = lib.filter (lib.hasInfix "which the host doesn't define") cfg.networking.namespaces.req.unsupported;
         expected = [
-          "A service of this namespace runs as user netns-req, which the host doesn't define. Declare users.users.netns-req in the host's configuration."
-          "A service of this namespace runs with group netns-req, which the host doesn't define. Declare users.groups.netns-req in the host's configuration."
-          "A service of this namespace runs with group netns-req-extra, which the host doesn't define. Declare users.groups.netns-req-extra in the host's configuration."
+          "networking.namespaces.req.config: A service of this namespace runs as user netns-req, which the host doesn't define. Declare users.users.netns-req in the host's configuration."
+          "networking.namespaces.req.config: A service of this namespace runs with group netns-req, which the host doesn't define. Declare users.groups.netns-req in the host's configuration."
+          "networking.namespaces.req.config: A service of this namespace runs with group netns-req-extra, which the host doesn't define. Declare users.groups.netns-req-extra in the host's configuration."
         ];
       };
 
