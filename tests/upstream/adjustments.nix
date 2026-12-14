@@ -14,10 +14,11 @@
 #     without its adjustments shows whether that still holds.
 #   description: shown to users with the coverage of every case that runs
 #     with it, so it says what a user has to do.
-#   action: a NixOS module, in the form the kind expects.
+#   the kind's own fields: `action`, a NixOS module, or `nics`, a list of
+#     interface names.
 #
 # The harness reads `of case`: the adjustments the case runs with, by id,
-# each placed by its kind as { host ? <module> }.
+# each placed by its kind as { host ? <module>, nics ? [ <name> ] }.
 { lib }:
 let
   harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
@@ -29,6 +30,11 @@ let
     # (a moved NIC's MTU). The action is added to the host side of every node
     # in a namespace.
     host-requirement = adj: { host = adj.action; };
+
+    # NICs the namespace's configuration uses beyond the test network, which
+    # users list in networking.namespaces.<name>.interfaces like any NIC. The
+    # harness moves them into the namespace with the test NICs.
+    namespace-nics = adj: { inherit (adj) nics; };
   };
 
   adjustments = {
@@ -134,6 +140,26 @@ let
             lib.attrValues config.networking.namespaces
           );
         };
+    };
+
+    move-eth0 = {
+      kind = "namespace-nics";
+      # The upstream nodes' networking config uses eth0: vlan's nodes put a
+      # VLAN on it (networking.vlans.vlan.interface), and routes' node gives
+      # it addresses and routes (networking.interfaces.eth0). That config is
+      # the namespace's, where nothing creates eth0 without this, so the module
+      # reports it unsupported.
+      cases = [
+        "networking.scripted.routes"
+        "networking.scripted.vlan"
+      ];
+      description = ''
+        Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists
+        every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode
+        NAT), not part of the test network, so the harness leaves it on the host; this test's nodes
+        use it in their networking configuration (networking.vlans, networking.interfaces).
+      '';
+      nics = [ "eth0" ];
     };
 
     host-nic-mtu = {

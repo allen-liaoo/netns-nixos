@@ -150,10 +150,16 @@ let
           });
         };
 
-      # Workarounds users are told about (adjustments.nix).
-      adjustments = {
-        imports = lib.catAttrs "host" (lib.attrValues (adjustments.of case));
-      };
+      # Workarounds users are told about (adjustments.nix): host config, and
+      # NICs to move besides the test NICs.
+      adjustments =
+        let
+          adjs = lib.attrValues (adjustments.of case);
+        in
+        {
+          imports = lib.catAttrs "host" adjs;
+          networking.namespaces.${ns}.interfaces = lib.concatLists (lib.catAttrs "nics" adjs);
+        };
     };
 
   # Stage 3: the test script, upstream's unchanged between two additions.

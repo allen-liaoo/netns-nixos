@@ -19,6 +19,10 @@
     "host-users": {
       "description": "Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in the namespace's configuration, and the namespace's dhcpcd runs as that user.",
       "kind": "host-requirement"
+    },
+    "move-eth0": {
+      "description": "Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode NAT), not part of the test network, so the harness leaves it on the host; this test's nodes use it in their networking configuration (networking.vlans, networking.interfaces).",
+      "kind": "namespace-nics"
     }
   },
   "cases": {
@@ -2050,7 +2054,9 @@
       "upstreamAttr": "networking.scripted.routeType"
     },
     "upstream/networking.scripted.routes": {
-      "adjustments": [],
+      "adjustments": [
+        "move-eth0"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.routes",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
@@ -2209,7 +2215,9 @@
       "upstreamAttr": "networking.scripted.virtual"
     },
     "upstream/networking.scripted.vlan": {
-      "adjustments": [],
+      "adjustments": [
+        "move-eth0"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.vlan",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
