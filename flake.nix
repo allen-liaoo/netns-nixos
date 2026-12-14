@@ -92,6 +92,12 @@
           pkgs = nixpkgs.legacyPackages.${system};
           netnsModule = self.nixosModules.netns;
         };
+        # The suites' sets of cases, for tests/lib/run-set.sh and CI.
+        testSuites = import ./tests/sets.nix {
+          inherit lib system;
+          checks = self.checks.${system};
+          inherit (self.legacyPackages.${system}) upstreamTests;
+        };
       });
     };
 }

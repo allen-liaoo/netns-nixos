@@ -74,31 +74,37 @@ let
   sorted = lib.filterAttrs (id: _: isTriaged id) all;
   passing = lib.filterAttrs (_: r: r.unsupported == [ ]) sorted;
   failing = lib.filterAttrs (_: r: r.unsupported != [ ]) sorted;
+
+  # A case's test, built to succeed only if the test fails. It only needs to
+  # fail, so a hang ends at a short global timeout instead of the driver's
+  # (900 s per wait_until_*). A case that passes, slower than that, shows as
+  # failing. The test itself is a lazy wrapper; testBuildFailure needs the
+  # derivation.
+  asExpectedFailure =
+    r:
+    pkgs.testers.testBuildFailure
+      (r.wrapped.extend {
+        modules = [ { globalTimeout = lib.mkForce expectedFailureTimeout; } ];
+      }).config.rawTestDerivation;
 in
 {
   # Every case, triaged or not. Building one of these evaluates only that
   # case; `passing` and `expectedFailures` evaluate every triaged case's
-  # `unsupported` to sort them. See ../lib/build-upstream.sh.
+  # `unsupported` to sort them. The runner uses `triaged` instead (../sets.nix).
   cases = nest (r: r.wrapped) all;
   passing = nest (r: r.wrapped) passing;
-  # Built separately, not in CI. They only need to fail, so a hang ends at a
-  # short global timeout instead of the driver's (900 s per wait_until_*).
-  # A case that passes, slower than that, shows as failing.
-  expectedFailures = nest (
-    r:
-    # The test itself is a lazy wrapper; testBuildFailure needs the derivation.
-    pkgs.testers.testBuildFailure
-      (r.wrapped.extend {
-        modules = [ { globalTimeout = lib.mkForce expectedFailureTimeout; } ];
-      }).config.rawTestDerivation
-    // {
-      inherit (r) unsupported;
-    }
-  ) failing;
-  # The ids of the cases expected to pass, for building them one at a time.
+  expectedFailures = nest (r: asExpectedFailure r // { inherit (r) unsupported; }) failing;
+  # The ids of the cases expected to pass.
   passingIds = lib.attrNames passing;
   # The ids of the cases not triaged yet.
   untriaged = lib.filter (id: !isTriaged id) ids;
   # Per case, the ids of the adjustments (adjustments.nix) it runs with.
   adjustments = nest (r: r.adjustments) all;
+  # Every triaged case by id, each on its own, without sorting the others:
+  # `reasons` is its `unsupported` ([ ] when it's expected to pass), and
+  # `expectedFailure` its test as in expectedFailures.
+  triaged = lib.mapAttrs (_: r: {
+    reasons = r.unsupported;
+    expectedFailure = asExpectedFailure r;
+  }) sorted;
 }
