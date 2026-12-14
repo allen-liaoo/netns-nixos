@@ -4,6 +4,13 @@
 # all-tests.nix attributes and variants call it. Files whose features don't
 # work in a namespace stay listed, so they show up with 0% coverage.
 #
+# A test is listed if its subject is a networking.* option, whether the
+# namespace's configuration implements it (harvestFiles,
+# modules/netns/lib/harvest.nix) or not, including options that configure a
+# tool (networking.ucarp, networking.wireless). A test whose subject is a
+# services.* option (tinc) isn't: users attach such a service to a namespace
+# with networkNamespace.
+#
 # Non-networking services the nodes enable, which the harness attaches to
 # the namespace (`attachable` in default.nix), as of nixos-26.11:
 #   networking/networkd-and-scripted.nix  networking.{scripted,networkd}.*
@@ -20,7 +27,6 @@
 #   containers-macvlans.nix  container@ (NixOS containers)
 #   rstp.nix  mstpd, container@
 #   openvswitch.nix  ovsdb, ovs-vswitchd, ovs-delete-transient-ports, vs0-netdev, systemd-networkd
-#   tinc/  tinc.myNetwork
 #   wireguard/  basic, namespaces, generated, amneziawg: none;
 #       dynamic-refresh: systemd-networkd, wireguard-dynamic-refresh-wg0;
 #       networkd: systemd-networkd; wg-quick, amneziawg-quick: wg-quick-wg0, systemd-networkd
@@ -40,7 +46,6 @@
   "containers-macvlans.nix"
   "rstp.nix"
   "openvswitch.nix"
-  "tinc/"
   "wireguard/"
   "hostname.nix"
   "ifstate/"

@@ -2455,30 +2455,6 @@
       "type": "upstream",
       "upstreamAttr": "rxe"
     },
-    "upstream/tinc": {
-      "adjustments": [],
-      "attr": "legacyPackages.{system}.upstreamTests.cases.tinc",
-      "files": [
-        "nixos/tests/tinc/default.nix"
-      ],
-      "options": {
-        "module": [],
-        "namespace": [
-          "networking.firewall.allowedTCPPorts",
-          "networking.firewall.allowedUDPPorts",
-          "networking.interfaces",
-          "networking.interfaces.<name>.ipv4.addresses",
-          "networking.interfaces.<name>.ipv4.addresses.*.address",
-          "networking.interfaces.<name>.ipv4.addresses.*.prefixLength",
-          "networking.interfaces.<name>.virtual",
-          "networking.interfaces.<name>.virtualType",
-          "networking.useDHCP"
-        ]
-      },
-      "repo": "nixpkgs",
-      "type": "upstream",
-      "upstreamAttr": "tinc"
-    },
     "upstream/ucarp": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ucarp",
