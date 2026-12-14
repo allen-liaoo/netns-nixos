@@ -55,7 +55,7 @@ let
   triagedWithoutCase = lib.filter (id: !(upstreamCases ? ${id})) (lib.attrNames reasons);
   badIds = lib.filter (id: builtins.match "[A-Za-z0-9_.-]+" id == null) (lib.attrNames scanned);
 
-  # Descriptions are wrapped in adjustments.nix; the site reflows them.
+  # Descriptions are wrapped in adjustments.nix; catalog.json has them on one line.
   oneLine =
     s: lib.concatStringsSep " " (lib.filter (l: l != "") (map lib.trim (lib.splitString "\n" s)));
 

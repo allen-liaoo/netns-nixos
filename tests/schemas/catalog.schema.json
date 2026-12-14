@@ -225,7 +225,7 @@
           "minLength": 1
         },
         "description": {
-          "description": "What the adjustment changes and why that leaves the test's subject unchanged. Shown to users on the coverage site, so for a documented workaround it says what a user must do on the host (e.g. which host options it writes).",
+          "description": "What the adjustment changes and why that leaves the test's subject unchanged. Users read it in the coverage data, so for a documented workaround it says what a user must do on the host (e.g. which host options it writes).",
           "type": "string",
           "minLength": 1
         }
