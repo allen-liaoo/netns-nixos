@@ -93,6 +93,12 @@ let
         networking.useDHCP = lib.mkDefault false;
       };
 
+      # Likewise NixOS's default firewall, which would put its tools on the
+      # host (nixos-firewall-tool, iptables) for the namespace's firewall.
+      noHostFirewall = {
+        networking.firewall.enable = lib.mkDefault false;
+      };
+
       # Root's copies of everything that now runs in the namespace.
       maskHarvested =
         { config, ... }:

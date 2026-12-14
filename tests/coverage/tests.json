@@ -1,5 +1,9 @@
 {
   "adjustments": {
+    "host-firewall": {
+      "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's installed by the host's firewall, and picks iptables or nftables from the host's systemd units (firewall.service or nftables.service), so run in the namespace, it only works when the host's firewall uses the namespace's backend. The namespace's firewall itself works with any host firewall, or none.",
+      "kind": "host-requirement"
+    },
     "host-kernel-modules": {
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
       "kind": "host-requirement"
@@ -9,7 +13,7 @@
       "kind": "host-requirement"
     },
     "host-tools": {
-      "description": "Adds dhcpcd to the host's environment.systemPackages, so commands run in the namespace from the host (services attached with networkNamespace, ip netns exec) find it. Upstream's dhcpcd module adds it only in the namespace's configuration.",
+      "description": "Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the host's environment.systemPackages, so commands run in the namespace from the host (services attached with networkNamespace, ip netns exec) find them. Upstream's networking modules add them only in the namespace's configuration; the module's warning lists the ones the host lacks.",
       "kind": "host-requirement"
     },
     "host-users": {
@@ -115,6 +119,7 @@
     },
     "upstream/firewall": {
       "adjustments": [
+        "host-firewall",
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall",
@@ -142,9 +147,7 @@
       "upstreamAttr": "firewall"
     },
     "upstream/firewall-firewalld": {
-      "adjustments": [
-        "host-users"
-      ],
+      "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
       "files": [
         "nixos/tests/firewall.nix"
@@ -171,6 +174,7 @@
     },
     "upstream/firewall-nftables": {
       "adjustments": [
+        "host-firewall",
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-nftables",
@@ -422,7 +426,9 @@
       "upstreamAttr": "jool.siit"
     },
     "upstream/nat.firewall": {
-      "adjustments": [],
+      "adjustments": [
+        "host-tools"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.firewall",
       "files": [
         "nixos/tests/nat.nix"
@@ -527,7 +533,9 @@
       "upstreamAttr": "nat.nftables.standalone"
     },
     "upstream/nat.standalone": {
-      "adjustments": [],
+      "adjustments": [
+        "host-tools"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.standalone",
       "files": [
         "nixos/tests/nat.nix"

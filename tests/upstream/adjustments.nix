@@ -20,6 +20,8 @@
 # each placed by its kind as { host ? <module> }.
 { lib }:
 let
+  harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
+
   kinds = {
     # Host config the namespace's networking needs, which users must provide
     # on the host themselves: non-networking config the module doesn't
@@ -38,7 +40,6 @@ let
       # default useDHCP.
       cases = [
         "firewall"
-        "firewall-firewalld"
         "firewall-nftables"
         "ipv6"
         "networking.scripted.dhcpDefault"
@@ -84,17 +85,54 @@ let
 
     host-tools = {
       kind = "host-requirement";
-      # The test script runs `dhcpcd -U`.
-      cases = [ "networking.scripted.dhcpReadGroup" ];
+      # The test scripts run the namespace's networking tools: `dhcpcd -U`,
+      # `iptables -P FORWARD DROP`.
+      cases = [
+        "nat.firewall"
+        "nat.standalone"
+        "networking.scripted.dhcpReadGroup"
+      ];
       description = ''
-        Adds dhcpcd to the host's environment.systemPackages, so commands run in the namespace from
-        the host (services attached with networkNamespace, ip netns exec) find it. Upstream's dhcpcd
-        module adds it only in the namespace's configuration.
+        Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the
+        host's environment.systemPackages, so commands run in the namespace from the host (services
+        attached with networkNamespace, ip netns exec) find them. Upstream's networking modules add
+        them only in the namespace's configuration; the module's warning lists the ones the host
+        lacks.
       '';
       action =
-        { pkgs, ... }:
+        { config, ... }:
         {
-          environment.systemPackages = [ pkgs.dhcpcd ];
+          environment.systemPackages = lib.concatMap (
+            ns: lib.concatLists (harvest.networkingDefinitions ns.eval.options.environment.systemPackages)
+          ) (lib.attrValues config.networking.namespaces);
+        };
+    };
+
+    host-firewall = {
+      kind = "host-requirement";
+      # The test script runs `nixos-firewall-tool open tcp 80`. Without a
+      # host firewall, the tool isn't installed; with the other backend, it
+      # drives the wrong one and fails.
+      cases = [
+        "firewall"
+        "firewall-nftables"
+      ];
+      description = ''
+        Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and
+        networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a
+        command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's
+        installed by the host's firewall, and picks iptables or nftables from the host's systemd
+        units (firewall.service or nftables.service), so run in the namespace, it only works when
+        the host's firewall uses the namespace's backend. The namespace's firewall itself works
+        with any host firewall, or none.
+      '';
+      action =
+        { config, lib, ... }:
+        {
+          networking.firewall.enable = true;
+          networking.nftables.enable = lib.any (ns: ns.eval.config.networking.nftables.enable) (
+            lib.attrValues config.networking.namespaces
+          );
         };
     };
 
