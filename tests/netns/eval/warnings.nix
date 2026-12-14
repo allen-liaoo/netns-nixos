@@ -43,6 +43,7 @@
         networking.interfaces.ve-ign.wakeOnLan.enable = true;
         networking.hostName = "elsewhere";
         networking.proxy.default = "http://elsewhere.example:3128";
+        networking.firewall.backend = "firewalld";
         systemd.network.netdevs."50-d0".netdevConfig = {
           Name = "d0";
           Kind = "dummy";
@@ -140,6 +141,7 @@
           "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
           "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
           "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
+          "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
           "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
         ];
       };

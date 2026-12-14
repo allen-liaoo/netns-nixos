@@ -75,6 +75,9 @@ in
     ++ lib.optional (
       c.proxy.envVars != { } && c.proxy.envVars != hostConfig.networking.proxy.envVars
     ) "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
+    ++ lib.optional (
+      c.firewall.enable && c.firewall.backend == "firewalld"
+    ) "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, a single global daemon."
     # Users and groups exist host-wide, and the namespace's own users.users
     # isn't carried over (lib/harvest.nix, hostGapsOf).

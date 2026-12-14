@@ -140,6 +140,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `interfaces.<if>.virtual` (tun/tap) | ✅ | |
 | `interfaces.<if>.{macAddress,mtu,wakeOnLan}` | ❌ | Applied by udev, which never sees interfaces in a namespace. Use `localCommands`, or for a NIC in `namespaces.<name>.interfaces`, set them on the host |
 | `firewall.*` | ✅ | Separate from the host's |
+| `firewall.backend = "firewalld"` | ❌ | Needs firewalld, a single system-wide daemon |
 | `firewall.*` with `nftables.enable = false` | ✅ | |
 | `nftables.tables`, `nftables.ruleset` | ✅ | Reloads in place on `nixos-rebuild switch` |
 | `nat.*` | ✅ | |

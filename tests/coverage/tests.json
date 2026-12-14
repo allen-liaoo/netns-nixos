@@ -46,6 +46,7 @@
           "networking.defaultGateway",
           "networking.enableIPv6",
           "networking.firewall.allowedTCPPorts",
+          "networking.firewall.backend",
           "networking.fooOverUDP",
           "networking.fooOverUDP.<name>.port",
           "networking.fooOverUDP.<name>.protocol",
