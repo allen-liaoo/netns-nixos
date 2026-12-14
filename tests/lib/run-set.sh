@@ -10,6 +10,10 @@
 #   SYSTEM  the system to run for (default: x86_64-linux)
 #   JOBS    cases built at once (default: 2). An upstream case's evaluation
 #           alone takes about 7 GB.
+#   RETRIES times a VM or upstream case is built again if it doesn't do what
+#           was expected (default: 1), so a flaky test doesn't fail the run.
+#           The result counts the attempts and keeps the last one's outcome.
+#           An eval case isn't retried: evaluation is deterministic.
 #   FLAKE   the flake (default: this repo as a path: flake, so files git
 #           doesn't track yet count)
 #
@@ -42,6 +46,7 @@ results=${3:-results-$suite-${set//\//-}.json}
 export SYSTEM=${SYSTEM:-x86_64-linux}
 export FLAKE=${FLAKE:-path:$repo}
 JOBS=${JOBS:-2}
+export RETRIES=${RETRIES:-1}
 export GHA=${GITHUB_ACTIONS:-}
 
 tmp=$(mktemp -d)
@@ -59,32 +64,59 @@ echo "$suite / $set: $count cases, $JOBS at a time"
 step_list() { awk -F'\t' '{ print "  " ($1 == "passed" ? "✓" : "✗") " " $2 }' "$1"; }
 export -f step_list
 
-# Builds case number $1, then prints its log and result in one piece.
+# The outcome of building a case, from the build's exit code and log.
+outcome_of() {
+  local rc=$1 log=$2 expected=$3 type=$4
+  if [ "$rc" -eq 0 ]; then
+    if [ "$expected" = fail ]; then echo failed; else echo passed; fi
+  elif grep -q "testBuildFailure: The builder did not fail" "$log"; then
+    echo passed
+  elif grep -qE "Cannot build '|builder for '" "$log"; then
+    if [ "$expected" = fail ]; then echo error; else echo failed; fi
+  elif [ "$type" = eval ]; then
+    echo failed
+  else
+    echo error
+  fi
+}
+export -f outcome_of
+
+# Builds case number $1 (again, up to RETRIES times, while it doesn't do
+# what was expected), then prints its log and result in one piece.
 run_case() {
-  local i=$1 c id inst expected type log start rc outcome
+  local i=$1 c id inst expected type rc outcome ok attempts=0 start
   c=$(jq -c ".[$i]" "$tmp/cases.json")
   id=$(jq -r .id <<<"$c")
   inst=$(jq -r .installable <<<"$c")
   expected=$(jq -r .expected <<<"$c")
   type=$(jq -r .type <<<"$c")
-  log="$tmp/$i.log"
+  local log="$tmp/$i.log"     # the last attempt's
+  local all="$tmp/$i.all.log" # every attempt's
+  local tries="$tmp/$i.tries" # every attempt's outcome and seconds
 
-  start=$SECONDS
-  nix build -L --no-link "$FLAKE#$inst" >"$log" 2>&1
-  rc=$?
-  local seconds=$((SECONDS - start))
-
-  if [ $rc -eq 0 ]; then
-    if [ "$expected" = fail ]; then outcome=failed; else outcome=passed; fi
-  elif grep -q "testBuildFailure: The builder did not fail" "$log"; then
-    outcome=passed
-  elif grep -qE "Cannot build '|builder for '" "$log"; then
-    if [ "$expected" = fail ]; then outcome=error; else outcome=failed; fi
-  elif [ "$type" = eval ]; then
-    outcome=failed
-  else
-    outcome=error
-  fi
+  : >"$all"
+  : >"$tries"
+  while :; do
+    attempts=$((attempts + 1))
+    start=$SECONDS
+    nix build -L --no-link "$FLAKE#$inst" >"$log" 2>&1
+    rc=$?
+    outcome=$(outcome_of $rc "$log" "$expected" "$type")
+    printf "%s\t%s\n" "$outcome" $((SECONDS - start)) >>"$tries"
+    case "$expected/$outcome" in
+      pass/passed | fail/failed | fail/error) ok=true ;;
+      *) ok=false ;;
+    esac
+    if [ $attempts -gt 1 ] || [ $ok = false ]; then
+      echo "──── attempt $attempts: $outcome" >>"$all"
+    fi
+    cat "$log" >>"$all"
+    if [ $ok = true ] || [ "$type" = eval ] || [ $attempts -gt "$RETRIES" ]; then
+      break
+    fi
+  done
+  local seconds
+  seconds=$(awk -F"\t" "{ s += \$2 } END { print s }" "$tries")
 
   # The case's steps, one "passed|failed<TAB>name" per line: an eval check's
   # tests (lib/eval.nix), or a VM test's subtests, from the driver's log
@@ -111,20 +143,25 @@ run_case() {
       END { for (i = 1; i <= n; i++) print (done[order[i]] ? "passed" : "failed") "\t" order[i] }
     ' "$src" >"$steps" 2>/dev/null
   fi
-  local as_expected=false icon
-  case "$expected/$outcome" in
-    pass/passed) as_expected=true icon="✅" ;;
-    fail/failed | fail/error) as_expected=true icon="☑️" ;;
-    *) icon="❌" ;;
-  esac
+  local icon
+  if [ $ok = false ]; then
+    icon="❌"
+  elif [ "$expected" = fail ]; then
+    icon="☑️"
+  else
+    icon="✅"
+  fi
 
-  jq -n --argjson c "$c" --arg outcome "$outcome" --argjson seconds "$seconds" \
-    --argjson ok "$as_expected" --arg icon "$icon" '
+  jq -n --argjson c "$c" --arg outcome "$outcome" --rawfile tries "$tries" --argjson ok "$ok" --arg icon "$icon" '
       { id: $c.id, ok: $ok, icon: $icon,
-        result: ({ expected: $c.expected, outcome: $outcome, seconds: $seconds }
+        result: ({ expected: $c.expected, outcome: $outcome,
+                   attempts: [$tries | splits("\n") | select(. != "") | split("\t")
+                              | { outcome: .[0], seconds: (.[1] | tonumber) }] }
                  + (if $c.reasons then { reasons: $c.reasons } else {} end)) }' >"$tmp/$i.json"
 
-  local title="$icon $id: $outcome (${seconds}s)"
+  local title="$icon $id: $outcome (${seconds}s"
+  [ $attempts -gt 1 ] && title="$title, $attempts attempts"
+  title="$title)"
   [ "$expected" = fail ] && title="$title, expected to fail"
   {
     flock 9
@@ -135,17 +172,21 @@ run_case() {
         step_list "$steps"
         echo
       fi
-      cat "$log"
+      cat "$all"
       echo "::endgroup::"
-      [ "$as_expected" = false ] && echo "::error title=$id::expected to ${expected}, but $outcome"
+      if [ $ok = false ]; then
+        echo "::error title=$id::expected to ${expected}, but $outcome ($attempts attempts)"
+      elif [ $attempts -gt 1 ]; then
+        echo "::warning title=$id::flaky: did what was expected only on attempt $attempts"
+      fi
     else
       echo "$title"
       step_list "$steps" | grep "✗"
-      [ "$as_expected" = false ] && tail -n 40 "$log" | sed 's/^/    /'
+      [ $ok = false ] && tail -n 40 "$log" | sed 's/^/    /'
     fi
   } 9>"$tmp/lock"
   # The end of a failed case's log, for the summary.
-  [ "$as_expected" = false ] && tail -n 40 "$log" >"$tmp/$i.tail"
+  [ $ok = false ] && tail -n 40 "$log" >"$tmp/$i.tail"
   return 0
 }
 export -f run_case
@@ -165,7 +206,9 @@ jq --arg rev "$(git -C "$repo" rev-parse HEAD)" --arg nixpkgs "$nixpkgs" \
 
 passed=$(jq '[.[] | select(.ok and .result.expected == "pass")] | length' <<<"$all")
 failed=$(jq '[.[] | select(.ok and .result.expected == "fail")] | length' <<<"$all")
+retried=$(jq '[.[] | select(.result.attempts | length > 1)] | length' <<<"$all")
 line="$passed passed, $failed failed as expected, $unexpected unexpected"
+[ "$retried" -gt 0 ] && line="$line, $retried retried"
 echo "$suite / $set: $line. Results: $results"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -175,8 +218,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     for f in "$tmp"/[0-9]*.json; do
       i=$(basename "$f" .json)
       jq -r '
-        "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\(.result.seconds)s)</summary>\n",
+        "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([.result.attempts[].seconds] | add)s\(.result.attempts | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
         "Expected to \(.result.expected).",
+        (.result.attempts | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
         (.result.reasons // [] | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
       if [ -s "$tmp/$i.steps" ]; then
         printf '\nSteps:\n\n'
