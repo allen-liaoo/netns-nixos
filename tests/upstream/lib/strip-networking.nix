@@ -1,6 +1,7 @@
 # The machinery behind the host side's "no networking of the node's own"
 # rule (../harness.nix, stage 2): every node definition a test makes loses
-# its networking.* definitions, as a user would write the node on the host.
+# its networking.* definitions, in the node and its specialisations, as a
+# user would write the node on the host.
 #
 # A test's node definitions are inside its own modules, which `extend` can
 # only add to, so they're filtered where they're merged: in the test
@@ -14,29 +15,43 @@ let
   harnessFile = "netns upstream harness";
   fromFramework = file: lib.hasPrefix "${toString pkgs.path}/nixos/lib/testing/" file;
 
-  # A node module without its networking.* definitions. Only attribute names
-  # are read, as the module system reads them. NixOS's own modules in
-  # `imports` are kept as they are.
+  # Applies `f` to a definition's value, through mkMerge, mkIf, mkOverride
+  # and mkOrder.
+  through =
+    f: v:
+    let
+      t = v._type or null;
+    in
+    if t == "merge" then
+      v // { contents = map (through f) v.contents; }
+    else if
+      lib.elem t [
+        "if"
+        "override"
+        "order"
+      ]
+    then
+      v // { content = through f v.content; }
+    else
+      f v;
+
+  # A node module without its networking.* definitions, in the node and in
+  # each of its specialisations (specialisation.<s>.configuration, itself a
+  # node module). Only attribute names are read, as the module system reads
+  # them. NixOS's own modules in `imports` are kept as they are.
   withoutNetworking =
     let
       nixosModules = "${toString pkgs.path}/nixos/modules/";
-      dropNet =
+      inSpecialisation = through (
+        s: s // lib.optionalAttrs (s ? configuration) { configuration = withoutNetworking s.configuration; }
+      );
+      dropNet = through (
         v:
-        let
-          t = v._type or null;
-        in
-        if t == "merge" then
-          v // { contents = map dropNet v.contents; }
-        else if
-          lib.elem t [
-            "if"
-            "override"
-            "order"
-          ]
-        then
-          v // { content = dropNet v.content; }
-        else
-          removeAttrs v [ "networking" ];
+        removeAttrs v [ "networking" ]
+        // lib.optionalAttrs (v ? specialisation) {
+          specialisation = through (lib.mapAttrs (_: inSpecialisation)) v.specialisation;
+        }
+      );
       importable =
         i: !((builtins.isPath i || builtins.isString i) && lib.hasPrefix nixosModules (toString i));
       attrs =

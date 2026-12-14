@@ -17,6 +17,10 @@
 #           networking.namespaces.sut.eval at stage 1's node, and the module
 #           runs that node's networking services in the namespace.
 #
+# A specialisation of <n> is split the same way: stage 1 evaluates it with
+# its networking, stage 2 without, and hostRules' `specialisations` makes
+# the first the second's namespace.
+#
 # Stages 3 and 4 extend stage 2: stage 3 drives its VMs with upstream's test
 # script, and stage 4 adds reasons a case is expected to fail.
 {
@@ -63,6 +67,16 @@ let
       # services, sysctls and DNS from it.
       namespace = {
         networking.namespaces.${ns}.eval = nested;
+      };
+
+      # Each specialisation's namespace is stage 1's evaluation of the same
+      # specialisation, so switching to it (switch-to-configuration) switches
+      # the namespace's networking too. A specialisation starts from the
+      # whole host side, `namespace` included, so this overrides it.
+      specialisations = {
+        specialisation = lib.mapAttrs (_: s: {
+          configuration.networking.namespaces.${ns}.eval = lib.mkForce (asEval s.configuration);
+        }) nested.config.specialisation;
       };
 
       # The test NICs (eth1, enp1s0, ...) moves into the namespaces.
@@ -117,15 +131,17 @@ let
       };
 
       # The node's own non-networking services (httpd, kea on a router, ...)
-      # run on the host, attached to the namespace.
+      # run on the host, attached to the namespace. Read from the namespace
+      # in use, so a specialisation attaches its own.
       attachServices =
         { config, ... }:
+        let
+          me = config.networking.namespaces.${ns};
+        in
         {
-          systemd.services =
-            lib.genAttrs (attachable nested config.networking.namespaces.${ns}.harvested)
-              (_: {
-                networkNamespace = ns;
-              });
+          systemd.services = lib.genAttrs (attachable me.eval me.harvested) (_: {
+            networkNamespace = ns;
+          });
         };
 
       # Workarounds users are told about (adjustments.nix).
@@ -194,12 +210,8 @@ let
       stage1 = test.extend {
         modules = [ (forAll { imports = lib.attrValues namespaceRules; }) ];
       };
-      # Stage 1's node <n>, in the form networking.namespaces.<name>.eval
-      # takes.
-      nested = n: {
-        config = stage1.config.nodes.${n};
-        options = stage1.config.nodes.${n}.netnsTest.options;
-      };
+      # Stage 1's node <n>, as namespace `sut`'s configuration.
+      nested = n: asEval stage1.config.nodes.${n};
 
       # Stage 2: upstream's nodes.<n> definitions lose their networking.*,
       # and every node gets the netns module and hostRules, kept whole, with
@@ -245,14 +257,27 @@ let
       wrapped = stage4;
       # The adjustments (adjustments.nix) the case runs with.
       adjustments = lib.attrNames (adjustments.of case);
-      # The harness's limits, and the module's own reasons from every node.
+      # The harness's limits, and the module's own reasons from every node
+      # and its specialisations.
       unsupported = lib.unique (
-        stage4.config.netnsLimits
-        ++ lib.concatMap (n: stage4.config.nodes.${n}.networking.namespaces.${ns}.unsupported) names
+        stage4.config.netnsLimits ++ lib.concatMap (n: reasons stage4.config.nodes.${n}) names
       );
     };
 
   # Helpers.
+
+  # A stage-1 configuration (a node, or one of its specialisations), in the
+  # form networking.namespaces.<name>.eval takes.
+  asEval = config: {
+    inherit config;
+    options = config.netnsTest.options;
+  };
+
+  # The module's reasons from a stage-2 node and its specialisations.
+  reasons =
+    node:
+    node.networking.namespaces.${ns}.unsupported
+    ++ lib.concatMap (s: reasons s.configuration) (lib.attrValues node.specialisation);
 
   # Services a test node has without any test-specific configuration, under
   # the same conditions as the namespace side.
