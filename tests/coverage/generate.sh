@@ -30,9 +30,13 @@ trap 'rm -rf "$tmp"' EXIT
 # Tools from the flake's own nixpkgs pin.
 tool() { nix run --inputs-from "$repo" "nixpkgs#$1" -- "${@:2}"; }
 
-# The catalog's commits, as run-set.sh records a run's.
+# The results, validated, and the catalog's commits (as run-set.sh records a
+# run's).
 results=()
-for f in "$@"; do results+=("$(realpath "$f")"); done
+for f in "$@"; do
+  tool check-jsonschema --base-uri "file://$schemas/" --schemafile "$schemas/results.schema.json" "$f" >&2
+  results+=("$(realpath "$f")")
+done
 tool jq -n --arg rev "$(git -C "$repo" rev-parse HEAD)" \
   --arg nixpkgs "$(tool jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked.rev' "$repo/flake.lock")" \
   --arg system "${SYSTEM:-x86_64-linux}" '$ARGS.positional as $results |
