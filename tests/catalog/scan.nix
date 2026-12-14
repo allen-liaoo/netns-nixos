@@ -414,14 +414,15 @@ let
   # ---------------------------------------------------------------------------
   # Upstream: the tests below one top-level pkgs.nixosTests attribute, as
   # the harness takes them (tests/upstream/default.nix): a derivation is a
-  # test, any other attribute set is recursed into.
+  # test, any other attribute set is recursed into. A test without nodes
+  # (a variant's placeholder) has nothing to run in a namespace.
   # ---------------------------------------------------------------------------
   testsAt =
     path: v:
     let
       r = builtins.tryEval (
         if lib.isDerivation v then
-          lib.optional (v ? options.nodes) {
+          lib.optional (v ? options.nodes && v.config.nodes != { }) {
             inherit path;
             test = v;
           }
@@ -437,55 +438,28 @@ let
   # (wireguard-basic-linux-latest, not wireguard-basic-linux-6_18).
   otherKernel = path: builtins.match ".*-linux-[0-9][0-9_]*" (lib.last path) != null;
 
-  # files.nix entries are relative to nixos/tests; a trailing "/" means every
-  # file below it.
-  matches = entry: rel: if lib.hasSuffix "/" entry then lib.hasPrefix entry rel else rel == entry;
-
-  # The cases below top-level attribute `top` whose nodes are written in a
-  # files.nix file: { <id> = { files; namespace; module; errors; } }, or
-  # { <id> = { failed = <files>; } } when the scan throws.
+  # The cases below top-level attribute `top` of tests/upstream/cases.nix:
+  # { <id> = { files; namespace; module; errors; } }, or
+  # { <id> = { failed = true; } } when the scan throws.
   upstream =
     top:
     let
-      entries = import ../upstream/files.nix;
       cases = lib.filter (c: !otherKernel c.path) (testsAt [ top ] pkgs.nixosTests.${top});
-      listed =
-        c:
-        let
-          r = builtins.tryEval (
-            lib.filter (f: lib.any (e: matches e (lib.removePrefix "${testsDir}/" f)) entries) (
-              nodeFiles c.test
-            )
-          );
-        in
-        if r.success then r.value else [ ];
       scan =
-        c: defining:
+        c:
         let
           s = scanTest true c.test;
           r = builtins.tryEval (builtins.deepSeq s s);
           rel = relativeTo nixpkgs;
+          # The files its nodes are written in, first: the case is defined there.
+          defining = builtins.tryEval (lib.sort lib.lessThan (nodeFiles c.test));
         in
-        if r.success then
-          r.value
-          // {
-            # The files.nix files first: the case is defined there.
-            files = rel (lib.unique (lib.sort lib.lessThan defining ++ r.value.files));
-          }
+        if r.success && defining.success then
+          r.value // { files = rel (lib.unique (defining.value ++ r.value.files)); }
         else
-          { failed = rel defining; };
+          { failed = true; };
     in
-    lib.listToAttrs (
-      lib.concatMap (
-        c:
-        let
-          defining = listed c;
-        in
-        lib.optional (defining != [ ]) (
-          lib.nameValuePair (lib.concatStringsSep "." c.path) (scan c defining)
-        )
-      ) cases
-    );
+    lib.listToAttrs (map (c: lib.nameValuePair (lib.concatStringsSep "." c.path) (scan c)) cases);
 
   # ---------------------------------------------------------------------------
   # This repo's checks, from each suite's default.nix, with tests/lib/eval.nix
@@ -571,10 +545,12 @@ in
     lib
     nixpkgs
     upstream
-    matches
     scopeOptions
     ;
-  # Top-level pkgs.nixosTests attributes, for one process each.
-  upstreamTops = lib.attrNames pkgs.nixosTests;
+  # The pkgs.nixosTests attributes tests/upstream/cases.nix lists at its top
+  # level, for one process each.
+  upstreamTops = lib.attrNames (
+    import ../upstream/cases.nix { inherit (import ../upstream/lib/case.nix { inherit lib; }) h; }
+  );
   local = lib.mapAttrs (_: scanLocal) localChecks;
 }

@@ -1,6 +1,22 @@
 # Every upstream case in coverage, like nixos/tests/all-tests.nix: one
 # entry per pkgs.nixosTests case, whose attribute path is the case's id and
-# selects the test. Entries are written with `h` (lib/case.nix):
+# selects the test.
+#
+# A test is in coverage if its subject is a networking.* option, whether the
+# namespace's configuration implements it (harvestFiles,
+# modules/netns/lib/harvest.nix) or not, including options that configure a
+# tool (networking.ucarp, networking.wireless). A test whose subject is a
+# services.* option (tinc) isn't: users attach such a service to a namespace
+# with networkNamespace. Tests whose features don't work in a namespace stay,
+# so they show up with 0% coverage.
+#
+# Each top-level attribute takes in a whole pkgs.nixosTests attribute: every
+# test below it needs an entry, so catalog generation (../catalog) fails
+# when a nixpkgs bump adds one, until it's listed. Tests without nodes
+# (a variant's placeholder) aren't cases, and of tests run per kernel, only
+# the linux-latest variant is.
+#
+# Entries are written with `h` (lib/case.nix):
 #
 #   h.pass { adjust?, ignoreWarnings? }   expected to pass
 #   h.fail { adjust?, because }           expected to fail, because
@@ -17,8 +33,7 @@
 #
 # Evaluation fails if an expectation doesn't hold (h.pass for a case the
 # module warns about, or h.fail { because = h.unsupported; } for one it no
-# longer does), or if the cases the catalog scan finds in files.nix and the
-# entries here differ.
+# longer does), or if the entries here and the catalog's cases differ.
 { h }:
 let
   a = h.adjust;

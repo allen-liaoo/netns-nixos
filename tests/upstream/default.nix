@@ -3,10 +3,9 @@
 #
 # A case is one pkgs.nixosTests entry. Its id is its attribute path there,
 # joined with dots (`networking.scripted.loopback`), and the outputs nest
-# cases the same way. The cases are the upstream ones in the coverage
-# catalog, ../catalog.json, which maps files.nix to them (see
-# ../catalog/default.nix), and cases.nix says for each what it runs with and
-# what's expected of it.
+# cases the same way. The cases are cases.nix's, as the coverage catalog,
+# ../catalog.json, lists them (see ../catalog/default.nix): cases.nix says
+# for each what it runs with and what's expected of it.
 {
   pkgs,
   lib,

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Regenerates tests/catalog.json, the test case catalog
 # (catalog.schema.json), and validates it. Rerun it when the nixpkgs pin,
-# tests/upstream/files.nix, tests/upstream/cases.nix,
-# tests/upstream/adjustments.nix, the reasons cases fail (the module's
-# unsupported checks, the harness) or this repo's checks change; CI fails if the
-# committed file differs, and run-set.sh if a case's expectation does.
+# tests/upstream/cases.nix, tests/upstream/adjustments.nix, the reasons cases
+# fail (the module's unsupported checks, the harness) or this repo's checks
+# change; CI fails if the committed file differs, and run-set.sh if a case's
+# expectation does.
 #
 # Usage: tests/catalog/generate.sh [jobs]    (default: nproc)
 #
-# Finding the upstream cases means evaluating every pkgs.nixosTests test at
-# the test level (not NixOS), about 2300 of them. Some fail in ways nix can't
-# catch, which ends the process, so each top-level attribute gets its own
-# (scan.nix `upstream`). Then each triaged case's reasons to fail are
-# evaluated, also one process each (about 0.7 GB), and default.nix assembles
-# the file.
+# The upstream cases are the tests below the pkgs.nixosTests attributes
+# tests/upstream/cases.nix lists at its top level, each evaluated at the test
+# level (not NixOS). A test that fails in a way nix can't catch ends the
+# process, so each attribute gets its own (scan.nix `upstream`). Then each
+# triaged case's reasons to fail are evaluated, also one process each (about
+# 0.7 GB), and default.nix assembles the file.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,7 +30,7 @@ tool() { nix run --inputs-from "$repo" "nixpkgs#$1" -- "${@:2}"; }
 
 nix eval --raw --impure --expr "builtins.concatStringsSep \"\n\" (import $here/scan.nix { }).upstreamTops" \
   > "$tmp/tops"
-echo "Scanning $(wc -l < "$tmp/tops") top-level nixosTests attributes, $jobs at a time..." >&2
+echo "Scanning the $(grep -c . "$tmp/tops") nixosTests attributes in cases.nix, $jobs at a time..." >&2
 
 export here tmp
 # shellcheck disable=SC2016
@@ -42,11 +42,13 @@ xargs -P "$jobs" -I{} sh -c '
   fi
 ' < "$tmp/tops"
 
-# Not every attribute is a set of tests (allDrivers, eval-only checks); a
-# failure is only a problem if it hides a case, which a files.nix entry
-# without cases or a diff in catalog.json shows.
+# Each attribute holds cases, which a failure would hide.
 if [ -s "$tmp/failed" ]; then
-  echo "warning: couldn't list these nixosTests attributes: $(sort "$tmp/failed" | tr '\n' ' ')" >&2
+  for top in $(sort "$tmp/failed"); do
+    echo "error: couldn't scan nixosTests.$top:" >&2
+    tail -n 20 "$tmp/upstream/$top.err" >&2
+  done
+  exit 1
 fi
 
 # Which triaged cases are expected to fail, and why.

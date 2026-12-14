@@ -1,7 +1,7 @@
 # catalog.json (catalog.schema.json), from the upstream scans generate.sh
 # wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
-# attribute, from scan.nix's `upstream`), this repo's checks,
-# tests/upstream/files.nix, tests/upstream/cases.nix and
+# attribute tests/upstream/cases.nix lists, from scan.nix's `upstream`),
+# this repo's checks, tests/upstream/cases.nix and
 # tests/upstream/adjustments.nix, and each triaged upstream case's reasons
 # to fail, which generate.sh wrote to `reasonsDir` (<id>.json, from
 # upstreamTests.triaged.<id>.reasons).
@@ -14,7 +14,6 @@ let
   scan = import ./scan.nix { };
   inherit (scan) lib;
 
-  entries = import ../upstream/files.nix;
   inherit (import ../upstream/adjustments.nix { inherit lib; }) adjustments;
   caseLib = import ../upstream/lib/case.nix { inherit lib; };
 
@@ -41,15 +40,9 @@ let
   failed = lib.attrNames (lib.filterAttrs (_: c: c ? failed) scanned);
   upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
 
-  # Every files.nix entry must yield a case, and cases.nix have an entry for
-  # every case and none for a case that isn't there (resolve fails
-  # evaluation otherwise).
-  unmatched = lib.filter (
-    e:
-    !lib.any (c: lib.any (f: scan.matches e (lib.removePrefix "nixos/tests/" f)) c.files) (
-      lib.attrValues upstreamCases
-    )
-  ) entries;
+  # cases.nix must have an entry for every case below the attributes it
+  # lists, and none for a case that isn't there (resolve fails evaluation
+  # otherwise).
   cases = caseLib.resolve (lib.attrNames upstreamCases) (
     import ../upstream/cases.nix { inherit (caseLib) h; }
   );
@@ -96,7 +89,6 @@ let
   );
 in
 assert lib.assertMsg (failed == [ ]) "upstream cases whose scan failed: ${toString failed}";
-assert lib.assertMsg (unmatched == [ ]) "files.nix entries without a case: ${toString unmatched}";
 assert lib.assertMsg (
   triagedWithoutCase == [ ]
 ) "triaged upstream cases that aren't in the catalog: ${toString triagedWithoutCase}";
