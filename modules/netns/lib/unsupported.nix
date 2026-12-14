@@ -41,6 +41,34 @@ in
           lib.filterAttrs (_: w: w.interfaceNamespace == n) hostConfig.networking.wireguard.interfaces
         );
       configured = lib.filter (i: i != "lo") (lib.attrNames c.interfaces);
+      # Every interface the namespace's config (networking.namespaces.<n>.config)
+      # references, along with the options that reference it.
+      # Each of these should exist in the namespace. (Upstream adds a
+      # networking.interfaces entry for parents and members, but not for a
+      # tunnel's `dev`.)
+      usedBy =
+        let
+          # networking.<kind>.<name> names the interfaces `names` returns.
+          on =
+            kind: names:
+            lib.concatLists (
+              lib.mapAttrsToList (
+                name: v: map (i: { ${i} = "networking.${kind}.${name}"; }) (lib.filter (i: i != null) (names v))
+              ) c.${kind}
+            );
+        in
+        lib.zipAttrs (
+          map (i: { ${i} = "networking.interfaces.${i}"; }) configured
+          ++ on "vlans" (v: [ v.interface ]) # parent
+          ++ on "macvlans" (v: [ v.interface ]) # parent
+          ++ on "ipvlans" (v: [ v.interface ]) # parent
+          ++ on "bridges" (v: v.interfaces) # members
+          ++ on "bonds" (v: v.interfaces) # members
+          ++ on "sits" (v: [ v.dev ]) # underlying device, if set
+          ++ on "ipips" (v: [ v.dev ])
+          ++ on "greTunnels" (v: [ v.dev ])
+          ++ on "fooOverUDP" (v: [ (v.local.dev or null) ])
+        );
       # Applied by udev .link files: on the host, before a NIC is moved, and
       # never to interfaces created inside a namespace.
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
@@ -49,8 +77,8 @@ in
     in
     map (
       i:
-      "networking.interfaces.${i} is configured, but nothing creates it in the namespace. Add networking.namespaces.${n}.veths.${i}, or set virtual = true. (If networking.localCommands creates it, its address setup may still race.)"
-    ) (lib.subtractLists (createdHere ++ movedIn) configured)
+      "${lib.concatStringsSep ", " usedBy.${i}}: ${i} is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.${i}, or set networking.interfaces.${i}.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
+    ) (lib.subtractLists (createdHere ++ movedIn ++ [ "lo" ]) (lib.attrNames usedBy))
     ++ map (
       i:
       "networking.interfaces.${i}: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."

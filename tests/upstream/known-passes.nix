@@ -21,8 +21,8 @@
   "networking.scripted.bridge" = {
     checks = "A bridge over the router's two NICs: every machine pings every other through it.";
     ignoredWarnings = [
-      "networking.interfaces.eth1 is configured, but nothing creates it"
-      "networking.interfaces.eth2 is configured, but nothing creates it"
+      "networking.interfaces.eth1: eth1 is configured but isn't in the namespace"
+      "networking.interfaces.eth2: eth2 is configured but isn't in the namespace"
     ];
     why = ''
       The router's config still mentions eth1 and eth2 (to clear their addresses), left over from

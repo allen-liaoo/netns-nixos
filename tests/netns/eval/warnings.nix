@@ -1,6 +1,7 @@
 # Warnings for configuration with no effect, or a surprising one.
 #
-# lab: DHCP, on a host that keeps the default hostname, and the host's proxy.
+# lab: DHCP, on a host that keeps the default hostname, the host's proxy,
+# and a sit tunnel over its moved NIC.
 # ignored: options that have no effect in a namespace.
 # req: needs host config the host lacks: a user and groups to run a service
 # as, kernel modules (fou, wireguard) and tools (wireguard-tools).
@@ -8,6 +9,8 @@
 {
   module = {
     networking.proxy.default = "http://proxy.example:3128";
+    # The sit tunnels below would otherwise add a kernel-module advisory.
+    boot.kernelModules = [ "sit" ];
     networking.namespaces.req = {
       extraHarvest = [ "req-.*" ];
       config = {
@@ -35,6 +38,10 @@
       config = {
         networking.interfaces.eth2.useDHCP = true;
         networking.proxy.default = "http://proxy.example:3128";
+        networking.sits.lab9 = {
+          dev = "eth2";
+          remote = "192.0.2.1";
+        };
       };
     };
     networking.namespaces.ignored = {
@@ -44,6 +51,10 @@
         networking.hostName = "elsewhere";
         networking.proxy.default = "http://elsewhere.example:3128";
         networking.firewall.backend = "firewalld";
+        networking.sits.s9 = {
+          dev = "nope0";
+          remote = "192.0.2.1";
+        };
         systemd.network.netdevs."50-d0".netdevConfig = {
           Name = "d0";
           Kind = "dummy";
@@ -129,6 +140,15 @@
         expected = [ "ignored" ];
       };
 
+      # What the namespace's interfaces are built on must be in it too: a
+      # sit over nope0, which nothing creates (ignored), warns; one over the
+      # moved eth2 (lab) doesn't. Upstream has no networking.interfaces entry
+      # for a tunnel's dev, so only `usedBy` catches it.
+      testMissingTunnelDevWarnsOnlyWhereMissing = {
+        expr = warnedNamespaces "networking.sits.";
+        expected = [ "ignored" ];
+      };
+
       # Options that evaluate fine but have no effect in a namespace;
       # without a warning, the user wouldn't notice.
       testIgnoredOptionsWarn = {
@@ -142,6 +162,7 @@
           "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
           "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
           "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
+          "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.nope0, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
           "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
         ];
       };
