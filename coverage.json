@@ -79,11 +79,19 @@
         "host-firewall",
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 70
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/firewall.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "firewall"
     },
@@ -91,14 +99,22 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "error",
+          "seconds": 4
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/firewall.nix"
       ],
+      "outcome": "error",
       "reasons": [
         "networking.namespaces.sut.config: networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "firewall-firewalld"
     },
@@ -107,11 +123,19 @@
         "host-firewall",
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 61
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/firewall.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "firewall-nftables"
     },
@@ -119,14 +143,22 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 60
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/hostname.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"machine\")."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "hostname.explicitDomain"
     },
@@ -134,14 +166,22 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 46
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/hostname.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"machine\")."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "hostname.noExplicitDomain"
     },
@@ -203,11 +243,19 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 135
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/ipv6.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "ipv6"
     },
@@ -233,31 +281,55 @@
       "adjustments": [
         "host-tools"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 78
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "nat.firewall"
     },
     "upstream/nat.nftables.firewall": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 71
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "nat.nftables.firewall"
     },
     "upstream/nat.nftables.standalone": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 40
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "nat.nftables.standalone"
     },
@@ -265,11 +337,19 @@
       "adjustments": [
         "host-tools"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 62
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "nat.standalone"
     },
@@ -608,31 +688,55 @@
     },
     "upstream/networking.scripted.bond": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 59
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.bond"
     },
     "upstream/networking.scripted.bridge": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 45
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.bridge"
     },
     "upstream/networking.scripted.caseSensitiveRenaming": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 26
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.caseSensitiveRenaming"
     },
@@ -640,11 +744,19 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 39
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpDefault"
     },
@@ -652,14 +764,22 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 316
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"client\")."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpHostname"
     },
@@ -668,11 +788,19 @@
         "host-nic-mtu",
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 53
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpOneIf"
     },
@@ -681,11 +809,19 @@
         "host-tools",
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 46
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpReadGroup"
     },
@@ -693,27 +829,43 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 315
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "Nameservers learned by DHCP aren't published from a namespace."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpSimple"
     },
     "upstream/networking.scripted.dynamicInterface": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 311
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.interfaces.usb0: usb0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.usb0, or set networking.interfaces.usb0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dynamicInterface"
     },
@@ -721,75 +873,131 @@
       "adjustments": [
         "host-kernel-modules"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 25
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.fou"
     },
     "upstream/networking.scripted.gre": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 37
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.gre"
     },
     "upstream/networking.scripted.ipip": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 32
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.ipip"
     },
     "upstream/networking.scripted.ipip-4in6": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 32
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.ipip-4in6"
     },
     "upstream/networking.scripted.ipvlan": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 24
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.ipvlan"
     },
     "upstream/networking.scripted.link": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 25
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: systemd.network.links.50-foo is applied by udev, which never sees interfaces inside a namespace.",
         "udev never applies .link files to interfaces created inside a namespace."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.link"
     },
     "upstream/networking.scripted.loopback": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 24
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.loopback"
     },
@@ -797,11 +1005,19 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 38
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.macvlan"
     },
@@ -809,11 +1025,19 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 55
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.naughtyInterfaceNames"
     },
@@ -821,21 +1045,37 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 73
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.privacy"
     },
     "upstream/networking.scripted.routeType": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 24
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.routeType"
     },
@@ -843,21 +1083,37 @@
       "adjustments": [
         "move-eth0"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 26
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.routes"
     },
     "upstream/networking.scripted.sit-6in4": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 31
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.sit-6in4"
     },
@@ -865,35 +1121,59 @@
       "adjustments": [
         "host-kernel-modules"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 33
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.sit-fou"
     },
     "upstream/networking.scripted.static": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 34
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.static"
     },
     "upstream/networking.scripted.virtual": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 311
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.interfaces.tap0: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace.",
         "networking.namespaces.sut.config: networking.interfaces.tun0: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.virtual"
     },
@@ -901,21 +1181,37 @@
       "adjustments": [
         "move-eth0"
       ],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 33
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.vlan"
     },
     "upstream/networking.scripted.vlan-ping": {
       "adjustments": [],
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 35
+        }
+      ],
       "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "passed",
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.vlan-ping"
     },
@@ -923,14 +1219,22 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 310
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.wlanInterfaces are created by udev rules, which never run in a namespace."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.wlanInterface"
     },
@@ -938,15 +1242,23 @@
       "adjustments": [
         "host-users"
       ],
+      "attempts": [
+        {
+          "outcome": "failed",
+          "seconds": 79
+        }
+      ],
       "expected": "fail",
       "files": [
         "nixos/tests/networking-proxy.nix",
         "nixos/tests/common/user-account.nix"
       ],
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
       ],
       "repo": "nixpkgs",
+      "suite": "upstream",
       "type": "upstream",
       "upstreamAttr": "networkingProxy"
     },
@@ -7864,6 +8176,13 @@
     },
     "netns-extras": {
       "finished": "2026-12-14T21:02:26Z",
+      "revisions": {
+        "netns-nixos": "69df9c175840882ab827cce79d0b6512cfd8d64f",
+        "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
+      }
+    },
+    "upstream": {
+      "finished": "2026-12-14T21:42:08Z",
       "revisions": {
         "netns-nixos": "69df9c175840882ab827cce79d0b6512cfd8d64f",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
