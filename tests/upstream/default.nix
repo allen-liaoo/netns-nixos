@@ -28,8 +28,12 @@ let
   # `passing` and `expectedFailures`, so CI runs only these: an untriaged
   # case the module doesn't report unsupported may still fail.
   triaged = [
+    "firewall"
+    "firewall-firewalld"
+    "firewall-nftables"
     "hostname"
     "ipv6"
+    "nat"
     "networking.scripted"
     "networkingProxy"
   ];
