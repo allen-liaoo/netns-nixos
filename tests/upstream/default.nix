@@ -4,8 +4,8 @@
 # A case is one pkgs.nixosTests entry. Its id is its attribute path there,
 # joined with dots (`networking.scripted.loopback`), and the outputs nest
 # cases the same way. The cases are the upstream ones in the coverage
-# catalog, ../coverage/tests.json, which maps files.nix to them (see
-# ../coverage/tests.nix). A triaged case is expected to pass unless the
+# catalog, ../catalog.json, which maps files.nix to them (see
+# ../catalog/default.nix). A triaged case is expected to pass unless the
 # module warns about its configuration (`unsupported`), or it's in
 # known-failures.nix. Warnings known-passes.nix lists for the case don't
 # count: they're about configuration the test doesn't check.
@@ -20,7 +20,7 @@ let
   knownPasses = import ./known-passes.nix;
 
   ids = map (c: c.upstreamAttr) (
-    lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../coverage/tests.json).cases)
+    lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../catalog.json).cases)
   );
 
   # The cases whose failures have been worked through (the fix ladder in

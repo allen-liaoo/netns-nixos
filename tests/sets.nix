@@ -7,14 +7,14 @@
 #   upstream      the test file, e.g. nat, or      the triaged upstream cases
 #                 networking/networkd-and-scripted (upstream/default.nix)
 #
-# Case ids are the coverage data's (coverage/tests.json). This repo's cases
+# Case ids are the coverage data's (catalog.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
 # which test file each is in. Each case is
 # { id, type, installable, expected, reasons?, stale }: `installable` is what
 # to build, relative to the flake; `expected` is "fail", with `reasons`, when
 # the module or harness says it can't work. That's evaluated here, and
-# tests.json records it too: `stale` if the two differ, so tests.json needs
-# regenerating (coverage/generate-tests.sh).
+# catalog.json records it too: `stale` if the two differ, so catalog.json needs
+# regenerating (catalog/generate.sh).
 {
   lib,
   system,
@@ -22,7 +22,7 @@
   upstreamTests,
 }:
 let
-  catalog = (lib.importJSON ./coverage/tests.json).cases;
+  catalog = (lib.importJSON ./catalog.json).cases;
 
   # A check's suite is the longest prefix of its name in suites.nix, so
   # netns-extras-eval is netns-extras', not netns'.
@@ -35,7 +35,7 @@ let
 
   installable = c: lib.replaceStrings [ "{system}" ] [ system ] c.attr;
 
-  # Whether tests.json records a different expectation for case `id`.
+  # Whether catalog.json records a different expectation for case `id`.
   stale =
     id: e:
     (catalog.${id}.expected or null) != e.expected

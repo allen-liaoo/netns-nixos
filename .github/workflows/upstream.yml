@@ -28,7 +28,7 @@ jobs:
       paths: |
         modules/netns/**
         tests/upstream/**
-        tests/coverage/tests.json
+        tests/catalog.json
         flake.nix
         flake.lock
         tests/lib/**

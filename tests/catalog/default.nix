@@ -1,13 +1,13 @@
-# tests.json (tests.schema.json), from the upstream scans generate-tests.sh
+# catalog.json (catalog.schema.json), from the upstream scans generate.sh
 # wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
 # attribute, from scan.nix's `upstream`), this repo's checks,
 # tests/upstream/files.nix and tests/upstream/adjustments.nix, and each
-# triaged upstream case's reasons to fail, which generate-tests.sh wrote to
+# triaged upstream case's reasons to fail, which generate.sh wrote to
 # `reasonsDir` (<id>.json, from upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a
 # configuration (a subtree that throws with the scanner's stub arguments),
-# so they may set more options than tests.json says.
+# so they may set more options than catalog.json says.
 { upstreamDir, reasonsDir }:
 let
   scan = import ./scan.nix { };
@@ -40,7 +40,7 @@ let
   upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
 
   # Every files.nix entry must yield a case, and every adjustment apply to
-  # existing cases: tests.json can't refer to a case that isn't there.
+  # existing cases: catalog.json can't refer to a case that isn't there.
   unmatched = lib.filter (
     e:
     !lib.any (c: lib.any (f: scan.matches e (lib.removePrefix "nixos/tests/" f)) c.files) (

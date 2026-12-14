@@ -32,6 +32,7 @@ jobs:
         flake.lock
         tests/lib/**
         tests/sets.nix
+        tests/catalog.json
         tests/suites.nix
         .github/workflows/suite.yml
         .github/workflows/netns-extras.yml

@@ -17,7 +17,7 @@
 #   FLAKE   the flake (default: this repo as a path: flake, so files git
 #           doesn't track yet count)
 #
-# Writes the set's results (../coverage/results.schema.json) to
+# Writes the set's results (../schemas/results.schema.json) to
 # results.json (default: results-<suite>-<set>.json, / in <set> as -). On
 # GitHub Actions, each case's log is a collapsible group and the step
 # summary gets the set, with its cases collapsible under it.
@@ -32,9 +32,9 @@
 # work, and some (firewall-firewalld) are rejected as early as evaluation.
 #
 # What a case is expected to do is evaluated (../sets.nix), and the results
-# don't repeat it: the coverage data takes it from tests.json. So a case
-# whose expectation tests.json records differently fails too, whatever it
-# did, until tests.json is regenerated (coverage/generate-tests.sh).
+# don't repeat it: the coverage data takes it from catalog.json. So a case
+# whose expectation catalog.json records differently fails too, whatever it
+# did, until catalog.json is regenerated (catalog/generate.sh).
 set -uo pipefail
 
 if [ $# -lt 2 ]; then
@@ -148,7 +148,7 @@ run_case() {
       END { for (i = 1; i <= n; i++) print (done[order[i]] ? "passed" : "failed") "\t" order[i] }
     ' "$src" >"$steps" 2>/dev/null
   fi
-  # A case whose expectation tests.json records differently (../sets.nix)
+  # A case whose expectation catalog.json records differently (../sets.nix)
   # fails too, whatever it did: the coverage data would be wrong.
   local stale
   stale=$(jq -r .stale <<<"$c")
@@ -173,7 +173,7 @@ run_case() {
   [ $attempts -gt 1 ] && title="$title, $attempts attempts"
   title="$title)"
   [ "$expected" = fail ] && title="$title, expected to fail"
-  local stale_msg="tests.json records a different expectation: run tests/coverage/generate-tests.sh"
+  local stale_msg="catalog.json records a different expectation: run tests/catalog/generate.sh"
   {
     flock 9
     if [ -n "$GHA" ]; then
@@ -233,7 +233,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       jq -r '
         "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([.result.attempts[].seconds] | add)s\(.result.attempts | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
         "Expected to \(.expected).",
-        (if .stale then "**tests.json records a different expectation: run tests/coverage/generate-tests.sh.**" else empty end),
+        (if .stale then "**catalog.json records a different expectation: run tests/catalog/generate.sh.**" else empty end),
         (.result.attempts | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
         (.reasons | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
       if [ -s "$tmp/$i.steps" ]; then

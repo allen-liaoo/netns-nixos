@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "coverage.schema.json",
   "title": "Option coverage",
-  "description": "What the website reads: tests.json joined with one results.json, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI, not committed.",
+  "description": "What the website reads: catalog.json joined with one results.json, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI, not committed.",
   "type": "object",
   "required": [
     "version",
@@ -24,13 +24,13 @@
       "type": "string"
     },
     "adjustments": {
-      "$ref": "tests.schema.json#/properties/adjustments"
+      "$ref": "catalog.schema.json#/properties/adjustments"
     },
     "cases": {
-      "description": "Every case, with what tests.json and results.json say about it (minus its option lists, which are inverted into `options`).",
+      "description": "Every case, with what catalog.json and results.json say about it (minus its option lists, which are inverted into `options`).",
       "type": "object",
       "propertyNames": {
-        "$ref": "tests.schema.json#/$defs/caseId"
+        "$ref": "catalog.schema.json#/$defs/caseId"
       },
       "additionalProperties": {
         "type": "object",
@@ -44,25 +44,25 @@
         "additionalProperties": false,
         "properties": {
           "type": {
-            "$ref": "tests.schema.json#/$defs/case/properties/type"
+            "$ref": "catalog.schema.json#/$defs/case/properties/type"
           },
           "repo": {
-            "$ref": "tests.schema.json#/$defs/repo"
+            "$ref": "catalog.schema.json#/$defs/repo"
           },
           "files": {
-            "$ref": "tests.schema.json#/$defs/case/properties/files"
+            "$ref": "catalog.schema.json#/$defs/case/properties/files"
           },
           "upstreamAttr": {
             "type": "string"
           },
           "adjustments": {
-            "$ref": "tests.schema.json#/$defs/case/properties/adjustments"
+            "$ref": "catalog.schema.json#/$defs/case/properties/adjustments"
           },
           "expected": {
-            "$ref": "results.schema.json#/$defs/result/properties/expected"
+            "$ref": "catalog.schema.json#/$defs/case/properties/expected"
           },
           "reasons": {
-            "$ref": "results.schema.json#/$defs/result/properties/reasons"
+            "$ref": "catalog.schema.json#/$defs/case/properties/reasons"
           },
           "outcome": {
             "$ref": "results.schema.json#/$defs/result/properties/outcome"
@@ -101,7 +101,7 @@
     "optionIndex": {
       "type": "object",
       "propertyNames": {
-        "$ref": "tests.schema.json#/$defs/optionPath"
+        "$ref": "catalog.schema.json#/$defs/optionPath"
       },
       "additionalProperties": {
         "$ref": "#/$defs/option"
@@ -147,7 +147,7 @@
           "description": "Ids of the cases that set this option; look them up in `cases` for type, expectation, outcome and the adjustments they ran with (an option credited by a case with adjustments works with those workarounds). Empty: no case sets it.",
           "type": "array",
           "items": {
-            "$ref": "tests.schema.json#/$defs/caseId"
+            "$ref": "catalog.schema.json#/$defs/caseId"
           },
           "uniqueItems": true
         }

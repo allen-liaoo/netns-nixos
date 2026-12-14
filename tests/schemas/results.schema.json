@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "results.schema.json",
   "title": "Test run results",
-  "description": "One CI run: what each case did. What it was expected to do is in tests.json (tests.schema.json), which the run checks it agrees with. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
+  "description": "One CI run: what each case did. What it was expected to do is in catalog.json (catalog.schema.json), which the run checks it agrees with. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
   "type": "object",
   "required": ["version", "revisions", "system", "cases"],
   "additionalProperties": false,
@@ -22,7 +22,7 @@
     "finished": { "type": "string", "format": "date-time" },
     "cases": {
       "type": "object",
-      "propertyNames": { "$ref": "tests.schema.json#/$defs/caseId" },
+      "propertyNames": { "$ref": "catalog.schema.json#/$defs/caseId" },
       "additionalProperties": { "$ref": "#/$defs/result" }
     }
   },

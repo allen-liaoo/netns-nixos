@@ -1,0 +1,38 @@
+# The committed test case catalog matches a fresh generation. See
+# docs/internals.md, "Coverage".
+name: catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.nix"
+      - flake.lock
+      - tests/catalog/**
+      - tests/catalog.json
+      - tests/schemas/catalog.schema.json
+      - .github/workflows/catalog.yml
+  pull_request:
+    paths:
+      - "**.nix"
+      - flake.lock
+      - tests/catalog/**
+      - tests/catalog.json
+      - tests/schemas/catalog.schema.json
+      - .github/workflows/catalog.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-json:
+    name: catalog.json is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: tests/catalog/generate.sh
+      - run: |
+          git diff --exit-code tests/catalog.json \
+            || { echo "::error::tests/catalog.json is stale: run tests/catalog/generate.sh"; exit 1; }

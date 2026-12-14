@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "tests.schema.json",
+  "$id": "catalog.schema.json",
   "title": "Test case catalog",
   "description": "Every test case that counts toward coverage, the options its configuration sets, and whether it's expected to pass. Generated from tests/upstream/files.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
   "type": "object",

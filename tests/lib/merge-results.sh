@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Merges results files (../coverage/results.schema.json) from the same
+# Merges results files (../schemas/results.schema.json) from the same
 # revisions and system, such as run-set.sh's per set, into one.
 #
 # Usage: tests/lib/merge-results.sh <out.json> <results.json>...
