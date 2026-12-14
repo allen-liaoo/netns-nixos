@@ -10,6 +10,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Monthly, so the coverage data always has results to read (artifacts
+  # expire after 90 days).
+  schedule:
+    - cron: "0 4 1 * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

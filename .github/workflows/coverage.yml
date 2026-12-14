@@ -1,0 +1,72 @@
+# coverage.json (docs/internals.md, "Coverage"): the catalog at main's head
+# joined with each suite's latest results on main. Runs whenever a suite's
+# workflow finishes on main. A suite that was skipped (nothing it depends on
+# changed) keeps its last results: they come from the newest results-<suite>
+# artifact on main, which the suites' monthly scheduled run keeps from
+# expiring.
+name: coverage
+
+on:
+  workflow_run:
+    workflows: [netns, netns-extras, upstream]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# A later run reads the same artifacts or newer ones.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  coverage:
+    # Not a pull request from a fork whose branch is named main.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Download each suite's latest results on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          suites=$(nix eval --raw .#legacyPackages.x86_64-linux.testSuites \
+            --apply 's: builtins.concatStringsSep " " (builtins.attrNames s)')
+          for suite in $suites; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=results-$suite&per_page=100" --jq '
+              [.artifacts[] | select((.expired | not)
+                and .workflow_run.head_branch == "main"
+                and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+              | sort_by(.created_at) | last | .workflow_run.id // empty')
+            if [ -z "$run" ]; then
+              echo "::warning title=$suite::no results on main: its cases have no outcome"
+              continue
+            fi
+            gh run download "$run" --name "results-$suite" --dir "results/$suite"
+            # Results from before a change to their schema can't be read;
+            # the suite's next run replaces them.
+            for f in "results/$suite"/*.json; do
+              if ! nix run --inputs-from . nixpkgs#check-jsonschema -- --base-uri "file://$PWD/tests/schemas/" \
+                --schemafile tests/schemas/results.schema.json "$f"; then
+                echo "::warning title=$suite::its latest results on main don't match results.schema.json: its cases have no outcome"
+                rm "$f"
+              fi
+            done
+          done
+      - name: Generate coverage.json
+        run: |
+          shopt -s nullglob
+          tests/coverage/generate.sh coverage.json results/*/*.json
+          nix run --inputs-from . nixpkgs#jq -- -r '
+            "| Suite | Commit | Finished |", "|---|---|---|",
+            (.suites | to_entries[] | "| \(.key) | \(.value.revisions["netns-nixos"][:12]) | \(.value.finished // "") |")
+          ' coverage.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.json
+          retention-days: 90
