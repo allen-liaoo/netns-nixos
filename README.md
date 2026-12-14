@@ -1,5 +1,4 @@
 # netns-nixos
-
 Declarative Linux network namespaces for NixOS, configured with NixOS's own networking options.
 
 ```nix
@@ -193,6 +192,9 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 
 
 ## Status
+[![upstream](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml)
+[![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
+[![netns-extras](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml)
 
 Verified so far:
 
