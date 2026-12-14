@@ -4,10 +4,15 @@
   "title": "Test run results",
   "description": "One CI run: what each case did. What it was expected to do is in catalog.json (catalog.schema.json), which the run checks it agrees with. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
   "type": "object",
-  "required": ["version", "revisions", "system", "cases"],
+  "required": ["version", "suite", "revisions", "system", "cases"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1 },
+    "suite": {
+      "description": "The test suite the cases belong to (tests/sets.nix). A suite runs as a whole, at one commit.",
+      "type": "string",
+      "examples": ["netns", "upstream"]
+    },
     "revisions": {
       "description": "Commits the run used. Links to a case's files are built from these.",
       "type": "object",

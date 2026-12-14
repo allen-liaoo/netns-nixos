@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Merges results files (../schemas/results.schema.json) from the same
-# revisions and system, such as run-set.sh's per set, into one.
+# Merges results files (../schemas/results.schema.json) of one suite, from
+# the same revisions and system, such as run-set.sh's per set, into one.
 #
 # Usage: tests/lib/merge-results.sh <out.json> <results.json>...
 set -euo pipefail
@@ -15,8 +15,8 @@ command -v jq >/dev/null || exec nix shell --inputs-from "$repo" nixpkgs#jq -c "
 out=$1
 shift
 jq -s '
-  if (map([.revisions, .system]) | unique | length) > 1 then
-    error("results from different revisions or systems")
+  if (map([.suite, .revisions, .system]) | unique | length) > 1 then
+    error("results from different suites, revisions or systems")
   else
     .[0] + { finished: (map(.finished) | max), cases: (map(.cases) | add) }
   end' "$@" >"$out"

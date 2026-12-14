@@ -211,8 +211,8 @@ unexpected=$(jq '[.[] | select(.ok | not)] | length' <<<"$all")
 
 nixpkgs=$(jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked.rev' "$repo/flake.lock")
 jq --arg rev "$(git -C "$repo" rev-parse HEAD)" --arg nixpkgs "$nixpkgs" \
-  --arg system "$SYSTEM" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
-    { version: 1,
+  --arg suite "$suite" --arg system "$SYSTEM" --arg finished "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    { version: 1, suite: $suite,
       revisions: { "netns-nixos": $rev, nixpkgs: $nixpkgs },
       system: $system, finished: $finished,
       cases: (map({ key: .id, value: .result }) | from_entries) }' <<<"$all" >"$results"

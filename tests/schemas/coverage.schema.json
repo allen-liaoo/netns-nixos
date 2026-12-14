@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "coverage.schema.json",
   "title": "Option coverage",
-  "description": "catalog.json joined with one run's results, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI (tests/coverage/generate.sh), not committed.",
+  "description": "catalog.json joined with each suite's latest results, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Suites run at different commits (a suite whose files didn't change isn't rerun), so each suite records its own. Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI (tests/coverage/generate.sh), not committed.",
   "type": "object",
   "required": [
     "version",
     "revisions",
     "system",
+    "suites",
     "adjustments",
     "cases",
     "options"
@@ -18,10 +19,30 @@
       "const": 1
     },
     "revisions": {
+      "description": "The commits whose catalog.json this is. Results may be older: see `suites`.",
       "$ref": "results.schema.json#/properties/revisions"
     },
     "system": {
       "type": "string"
+    },
+    "suites": {
+      "description": "Each suite whose results are included: the commits it last ran at, and when it finished. A suite missing here has no results, so its cases have no outcome.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "revisions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revisions": {
+            "$ref": "results.schema.json#/properties/revisions"
+          },
+          "finished": {
+            "$ref": "results.schema.json#/properties/finished"
+          }
+        }
+      }
     },
     "adjustments": {
       "$ref": "catalog.schema.json#/properties/adjustments"
@@ -39,6 +60,14 @@
           "repo",
           "files"
         ],
+        "dependentRequired": {
+          "outcome": [
+            "suite"
+          ],
+          "suite": [
+            "outcome"
+          ]
+        },
         "additionalProperties": false,
         "properties": {
           "type": {
@@ -63,8 +92,12 @@
           "reasons": {
             "$ref": "catalog.schema.json#/$defs/case/properties/reasons"
           },
+          "suite": {
+            "description": "The suite whose results hold this case's outcome; look it up in `suites` for when it ran. Absent exactly when outcome is.",
+            "type": "string"
+          },
           "outcome": {
-            "description": "As in results.json: absent if the run has no result for the case (it isn't triaged, or its suite didn't run).",
+            "description": "As in results.json: absent if no suite's results have the case (it isn't triaged, or its suite has no results).",
             "$ref": "results.schema.json#/$defs/result/properties/outcome"
           },
           "attempts": {
