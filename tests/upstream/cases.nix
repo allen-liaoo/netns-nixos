@@ -32,16 +32,21 @@ in
     adjust = [
       a.host-users
       a.host-firewall
+      a.firewall-not-required
     ];
   };
   firewall-firewalld = h.fail {
-    adjust = [ a.host-users ];
+    adjust = [
+      a.host-users
+      a.firewall-not-required
+    ];
     because = h.unsupported;
   };
   firewall-nftables = h.pass {
     adjust = [
       a.host-users
       a.host-firewall
+      a.firewall-not-required
     ];
   };
 
@@ -68,11 +73,16 @@ in
 
   # nixos/tests/nat.nix
   nat = {
-    firewall = h.pass { adjust = [ a.host-tools ]; };
+    firewall = h.pass {
+      adjust = [
+        a.host-tools
+        a.firewall-not-required
+      ];
+    };
     standalone = h.pass { adjust = [ a.host-tools ]; };
     nftables = {
-      firewall = h.pass { };
-      standalone = h.pass { };
+      firewall = h.pass { adjust = [ a.firewall-not-required ]; };
+      standalone = h.pass { adjust = [ a.firewall-not-required ]; };
     };
   };
 

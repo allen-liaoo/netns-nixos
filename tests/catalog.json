@@ -1,5 +1,9 @@
 {
   "adjustments": {
+    "firewall-not-required": {
+      "description": "Lets services attached to the namespace keep running when its firewall stops (networking.namespaces.<name>.requireFirewall = false), as services on a host do. The test stops the firewall and goes on using the machine.",
+      "kind": "namespace-option"
+    },
     "host-firewall": {
       "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's installed by the host's firewall, and picks iptables or nftables from the host's systemd units (firewall.service or nftables.service), so run in the namespace, it only works when the host's firewall uses the namespace's backend. The namespace's firewall itself works with any host firewall, or none.",
       "kind": "host-requirement"
@@ -128,6 +132,7 @@
     },
     "upstream/firewall": {
       "adjustments": [
+        "firewall-not-required",
         "host-firewall",
         "host-users"
       ],
@@ -158,6 +163,7 @@
     },
     "upstream/firewall-firewalld": {
       "adjustments": [
+        "firewall-not-required",
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
@@ -190,6 +196,7 @@
     },
     "upstream/firewall-nftables": {
       "adjustments": [
+        "firewall-not-required",
         "host-firewall",
         "host-users"
       ],
@@ -457,6 +464,7 @@
     },
     "upstream/nat.firewall": {
       "adjustments": [
+        "firewall-not-required",
         "host-tools"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.firewall",
@@ -494,7 +502,9 @@
       "upstreamAttr": "nat.firewall"
     },
     "upstream/nat.nftables.firewall": {
-      "adjustments": [],
+      "adjustments": [
+        "firewall-not-required"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.nftables.firewall",
       "expected": "pass",
       "files": [
@@ -530,7 +540,9 @@
       "upstreamAttr": "nat.nftables.firewall"
     },
     "upstream/nat.nftables.standalone": {
-      "adjustments": [],
+      "adjustments": [
+        "firewall-not-required"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.nftables.standalone",
       "expected": "pass",
       "files": [

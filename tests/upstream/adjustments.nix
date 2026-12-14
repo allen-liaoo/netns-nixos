@@ -11,8 +11,8 @@
 #     applies and which arguments it gets.
 #   description: shown to users with the coverage of every case that runs
 #     with it, so it says what a user has to do.
-#   the kind's own fields: `action`, a NixOS module, or `nics`, a list of
-#     interface names.
+#   the kind's own fields: `action`, a NixOS module; `nics`, a list of
+#     interface names; or `options`, networking.namespaces.<name> settings.
 #
 # A case lists an adjustment only where, without it, the case fails or the
 # module reports it unsupported, so the record means "needed"; rerunning a
@@ -20,7 +20,7 @@
 # failures get them too, so their reasons show only what makes them fail.
 #
 # The harness reads `place`: an adjustment placed by its kind, as
-# { host ? <module>, nics ? [ <name> ] }.
+# { host ? <module>, nics ? [ <name> ], namespace ? <settings> }.
 { lib }:
 let
   harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
@@ -37,6 +37,10 @@ let
     # users list in networking.namespaces.<name>.interfaces like any NIC. The
     # harness moves them into the namespace with the test NICs.
     namespace-nics = adj: { inherit (adj) nics; };
+
+    # Settings of the namespace itself (networking.namespaces.<name>) that
+    # users choose, where the default doesn't fit what the test does.
+    namespace-option = adj: { namespace = adj.options; };
   };
 
   adjustments = lib.mapAttrs (name: a: a // { inherit name; }) {
@@ -118,6 +122,22 @@ let
             lib.attrValues config.networking.namespaces
           );
         };
+    };
+
+    firewall-not-required = {
+      kind = "namespace-option";
+      # The test script stops the namespace's firewall (firewall.nix:
+      # stop_job; nat.nix: systemctl stop firewall or nftables) and keeps
+      # driving the machine. Its test shell is attached to the namespace, so
+      # with the firewall required, it stops too, and the test hangs.
+      description = ''
+        Lets services attached to the namespace keep running when its firewall stops
+        (networking.namespaces.<name>.requireFirewall = false), as services on a host do. The test
+        stops the firewall and goes on using the machine.
+      '';
+      options = {
+        requireFirewall = false;
+      };
     };
 
     move-eth0 = {

@@ -129,13 +129,6 @@ let
         systemd.services.backdoor.networkNamespace = ns;
       };
 
-      # Attached services (the test shell, attachServices) keep running when
-      # the namespace's firewall stops, as on a host: tests stop the firewall
-      # (stop_job("firewall")) and keep driving the machine and its servers.
-      firewallNotRequired = {
-        networking.namespaces.${ns}.requireFirewall = false;
-      };
-
       # The node's own non-networking services (httpd, kea on a router, ...)
       # run on the host, attached to the namespace. Read from the namespace
       # in use, so a specialisation attaches its own.
@@ -151,14 +144,18 @@ let
         };
 
       # The test's adjustments (adjustments.nix), workarounds users are told
-      # about: host config, and NICs to move besides the test NICs.
+      # about: host config, NICs to move besides the test NICs, and settings
+      # of the namespace.
       adjustments =
         let
           placed = map adjustments.place adjust;
         in
         {
           imports = lib.catAttrs "host" placed;
-          networking.namespaces.${ns}.interfaces = lib.concatLists (lib.catAttrs "nics" placed);
+          networking.namespaces.${ns} = lib.mkMerge (
+            [ { interfaces = lib.concatLists (lib.catAttrs "nics" placed); } ]
+            ++ lib.catAttrs "namespace" placed
+          );
         };
     };
 
