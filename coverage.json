@@ -27,6 +27,12 @@
   },
   "cases": {
     "eval/netns-eval": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 11
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/eval/default.nix",
@@ -37,7 +43,9 @@
         "tests/netns/eval/attach.nix",
         "tests/netns/eval/warnings.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "eval"
     },
     "eval/netns-extras-eval": {
@@ -1150,19 +1158,35 @@
       "upstreamAttr": "wpa_supplicant.saeOnly"
     },
     "vm/netns-containers": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 60
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/containers.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-dns": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 46
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/dns.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-extras-port-forwards": {
@@ -1182,43 +1206,83 @@
       "type": "vm"
     },
     "vm/netns-firewall": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 38
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/firewall.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-lifecycle": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 52
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/lifecycle.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-sockets": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 32
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/sockets.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-tuntap": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 35
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/tuntap.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-wireguard": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 61
+        }
+      ],
       "expected": "pass",
       "files": [
         "tests/netns/vm/wireguard.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     }
   },
@@ -7791,6 +7855,13 @@
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
+    "netns": {
+      "finished": "2026-12-14T21:04:22Z",
+      "revisions": {
+        "netns-nixos": "69df9c175840882ab827cce79d0b6512cfd8d64f",
+        "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
+      }
+    },
     "netns-extras": {
       "finished": "2026-12-14T21:02:26Z",
       "revisions": {
