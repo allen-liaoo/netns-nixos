@@ -178,7 +178,7 @@ $ tests/lib/run-set.sh upstream nat
 
 `tests/lib/run-set.sh` builds a set's cases (`JOBS` at a time, 2 by default), compares each outcome with what was expected, and writes the set's results (`tests/coverage/results.schema.json`). It also lists each case's steps, each passed (✓) or failed (✗): an eval check's tests (`steps` on the check, from `tests/lib/eval.nix`), or a VM test's subtests, read from the test driver's log. A case expected to fail is built through `testBuildFailure`, so it fails the run only if it passes. `tests/lib/merge-results.sh` merges sets' results into one file.
 
-CI has a workflow per suite (`.github/workflows/<suite>.yml`, all through `suite.yml`), with a job per set and each case a collapsible group in its log. The step summary lists the sets, with their cases collapsible under them, and the suite's last job uploads its merged results. A suite only runs when something it depends on changes (its workflow lists the paths). Otherwise its jobs are skipped, and its last job, named after the suite, still reports, so it can be a required check. `tests.json` is checked by its own workflow.
+CI has a workflow per suite (`.github/workflows/<suite>.yml`, all through `suite.yml`): a `plan` job, a job per set, and the suite's own job. Each case is a collapsible group in its set's log, with its steps at the top. The step summary lists the sets, with their cases and steps collapsible under them, and the suite's last job uploads its merged results. A suite only runs when something it depends on changes (its workflow lists the paths). Otherwise its jobs are skipped, and its last job, named after the suite, still reports, so it can be a required check. `tests.json` is checked by its own workflow.
 
 ## Coverage
 

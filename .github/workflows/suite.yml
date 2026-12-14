@@ -25,10 +25,12 @@ permissions:
   contents: read
 
 jobs:
-  changes:
+  # Whether the suite runs (what it depends on changed), and its sets.
+  plan:
     runs-on: ubuntu-latest
     outputs:
-      run: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.suite == 'true' }}
+      run: ${{ steps.run.outputs.run }}
+      sets: ${{ steps.sets.outputs.sets }}
     steps:
       - uses: actions/checkout@v7
       - name: Write the path filter
@@ -44,29 +46,25 @@ jobs:
         uses: dorny/paths-filter@v4
         with:
           filters: ${{ runner.temp }}/filters.yml
-
-  sets:
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      sets: ${{ steps.sets.outputs.sets }}
-    steps:
-      - uses: actions/checkout@v7
+      - id: run
+        run: echo "run=${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.suite == 'true' }}" >> "$GITHUB_OUTPUT"
       - uses: cachix/install-nix-action@v32
+        if: steps.run.outputs.run == 'true'
       - id: sets
+        if: steps.run.outputs.run == 'true'
         run: |
           echo "sets=$(nix eval --json '.#legacyPackages.x86_64-linux.testSuites.${{ inputs.suite }}' \
             --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
 
   set:
     name: ${{ matrix.set }}
-    needs: sets
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(needs.sets.outputs.sets) }}
+        set: ${{ fromJSON(needs.plan.outputs.sets) }}
     steps:
       # GitHub's x86_64 Linux runners have KVM, but it's root-only by default.
       - name: Allow access to /dev/kvm
@@ -99,25 +97,25 @@ jobs:
   # The suite's status, and its results merged into one file.
   results:
     name: ${{ inputs.suite }}
-    needs: [changes, sets, set]
+    needs: [plan, set]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Skipped
-        if: needs.changes.result == 'success' && needs.changes.outputs.run != 'true'
+        if: needs.plan.result == 'success' && needs.plan.outputs.run != 'true'
         run: echo "Nothing ${{ inputs.suite }} depends on changed, so it didn't run." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
-        if: needs.changes.outputs.run == 'true'
+        if: needs.plan.outputs.run == 'true'
       - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.run == 'true'
-        # No sets ran if listing them failed; the last step reports that.
+        if: needs.plan.outputs.run == 'true'
+        # No set ran if one of them couldn't start; the last step reports that.
         continue-on-error: true
         with:
           pattern: results-${{ inputs.suite }}-*
           path: results
           merge-multiple: true
       - name: Merge the results
-        if: needs.changes.outputs.run == 'true'
+        if: needs.plan.outputs.run == 'true'
         run: |
           shopt -s nullglob
           files=(results/*.json)
@@ -125,14 +123,13 @@ jobs:
             tests/lib/merge-results.sh 'results-${{ inputs.suite }}.json' "${files[@]}"
           fi
       - uses: actions/upload-artifact@v7
-        if: needs.changes.outputs.run == 'true'
+        if: needs.plan.outputs.run == 'true'
         with:
           name: results-${{ inputs.suite }}
           path: results-${{ inputs.suite }}.json
           if-no-files-found: ignore
       - name: Fail if a set failed
         if: >-
-          needs.changes.result != 'success'
-          || (needs.changes.outputs.run == 'true'
-              && (needs.sets.result != 'success' || needs.set.result != 'success'))
+          needs.plan.result != 'success'
+          || (needs.plan.outputs.run == 'true' && needs.set.result != 'success')
         run: exit 1
