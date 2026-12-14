@@ -154,7 +154,9 @@
       "upstreamAttr": "firewall"
     },
     "upstream/firewall-firewalld": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
       "files": [
         "nixos/tests/firewall.nix"
@@ -209,7 +211,9 @@
       "upstreamAttr": "firewall-nftables"
     },
     "upstream/hostname.explicitDomain": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.hostname.explicitDomain",
       "files": [
         "nixos/tests/hostname.nix"
@@ -226,7 +230,9 @@
       "upstreamAttr": "hostname.explicitDomain"
     },
     "upstream/hostname.noExplicitDomain": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.hostname.noExplicitDomain",
       "files": [
         "nixos/tests/hostname.nix"
@@ -1636,7 +1642,9 @@
       "upstreamAttr": "networking.scripted.dhcpDefault"
     },
     "upstream/networking.scripted.dhcpHostname": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpHostname",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
@@ -1726,7 +1734,9 @@
       "upstreamAttr": "networking.scripted.dhcpReadGroup"
     },
     "upstream/networking.scripted.dhcpSimple": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpSimple",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
@@ -2267,7 +2277,9 @@
       "upstreamAttr": "networking.scripted.vlan-ping"
     },
     "upstream/networking.scripted.wlanInterface": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.wlanInterface",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
@@ -2285,7 +2297,9 @@
       "upstreamAttr": "networking.scripted.wlanInterface"
     },
     "upstream/networkingProxy": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networkingProxy",
       "files": [
         "nixos/tests/networking-proxy.nix",

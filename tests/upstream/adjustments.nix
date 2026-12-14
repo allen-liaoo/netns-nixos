@@ -43,17 +43,25 @@ let
       # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
       # module reports the configuration unsupported. The scripted DHCP cases
       # and macvlan need its lease; the rest only run it, through NixOS's
-      # default useDHCP.
+      # default useDHCP. Expected failures get it too, so their reasons show
+      # only what makes them fail.
       cases = [
         "firewall"
+        "firewall-firewalld"
         "firewall-nftables"
+        "hostname.explicitDomain"
+        "hostname.noExplicitDomain"
         "ipv6"
         "networking.scripted.dhcpDefault"
+        "networking.scripted.dhcpHostname"
         "networking.scripted.dhcpOneIf"
         "networking.scripted.dhcpReadGroup"
+        "networking.scripted.dhcpSimple"
         "networking.scripted.macvlan"
         "networking.scripted.naughtyInterfaceNames"
         "networking.scripted.privacy"
+        "networking.scripted.wlanInterface"
+        "networkingProxy"
       ];
       description = ''
         Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in
