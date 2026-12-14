@@ -6,7 +6,9 @@
 # cases the same way. The cases are the upstream ones in the coverage
 # catalog, ../coverage/tests.json, which maps files.nix to them (see
 # ../coverage/tests.nix). A triaged case is expected to pass unless the
-# module reports it unsupported, or it's in known-failures.nix.
+# module warns about its configuration (`unsupported`), or it's in
+# known-failures.nix. Warnings known-passes.nix lists for the case don't
+# count: they're about configuration the test doesn't check.
 {
   pkgs,
   lib,
@@ -15,6 +17,7 @@
 let
   inNamespace = import ./harness.nix { inherit pkgs lib netnsModule; };
   knownFailures = import ./known-failures.nix;
+  knownPasses = import ./known-passes.nix;
 
   ids = map (c: c.upstreamAttr) (
     lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../coverage/tests.json).cases)
@@ -35,11 +38,20 @@ let
     let
       path = lib.splitString "." id;
       r = inNamespace id (lib.getAttrFromPath path pkgs.nixosTests);
+      ignored = (knownPasses.${id} or { ignoredWarnings = [ ]; }).ignoredWarnings;
+      isIgnored = w: lib.any (p: lib.hasPrefix p w) ignored;
+      stale = lib.filter (p: !lib.any (lib.hasPrefix p) r.unsupported) ignored;
     in
     r
     // {
       inherit path;
-      unsupported = r.unsupported ++ lib.optional (knownFailures ? ${id}) knownFailures.${id};
+      unsupported =
+        lib.throwIf (stale != [ ])
+          "known-passes.nix: ${id} no longer gets these ignoredWarnings; remove them: ${lib.concatStringsSep "; " stale}"
+          (
+            lib.filter (w: !isIgnored w) r.unsupported
+            ++ lib.optional (knownFailures ? ${id}) knownFailures.${id}.reason
+          );
     }
   );
 
