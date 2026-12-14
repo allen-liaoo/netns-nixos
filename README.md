@@ -206,7 +206,7 @@ Verified so far:
 - [tests/netns/vm/tuntap.nix](tests/netns/vm/tuntap.nix): tun and tap interfaces are created in the namespace with their type, owner and address, and a host interface with the same name doesn't start the namespace again.
 - [tests/extras/eval](tests/extras/eval/default.nix): each port forward that can't work fails evaluation with its own message, and configures nothing.
 - [tests/extras/vm/port-forwards.nix](tests/extras/vm/port-forwards.nix): a LAN client reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one routed back by the namespace. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only.
-- [tests/upstream](tests/upstream/default.nix): 19 cases of upstream's scripted networking VM tests pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
+- [tests/upstream](tests/upstream/default.nix): 29 cases of upstream's networking VM tests (scripted networking, NAT, firewall, IPv6) pass with the node's networking inside a namespace ([docs/internals.md](docs/internals.md#upstream-tests)). The others are expected failures, each with its reasons.
 
 ## Roadmap
 
