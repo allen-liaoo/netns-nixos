@@ -1,23 +1,26 @@
-import json
-import re
-from typing import Any
+# Every top-level name here is private (_netns_*), so it can't collide with
+# what the test script defines or imports (the driver's linter rejects a
+# redefinition, F811).
+import json as _netns_json
+import re as _netns_re
+from typing import Any as _NetnsAny
 
-_netns_maps: dict[str, dict[str, str]] = json.loads(r"""@targets@""")
+_netns_maps: dict[str, dict[str, str]] = _netns_json.loads(r"""@targets@""")
 
 
-def _netns_wrap(m: Any) -> None:
+def _netns_wrap(m: _NetnsAny) -> None:
     table: dict[str, str] = _netns_maps.get(m.name, {})
     if not table:
         return
-    pat = re.compile("|".join(re.escape(k) for k in sorted(table, key=len, reverse=True)))
+    pat = _netns_re.compile("|".join(_netns_re.escape(k) for k in sorted(table, key=len, reverse=True)))
     orig = m._execute
 
-    def _execute(command: str, *args: Any, **kwargs: Any) -> Any:
+    def _execute(command: str, *args: _NetnsAny, **kwargs: _NetnsAny) -> _NetnsAny:
         return orig(pat.sub(lambda x: table[x.group(0)], command), *args, **kwargs)
 
     setattr(m, "_execute", _execute)
 
 
-for _m in machines:
-    _netns_wrap(_m)
+for _netns_m in machines:
+    _netns_wrap(_netns_m)
 
