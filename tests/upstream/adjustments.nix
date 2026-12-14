@@ -33,9 +33,14 @@ let
     host-users = {
       kind = "host-requirement";
       # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
-      # module reports the configuration unsupported. naughtyInterfaceNames
-      # and privacy only run it; the others need its lease.
+      # module reports the configuration unsupported. The scripted DHCP cases
+      # and macvlan need its lease; the rest only run it, through NixOS's
+      # default useDHCP.
       cases = [
+        "firewall"
+        "firewall-firewalld"
+        "firewall-nftables"
+        "ipv6"
         "networking.scripted.dhcpDefault"
         "networking.scripted.dhcpOneIf"
         "networking.scripted.dhcpReadGroup"

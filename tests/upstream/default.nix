@@ -27,7 +27,12 @@ let
   # ../../docs/internals.md), by id or id prefix. Only these are sorted into
   # `passing` and `expectedFailures`, so CI runs only these: an untriaged
   # case the module doesn't report unsupported may still fail.
-  triaged = [ "networking.scripted" ];
+  triaged = [
+    "hostname"
+    "ipv6"
+    "networking.scripted"
+    "networkingProxy"
+  ];
   isTriaged = id: lib.any (p: id == p || lib.hasPrefix "${p}." id) triaged;
 
   # Seconds. Passing cases take 30-60 s, including boot.

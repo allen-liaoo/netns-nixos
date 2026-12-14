@@ -64,6 +64,7 @@
           "networking.nat.externalInterface",
           "networking.nat.internalInterfaces",
           "networking.nftables.enable",
+          "networking.proxy.default",
           "networking.wireguard.interfaces",
           "networking.wireguard.interfaces.<name>.ips",
           "networking.wireguard.interfaces.<name>.peers",
@@ -112,7 +113,9 @@
       "upstreamAttr": "containers-macvlans"
     },
     "upstream/firewall": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall",
       "files": [
         "nixos/tests/firewall.nix"
@@ -138,7 +141,9 @@
       "upstreamAttr": "firewall"
     },
     "upstream/firewall-firewalld": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
       "files": [
         "nixos/tests/firewall.nix"
@@ -164,7 +169,9 @@
       "upstreamAttr": "firewall-firewalld"
     },
     "upstream/firewall-nftables": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-nftables",
       "files": [
         "nixos/tests/firewall.nix"
@@ -328,7 +335,9 @@
       "upstreamAttr": "ifstate.wireguard"
     },
     "upstream/ipv6": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ipv6",
       "files": [
         "nixos/tests/ipv6.nix"
