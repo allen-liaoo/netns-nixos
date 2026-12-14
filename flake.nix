@@ -5,18 +5,12 @@
     # Only used by the checks and tests. The module itself runs against the importing
     # system's nixpkgs (through modulesPath), so it needs no nixpkgs pin.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    # Only used by CI, to turn the checks into a GitHub Actions job matrix.
-    nix-github-actions = {
-      url = "github:nix-community/nix-github-actions";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      nix-github-actions,
     }:
     let
       inherit (nixpkgs) lib;
@@ -70,17 +64,6 @@
             );
         }
       );
-
-      # One CI job per x86_64-linux check. (GitHub's arm64 runners have no
-      # KVM, so aarch64's VM tests aren't run there.)
-      githubActions = nix-github-actions.lib.mkGithubMatrix {
-        # Not upstream: evaluating every upstream case at once needs
-        # more memory than a CI runner has. CI builds the cases one by one
-        # instead (tests/lib/build-upstream.sh).
-        checks = lib.mapAttrs (_: c: removeAttrs c [ "upstream" ]) (
-          lib.getAttrs [ "x86_64-linux" ] self.checks
-        );
-      };
 
       # Upstream NixOS VM tests run inside a namespace, including expected
       # failures (which can take hours), e.g.

@@ -1,0 +1,138 @@
+# Runs one test suite (tests/sets.nix): a job per set, each case a
+# collapsible group in its log (tests/lib/run-set.sh). Called by the suites'
+# own workflows (netns.yml, ...), which say which paths the suite depends on.
+#
+# A suite whose paths didn't change is skipped, but its last job (named
+# after the suite) still reports, so it can be a required check.
+name: suite
+
+on:
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
+      paths:
+        description: Globs, one per line, of the files the suite depends on
+        type: string
+        required: true
+      jobs:
+        description: Cases built at once in a set's job
+        type: number
+        default: 2
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.suite == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the path filter
+        env:
+          PATHS: ${{ inputs.paths }}
+        run: |
+          {
+            echo 'suite:'
+            printf '%s\n' "$PATHS" | sed '/^$/d; s/.*/  - "&"/'
+          } > "$RUNNER_TEMP/filters.yml"
+      - id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: ${{ runner.temp }}/filters.yml
+
+  sets:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      sets: ${{ steps.sets.outputs.sets }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - id: sets
+        run: |
+          echo "sets=$(nix eval --json '.#legacyPackages.x86_64-linux.testSuites.${{ inputs.suite }}' \
+            --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
+
+  set:
+    name: ${{ matrix.set }}
+    needs: sets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.sets.outputs.sets) }}
+    steps:
+      # GitHub's x86_64 Linux runners have KVM, but it's root-only by default.
+      - name: Allow access to /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+      - id: name
+        env:
+          SET: ${{ matrix.set }}
+        run: echo "results=results-${{ inputs.suite }}-${SET//\//-}" >> "$GITHUB_OUTPUT"
+      - name: Run the set
+        env:
+          FLAKE: .
+          JOBS: ${{ inputs.jobs }}
+        run: tests/lib/run-set.sh '${{ inputs.suite }}' '${{ matrix.set }}' '${{ steps.name.outputs.results }}.json'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.results }}
+          path: ${{ steps.name.outputs.results }}.json
+          if-no-files-found: ignore
+
+  # The suite's status, and its results merged into one file.
+  results:
+    name: ${{ inputs.suite }}
+    needs: [changes, sets, set]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skipped
+        if: needs.changes.result == 'success' && needs.changes.outputs.run != 'true'
+        run: echo "Nothing ${{ inputs.suite }} depends on changed, so it didn't run." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.run == 'true'
+      - uses: actions/download-artifact@v8
+        if: needs.changes.outputs.run == 'true'
+        # No sets ran if listing them failed; the last step reports that.
+        continue-on-error: true
+        with:
+          pattern: results-${{ inputs.suite }}-*
+          path: results
+          merge-multiple: true
+      - name: Merge the results
+        if: needs.changes.outputs.run == 'true'
+        run: |
+          shopt -s nullglob
+          files=(results/*.json)
+          if [ ${#files[@]} -gt 0 ]; then
+            tests/lib/merge-results.sh 'results-${{ inputs.suite }}.json' "${files[@]}"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: needs.changes.outputs.run == 'true'
+        with:
+          name: results-${{ inputs.suite }}
+          path: results-${{ inputs.suite }}.json
+          if-no-files-found: ignore
+      - name: Fail if a set failed
+        if: >-
+          needs.changes.result != 'success'
+          || (needs.changes.outputs.run == 'true'
+              && (needs.sets.result != 'success' || needs.set.result != 'success'))
+        run: exit 1

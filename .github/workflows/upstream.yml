@@ -1,0 +1,38 @@
+# Upstream NixOS VM tests run in a namespace (tests/upstream), the triaged
+# cases only. One case at a time: an upstream case's evaluation alone takes
+# about 7 GB.
+name: upstream
+
+on:
+  # Other branches are checked through their pull requests, so a PR's pushes
+  # aren't checked twice.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    uses: ./.github/workflows/suite.yml
+    with:
+      suite: upstream
+      jobs: 1
+      # What the suite depends on; anything else changing skips it.
+      paths: |
+        modules/netns/**
+        tests/upstream/**
+        tests/coverage/tests.json
+        flake.nix
+        flake.lock
+        tests/lib/**
+        tests/sets.nix
+        tests/suites.nix
+        .github/workflows/suite.yml
+        .github/workflows/upstream.yml

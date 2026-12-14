@@ -168,6 +168,18 @@ Upstream nodes are changed only by **adjustments**, in `tests/upstream/adjustmen
 
 A test's subject is its assertions and the options whose behaviour they check. No rung edits a test script, weakens or skips an assertion, raises a timeout, changes the value of an option the test checks, or adjusts away something the README lists as unsupported. Once a test file's cases are worked through, its id prefix goes in `triaged`. Both directions are checked: CI builds the passing cases, and an expected failure only builds if the test fails, so building the expected failures after a fix shows which ones it now makes pass.
 
+## Running the tests
+
+The tests come in three **suites**: `netns` (`tests/netns`), `netns-extras` (`tests/extras`) and `upstream` (the triaged cases of `tests/upstream`). Each is split into **sets**: `eval` and `vm` for this repository's checks, and one per test file for upstream's (`nat`, `networking/networkd-and-scripted`, …). `tests/sets.nix` lists every set's **cases**, each with what to build and whether it's expected to pass, and the flake exposes it as `testSuites`.
+
+```console
+$ tests/lib/run-set.sh upstream nat
+```
+
+`tests/lib/run-set.sh` builds a set's cases (`JOBS` at a time, 2 by default), compares each outcome with what was expected, and writes the set's results (`tests/coverage/results.schema.json`). A case expected to fail is built through `testBuildFailure`, so it fails the run only if it passes. `tests/lib/merge-results.sh` merges sets' results into one file.
+
+CI has a workflow per suite (`.github/workflows/<suite>.yml`, all through `suite.yml`), with a job per set and each case a collapsible group in its log. The step summary lists the sets, with their cases collapsible under them, and the suite's last job uploads its merged results. A suite only runs when something it depends on changes (its workflow lists the paths). Otherwise its jobs are skipped, and its last job, named after the suite, still reports, so it can be a required check. `tests.json` is checked by its own workflow.
+
 ## Coverage
 
 `tests/coverage/tests.json` catalogs every test case that counts toward coverage, with the options its configuration sets (`tests/coverage/tests.schema.json`). It's committed, and `tests/coverage/generate-tests.sh` regenerates it; CI fails if the committed file differs, so rerun it after changing the nixpkgs pin, `tests/upstream/files.nix`, `tests/upstream/adjustments.nix` or this repository's checks. A case's id is its type and name: `upstream/<nixosTests attribute path>`, `vm/<check>` or `eval/<check>`.
