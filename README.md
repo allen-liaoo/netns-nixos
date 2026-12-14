@@ -51,11 +51,34 @@ Without flakes, import the file directly:
 
 Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/extras`), which includes this one. See [Extras](#extras).
 
+### Running services in a namespace
+
+A namespace on its own runs only its networking. To run something inside it, attach it:
+
+| Option | Attaches |
+|---|---|
+| `systemd.services.<name>.networkNamespace = "vpn"` | a service |
+| `systemd.sockets.<name>.networkNamespace = "vpn"` | a socket unit, whose sockets listen inside the namespace. The service it starts must be attached too |
+| `containers.<name>.networkNamespaceName = "vpn"` | a NixOS container |
+
+An attached service starts once the namespace is online, uses the namespace's nameservers, and stops when the namespace or its firewall stops.
+
+### Interfaces
+
+A namespace starts with only a loopback interface. It gets others in these ways:
+
+- **Veths** (`veths.<name>.peer.name`): a pair of linked interfaces, one in the namespace and the other on the host or, with `peer.namespace`, in another namespace. Configure each end's addresses where it lives.
+- **Moved interfaces** (`interfaces = [ "eth1" ]`): a host interface, such as a physical NIC, moves into the namespace when the namespace starts, and back to the host when it stops. Set its MAC address and MTU on the host (`networking.interfaces.eth1.mtu`), and its addresses in `config`.
+- **Interfaces created in `config`**: VLANs, bonds, bridges, macvlans, tunnels, WireGuard and tun/tap (`virtual = true`). They're built on interfaces in the same namespace, so a VLAN's parent must be a veth or a moved interface.
+- **WireGuard with its socket on the host**: `networking.wireguard.interfaces.<name>.interfaceNamespace = "vpn"` on the host puts the interface in the namespace, while its encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)).
+
+### Changing and stopping
+
+`nixos-rebuild switch` updates a namespace in place: the firewall reloads without restarting, and the namespace isn't recreated. `systemctl stop netns@vpn` stops everything attached to the namespace and deletes it. Virtual interfaces are destroyed with it, and moved interfaces go back to the host. A process that joined the namespace outside systemd, such as a shell from `ip netns exec`, keeps it alive until that process exits.
+
 ## How it works
 
-Each namespace's `config` is evaluated as a nested NixOS configuration, the same way `containers.<name>.config` is. The systemd services that upstream networking modules define there (`nftables`, `network-addresses-*`, `wireguard-*`, …) are redefined on the host as `netns-<name>-<service>` services. Each one gets `NetworkNamespacePath=`, and its hard-coded `/run` and `/var/lib` paths are bind-mounted per namespace. The kernel scopes netlink and `/proc/sys/net` to the caller's namespace, so upstream's scripts work unchanged.
-
-See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults, how upstream's services are copied into the namespace, the generated units and the DNS handling.
+Each namespace's `config` is evaluated as a NixOS configuration of its own, and the networking services NixOS defines there run on the host, inside the namespace, as `netns-<name>-<service>` units. See [docs/how-it-works.md](docs/how-it-works.md) for the units, the order they start in, and what an attached service gets. [docs/limitations.md](docs/limitations.md) lists what doesn't work in a namespace.
 
 ## Options
 
