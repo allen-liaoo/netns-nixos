@@ -26,6 +26,7 @@ let
             "udp"
           ];
           default = "tcp";
+          description = "Protocol of the forwarded port.";
         };
         port = mkOption {
           type = types.port;

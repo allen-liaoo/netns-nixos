@@ -24,11 +24,17 @@ let
         enable = mkOption {
           type = types.bool;
           default = true;
+          description = "Whether to create this namespace.";
         };
         name = mkOption {
           type = types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}";
           default = name;
+          defaultText = lib.literalExpression "<name>";
           readOnly = true;
+          description = ''
+            The namespace's name: its path is `/run/netns/<name>`, and its units are named
+            `netns@<name>` and `netns-<name>-*`. Taken from the attribute name.
+          '';
         };
         config = mkOption {
           type = types.deferredModule;
@@ -117,33 +123,59 @@ let
         sysctl = mkOption {
           type = types.attrsOf (types.nullOr (types.oneOf [ types.bool types.str types.int ]));
           default = { };
-          description = "Extra net.* sysctls; merged over the nested evaluation's net.* boot.kernel.sysctl.";
+          example = {
+            "net.ipv4.ip_unprivileged_port_start" = 0;
+          };
+          description = ''
+            Extra `net.*` sysctls applied inside this namespace. They take precedence over the
+            `net.*` entries of `config.boot.kernel.sysctl`. Other keys aren't per namespace and
+            are ignored.
+          '';
         };
         nameservers = mkOption {
           type = types.listOf types.str;
           readOnly = true;
           default = config.eval.config.networking.nameservers;
+          defaultText = lib.literalExpression "config.networking.nameservers";
+          description = ''
+            The namespace's nameservers, taken from `config.networking.nameservers`. Services
+            attached to the namespace resolve with them.
+          '';
         };
         interfaces = mkOption {
           type = types.listOf types.str;
           default = [ ];
           example = [ "eth1" ];
           description = ''
-            Existing root-namespace interfaces, such as physical NICs, to move into this
+            Existing host interfaces, such as physical NICs, to move into this
             namespace. Configure them in `config.networking.interfaces`. They return to the
-            root namespace when the namespace is stopped.
+            host when the namespace is stopped.
           '';
         };
         veths = mkOption {
           default = { };
-          description = "veth pairs with one end in this namespace. Configure addresses in `config.networking.interfaces`.";
+          description = ''
+            veth pairs with one end in this namespace, named by the attribute name. Configure
+            this end's addresses in `config.networking.interfaces`, and the peer's where it
+            lives.
+          '';
+          example = lib.literalExpression ''
+            { ve-vpn.peer.name = "ve-vpn-host"; }
+          '';
           type = types.attrsOf (
             types.submodule {
               options.peer = {
-                name = mkOption { type = types.str; };
+                name = mkOption {
+                  type = types.str;
+                  description = "Name of the veth's other end.";
+                };
                 namespace = mkOption {
                   type = types.nullOr types.str;
                   default = null;
+                  description = ''
+                    Namespace of the veth's other end, declared in `networking.namespaces`.
+                    `null`: the host.
+                  '';
                 };
               };
             }
@@ -156,5 +188,10 @@ in
   options.networking.namespaces = mkOption {
     type = types.attrsOf (types.submodule nsOpts);
     default = { };
+    description = ''
+      Network namespaces, each with its own interfaces, firewall and routing, configured
+      with NixOS's own networking options in `config`. Attach services to one with
+      `systemd.services.<name>.networkNamespace`.
+    '';
   };
 }
