@@ -1,12 +1,13 @@
 # Warnings for configuration with no effect, or a surprising one.
 #
-# lab: DHCP, on a host that keeps the default hostname.
+# lab: DHCP, on a host that keeps the default hostname, and the host's proxy.
 # ignored: options that have no effect in a namespace.
 # req: needs host config the host lacks: a user and groups to run a service
 # as, kernel modules (fou, wireguard) and tools (wireguard-tools).
 { lib, ... }:
 {
   module = {
+    networking.proxy.default = "http://proxy.example:3128";
     networking.namespaces.req = {
       extraHarvest = [ "req-.*" ];
       config = {
@@ -31,13 +32,17 @@
     };
     networking.namespaces.lab = {
       interfaces = [ "eth2" ];
-      config.networking.interfaces.eth2.useDHCP = true;
+      config = {
+        networking.interfaces.eth2.useDHCP = true;
+        networking.proxy.default = "http://proxy.example:3128";
+      };
     };
     networking.namespaces.ignored = {
       veths.ve-ign.peer.name = "ve-ign-host";
       config = {
         networking.interfaces.ve-ign.wakeOnLan.enable = true;
         networking.hostName = "elsewhere";
+        networking.proxy.default = "http://elsewhere.example:3128";
         systemd.network.netdevs."50-d0".netdevConfig = {
           Name = "d0";
           Kind = "dummy";
@@ -116,6 +121,13 @@
         expected = [ "ignored" ];
       };
 
+      # Proxy variables are set for login sessions, which are the host's, so
+      # only a proxy other than the host's (in ignored) is warned about.
+      testProxyWarningOnlyWhenDifferent = {
+        expr = warnedNamespaces "networking.proxy";
+        expected = [ "ignored" ];
+      };
+
       # Options that evaluate fine but have no effect in a namespace;
       # without a warning, the user wouldn't notice.
       testIgnoredOptionsWarn = {
@@ -127,6 +139,7 @@
         expected = lib.sort lib.lessThan [
           "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
           "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
+          "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
           "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
         ];
       };

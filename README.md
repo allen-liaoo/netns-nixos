@@ -155,6 +155,7 @@ See [docs/internals.md](docs/internals.md) for the nested evaluation's defaults,
 | `nameservers`, `search` | ✅ | `domain` is ignored |
 | `hosts`, `extraHosts` | 🚧 | The namespace sees the host's `/etc/hosts` |
 | `hostName` | ❌ | Belongs to the UTS namespace, so it's the host's. The namespace's DHCP can rename the host |
+| `proxy` | ❌ | Sets environment variables for login sessions, which are the host's. Set it on the host |
 | `defaultGateway`, `defaultGateway6` | ✅ | |
 | `localCommands` | ✅ | For `ip rule`, MTU and anything else without an option |
 | `wireless`, `wireless.iwd` | 🚧 | |
