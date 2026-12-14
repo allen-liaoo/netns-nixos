@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "tests.schema.json",
   "title": "Test case catalog",
-  "description": "Every test case that counts toward coverage, and the options its configuration sets. Generated from tests/upstream/files.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
+  "description": "Every test case that counts toward coverage, the options its configuration sets, and whether it's expected to pass. Generated from tests/upstream/files.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
   "type": "object",
   "required": [
     "version",
@@ -126,6 +126,21 @@
         "options": {
           "$ref": "#/$defs/options"
         },
+        "expected": {
+          "description": "Whether the case should pass, as evaluated: fail if the module's unsupported checks, a harness limit or tests/upstream/known-failures.nix gave a reason. Absent for an upstream case that isn't triaged yet, which isn't run.",
+          "enum": [
+            "pass",
+            "fail"
+          ]
+        },
+        "reasons": {
+          "description": "Why the case is expected to fail. Present exactly when expected is fail.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
         "adjustments": {
           "description": "Upstream cases only: ids of the adjustments applied to this case's nodes. Test scripts are never changed. Absent or empty: the test runs as upstream wrote it.",
           "type": "array",
@@ -135,32 +150,58 @@
           "uniqueItems": true
         }
       },
-      "if": {
-        "properties": {
-          "type": {
-            "const": "upstream"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "upstreamAttr"
-        ],
-        "properties": {
-          "repo": {
-            "const": "nixpkgs"
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "repo": {
-            "const": "netns-nixos"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "upstream"
+              }
+            }
           },
-          "upstreamAttr": false,
-          "adjustments": false
+          "then": {
+            "required": [
+              "upstreamAttr"
+            ],
+            "properties": {
+              "repo": {
+                "const": "nixpkgs"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "repo": {
+                "const": "netns-nixos"
+              },
+              "upstreamAttr": false,
+              "adjustments": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "expected"
+            ],
+            "properties": {
+              "expected": {
+                "const": "fail"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reasons"
+            ]
+          },
+          "else": {
+            "properties": {
+              "reasons": false
+            }
+          }
         }
-      }
+      ]
     },
     "adjustmentId": {
       "description": "The adjustment's name in tests/upstream/adjustments.nix.",

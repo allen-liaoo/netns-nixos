@@ -28,6 +28,7 @@
   "cases": {
     "eval/netns-eval": {
       "attr": "checks.{system}.netns-eval",
+      "expected": "pass",
       "files": [
         "tests/netns/eval/default.nix",
         "tests/netns/eval/host.nix",
@@ -91,6 +92,7 @@
     },
     "eval/netns-extras-eval": {
       "attr": "checks.{system}.netns-extras-eval",
+      "expected": "pass",
       "files": [
         "tests/extras/eval/default.nix",
         "tests/extras/eval/port-forwards.nix"
@@ -130,6 +132,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall",
+      "expected": "pass",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -158,6 +161,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
+      "expected": "fail",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -177,6 +181,9 @@
           "networking.nftables.enable"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "firewall-firewalld"
@@ -187,6 +194,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-nftables",
+      "expected": "pass",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -215,6 +223,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.hostname.explicitDomain",
+      "expected": "fail",
       "files": [
         "nixos/tests/hostname.nix"
       ],
@@ -225,6 +234,9 @@
           "networking.hostName"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"machine\")."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "hostname.explicitDomain"
@@ -234,6 +246,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.hostname.noExplicitDomain",
+      "expected": "fail",
       "files": [
         "nixos/tests/hostname.nix"
       ],
@@ -244,6 +257,9 @@
           "networking.hostName"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"machine\")."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "hostname.noExplicitDomain"
@@ -357,6 +373,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ipv6",
+      "expected": "pass",
       "files": [
         "nixos/tests/ipv6.nix"
       ],
@@ -443,6 +460,7 @@
         "host-tools"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.firewall",
+      "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -478,6 +496,7 @@
     "upstream/nat.nftables.firewall": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.nftables.firewall",
+      "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -513,6 +532,7 @@
     "upstream/nat.nftables.standalone": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.nftables.standalone",
+      "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -550,6 +570,7 @@
         "host-tools"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.nat.standalone",
+      "expected": "pass",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -1552,6 +1573,7 @@
     "upstream/networking.scripted.bond": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.bond",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1576,6 +1598,7 @@
     "upstream/networking.scripted.bridge": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.bridge",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1599,6 +1622,7 @@
     "upstream/networking.scripted.caseSensitiveRenaming": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.caseSensitiveRenaming",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1618,6 +1642,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpDefault",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1646,6 +1671,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpHostname",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1667,6 +1693,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.hostName is ignored: a network namespace shares the host's hostname (\"client\")."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpHostname"
@@ -1677,6 +1706,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpOneIf",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1708,6 +1738,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpReadGroup",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1738,6 +1769,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dhcpSimple",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1758,6 +1790,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "Nameservers learned by DHCP aren't published from a namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dhcpSimple"
@@ -1765,6 +1800,7 @@
     "upstream/networking.scripted.dynamicInterface": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.dynamicInterface",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1780,6 +1816,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.interfaces.usb0: usb0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.usb0, or set networking.interfaces.usb0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.dynamicInterface"
@@ -1789,6 +1828,7 @@
         "host-kernel-modules"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.fou",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1816,6 +1856,7 @@
     "upstream/networking.scripted.gre": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.gre",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1849,6 +1890,7 @@
     "upstream/networking.scripted.ipip": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.ipip",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1877,6 +1919,7 @@
     "upstream/networking.scripted.ipip-4in6": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.ipip-4in6",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1909,6 +1952,7 @@
     "upstream/networking.scripted.ipvlan": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.ipvlan",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1928,6 +1972,7 @@
     "upstream/networking.scripted.link": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.link",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1938,6 +1983,10 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: systemd.network.links.50-foo is applied by udev, which never sees interfaces inside a namespace.",
+        "udev never applies .link files to interfaces created inside a namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.link"
@@ -1945,6 +1994,7 @@
     "upstream/networking.scripted.loopback": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.loopback",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1971,6 +2021,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.macvlan",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2003,6 +2054,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.naughtyInterfaceNames",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2023,6 +2075,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.privacy",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2047,6 +2100,7 @@
     "upstream/networking.scripted.routeType": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.routeType",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2071,6 +2125,7 @@
         "move-eth0"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.routes",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2104,6 +2159,7 @@
     "upstream/networking.scripted.sit-6in4": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.sit-6in4",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2136,6 +2192,7 @@
         "host-kernel-modules"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.sit-fou",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2173,6 +2230,7 @@
     "upstream/networking.scripted.static": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.static",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2201,6 +2259,7 @@
     "upstream/networking.scripted.virtual": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.virtual",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2223,6 +2282,10 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.interfaces.tap0: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace.",
+        "networking.namespaces.sut.config: networking.interfaces.tun0: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.virtual"
@@ -2232,6 +2295,7 @@
         "move-eth0"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.vlan",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2256,6 +2320,7 @@
     "upstream/networking.scripted.vlan-ping": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.vlan-ping",
+      "expected": "pass",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2281,6 +2346,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.scripted.wlanInterface",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -2292,6 +2358,9 @@
           "networking.wlanInterfaces.<name>.mac"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wlanInterfaces are created by udev rules, which never run in a namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.scripted.wlanInterface"
@@ -2301,6 +2370,7 @@
         "host-users"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networkingProxy",
+      "expected": "fail",
       "files": [
         "nixos/tests/networking-proxy.nix",
         "nixos/tests/common/user-account.nix"
@@ -2316,6 +2386,9 @@
           "networking.proxy.rsyncProxy"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networkingProxy"
@@ -2936,6 +3009,7 @@
     },
     "vm/netns-containers": {
       "attr": "checks.{system}.netns-containers",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/containers.nix"
       ],
@@ -2960,6 +3034,7 @@
     },
     "vm/netns-dns": {
       "attr": "checks.{system}.netns-dns",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/dns.nix"
       ],
@@ -2985,6 +3060,7 @@
     },
     "vm/netns-extras-port-forwards": {
       "attr": "checks.{system}.netns-extras-port-forwards",
+      "expected": "pass",
       "files": [
         "tests/extras/vm/port-forwards.nix"
       ],
@@ -3019,6 +3095,7 @@
     },
     "vm/netns-firewall": {
       "attr": "checks.{system}.netns-firewall",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/firewall.nix"
       ],
@@ -3055,6 +3132,7 @@
     },
     "vm/netns-lifecycle": {
       "attr": "checks.{system}.netns-lifecycle",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/lifecycle.nix"
       ],
@@ -3081,6 +3159,7 @@
     },
     "vm/netns-sockets": {
       "attr": "checks.{system}.netns-sockets",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/sockets.nix"
       ],
@@ -3106,6 +3185,7 @@
     },
     "vm/netns-tuntap": {
       "attr": "checks.{system}.netns-tuntap",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/tuntap.nix"
       ],
@@ -3129,6 +3209,7 @@
     },
     "vm/netns-wireguard": {
       "attr": "checks.{system}.netns-wireguard",
+      "expected": "pass",
       "files": [
         "tests/netns/vm/wireguard.nix"
       ],

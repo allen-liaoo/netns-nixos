@@ -10,9 +10,11 @@
 # Case ids are the coverage data's (coverage/tests.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
 # which test file each is in. Each case is
-# { id, type, installable, expected, reasons? }: `installable` is what to
-# build, relative to the flake; `expected` is "fail", with `reasons`, when
-# the module or harness says it can't work.
+# { id, type, installable, expected, reasons?, stale }: `installable` is what
+# to build, relative to the flake; `expected` is "fail", with `reasons`, when
+# the module or harness says it can't work. That's evaluated here, and
+# tests.json records it too: `stale` if the two differ, so tests.json needs
+# regenerating (coverage/generate-tests.sh).
 {
   lib,
   system,
@@ -33,6 +35,12 @@ let
 
   installable = c: lib.replaceStrings [ "{system}" ] [ system ] c.attr;
 
+  # Whether tests.json records a different expectation for case `id`.
+  stale =
+    id: e:
+    (catalog.${id}.expected or null) != e.expected
+    || (catalog.${id}.reasons or [ ]) != (e.reasons or [ ]);
+
   # A suite's evaluation check is <prefix>-eval; the rest are VM tests (see
   # netns/default.nix).
   local =
@@ -49,6 +57,7 @@ let
         inherit type;
         installable = "checks.${system}.${check}";
         expected = "pass";
+        stale = stale "${type}/${check}" { expected = "pass"; };
       };
     };
 
@@ -56,15 +65,7 @@ let
     id: c:
     let
       t = upstreamTests.triaged.${c.upstreamAttr};
-    in
-    {
-      suite = "upstream";
-      set = lib.removeSuffix ".nix" (lib.removePrefix "nixos/tests/" (lib.head c.files));
-      case = {
-        inherit id;
-        inherit (c) type;
-      }
-      // (
+      e =
         if t.reasons == [ ] then
           {
             installable = installable c;
@@ -75,8 +76,17 @@ let
             installable = "legacyPackages.${system}.upstreamTests.triaged.\"${c.upstreamAttr}\".expectedFailure";
             expected = "fail";
             inherit (t) reasons;
-          }
-      );
+          };
+    in
+    {
+      suite = "upstream";
+      set = lib.removeSuffix ".nix" (lib.removePrefix "nixos/tests/" (lib.head c.files));
+      case = {
+        inherit id;
+        inherit (c) type;
+        stale = stale id e;
+      }
+      // e;
     };
 
   entries =

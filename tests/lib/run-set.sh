@@ -30,6 +30,11 @@
 #     evaluating, so that's `failed` for one.
 # A case expected to fail may fail with `error` too: its configuration can't
 # work, and some (firewall-firewalld) are rejected as early as evaluation.
+#
+# What a case is expected to do is evaluated (../sets.nix), and the results
+# don't repeat it: the coverage data takes it from tests.json. So a case
+# whose expectation tests.json records differently fails too, whatever it
+# did, until tests.json is regenerated (coverage/generate-tests.sh).
 set -uo pipefail
 
 if [ $# -lt 2 ]; then
@@ -143,8 +148,12 @@ run_case() {
       END { for (i = 1; i <= n; i++) print (done[order[i]] ? "passed" : "failed") "\t" order[i] }
     ' "$src" >"$steps" 2>/dev/null
   fi
+  # A case whose expectation tests.json records differently (../sets.nix)
+  # fails too, whatever it did: the coverage data would be wrong.
+  local stale
+  stale=$(jq -r .stale <<<"$c")
   local icon
-  if [ $ok = false ]; then
+  if [ $ok = false ] || [ "$stale" = true ]; then
     icon="❌"
   elif [ "$expected" = fail ]; then
     icon="☑️"
@@ -152,17 +161,19 @@ run_case() {
     icon="✅"
   fi
 
-  jq -n --argjson c "$c" --arg outcome "$outcome" --rawfile tries "$tries" --argjson ok "$ok" --arg icon "$icon" '
-      { id: $c.id, ok: $ok, icon: $icon,
-        result: ({ expected: $c.expected, outcome: $outcome,
-                   attempts: [$tries | splits("\n") | select(. != "") | split("\t")
-                              | { outcome: .[0], seconds: (.[1] | tonumber) }] }
-                 + (if $c.reasons then { reasons: $c.reasons } else {} end)) }' >"$tmp/$i.json"
+  jq -n --argjson c "$c" --arg outcome "$outcome" --rawfile tries "$tries" \
+    --argjson ok "$([ $ok = true ] && [ "$stale" = false ] && echo true || echo false)" --arg icon "$icon" '
+      { id: $c.id, ok: $ok, icon: $icon, expected: $c.expected, reasons: ($c.reasons // []),
+        stale: $c.stale,
+        result: { outcome: $outcome,
+                  attempts: [$tries | splits("\n") | select(. != "") | split("\t")
+                             | { outcome: .[0], seconds: (.[1] | tonumber) }] } }' >"$tmp/$i.json"
 
   local title="$icon $id: $outcome (${seconds}s"
   [ $attempts -gt 1 ] && title="$title, $attempts attempts"
   title="$title)"
   [ "$expected" = fail ] && title="$title, expected to fail"
+  local stale_msg="tests.json records a different expectation: run tests/coverage/generate-tests.sh"
   {
     flock 9
     if [ -n "$GHA" ]; then
@@ -179,10 +190,12 @@ run_case() {
       elif [ $attempts -gt 1 ]; then
         echo "::warning title=$id::flaky: did what was expected only on attempt $attempts"
       fi
+      [ "$stale" = true ] && echo "::error title=$id::$stale_msg"
     else
       echo "$title"
       step_list "$steps" | grep "✗"
       [ $ok = false ] && tail -n 40 "$log" | sed 's/^/    /'
+      [ "$stale" = true ] && echo "    $stale_msg"
     fi
   } 9>"$tmp/lock"
   # The end of a failed case's log, for the summary.
@@ -204,8 +217,8 @@ jq --arg rev "$(git -C "$repo" rev-parse HEAD)" --arg nixpkgs "$nixpkgs" \
       system: $system, finished: $finished,
       cases: (map({ key: .id, value: .result }) | from_entries) }' <<<"$all" >"$results"
 
-passed=$(jq '[.[] | select(.ok and .result.expected == "pass")] | length' <<<"$all")
-failed=$(jq '[.[] | select(.ok and .result.expected == "fail")] | length' <<<"$all")
+passed=$(jq '[.[] | select(.ok and .expected == "pass")] | length' <<<"$all")
+failed=$(jq '[.[] | select(.ok and .expected == "fail")] | length' <<<"$all")
 retried=$(jq '[.[] | select(.result.attempts | length > 1)] | length' <<<"$all")
 line="$passed passed, $failed failed as expected, $unexpected unexpected"
 [ "$retried" -gt 0 ] && line="$line, $retried retried"
@@ -219,9 +232,10 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       i=$(basename "$f" .json)
       jq -r '
         "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([.result.attempts[].seconds] | add)s\(.result.attempts | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
-        "Expected to \(.result.expected).",
+        "Expected to \(.expected).",
+        (if .stale then "**tests.json records a different expectation: run tests/coverage/generate-tests.sh.**" else empty end),
         (.result.attempts | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
-        (.result.reasons // [] | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
+        (.reasons | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
       if [ -s "$tmp/$i.steps" ]; then
         printf '\nSteps:\n\n'
         step_list "$tmp/$i.steps" | sed 's/^  /- /'

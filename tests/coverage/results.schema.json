@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "results.schema.json",
   "title": "Test run results",
-  "description": "One CI run: what each case was expected to do and what it did. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
+  "description": "One CI run: what each case did. What it was expected to do is in tests.json (tests.schema.json), which the run checks it agrees with. Keyed by case, since an outcome belongs to a case, not to the options it sets. Produced by CI, not committed.",
   "type": "object",
   "required": ["version", "revisions", "system", "cases"],
   "additionalProperties": false,
@@ -31,19 +31,9 @@
     "outcome": { "enum": ["passed", "failed", "error"] },
     "result": {
       "type": "object",
-      "required": ["expected", "outcome"],
+      "required": ["outcome"],
       "additionalProperties": false,
       "properties": {
-        "expected": {
-          "description": "From evaluation: fail if the module's unsupported checks, a harness limit or known-failures.nix gave a reason.",
-          "enum": ["pass", "fail"]
-        },
-        "reasons": {
-          "description": "Why the case is expected to fail. Present exactly when expected is fail.",
-          "type": "array",
-          "items": { "type": "string" },
-          "minItems": 1
-        },
         "outcome": {
           "description": "passed/failed: the test ran. error: it couldn't be built or evaluated. skipped: not run (e.g. the system doesn't run NixOS VM tests), so there are no attempts.",
           "anyOf": [{ "$ref": "#/$defs/outcome" }, { "const": "skipped" }]
@@ -63,10 +53,7 @@
           }
         },
         "log": { "description": "Where the run's log is, if published.", "type": "string", "format": "uri" }
-      },
-      "if": { "properties": { "expected": { "const": "fail" } } },
-      "then": { "required": ["reasons"] },
-      "else": { "properties": { "reasons": false } }
+      }
     }
   }
 }

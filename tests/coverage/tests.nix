@@ -1,12 +1,14 @@
 # tests.json (tests.schema.json), from the upstream scans generate-tests.sh
 # wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
 # attribute, from scan.nix's `upstream`), this repo's checks,
-# tests/upstream/files.nix and tests/upstream/adjustments.nix.
+# tests/upstream/files.nix and tests/upstream/adjustments.nix, and each
+# triaged upstream case's reasons to fail, which generate-tests.sh wrote to
+# `reasonsDir` (<id>.json, from upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a
 # configuration (a subtree that throws with the scanner's stub arguments),
 # so they may set more options than tests.json says.
-{ upstreamDir }:
+{ upstreamDir, reasonsDir }:
 let
   scan = import ./scan.nix { };
   inherit (scan) lib;
@@ -18,6 +20,21 @@ let
     f: _:
     if lib.hasSuffix ".json" f then builtins.fromJSON (builtins.readFile "${upstreamDir}/${f}") else { }
   ) (builtins.readDir upstreamDir);
+
+  # The triaged cases' reasons to fail, by id; an empty list for one expected
+  # to pass. Untriaged cases aren't run, so they have no expectation.
+  reasons = lib.mapAttrs' (
+    f: _: lib.nameValuePair (lib.removeSuffix ".json" f) (lib.importJSON "${reasonsDir}/${f}")
+  ) (builtins.readDir reasonsDir);
+  expectation =
+    r:
+    if r == [ ] then
+      { expected = "pass"; }
+    else
+      {
+        expected = "fail";
+        reasons = r;
+      };
 
   failed = lib.attrNames (lib.filterAttrs (_: c: c ? failed) scanned);
   upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
@@ -35,6 +52,7 @@ let
       id: a: map (c: "${id}: ${c}") (lib.filter (c: !(upstreamCases ? ${c})) a.cases)
     ) adjustments
   );
+  triagedWithoutCase = lib.filter (id: !(upstreamCases ? ${id})) (lib.attrNames reasons);
   badIds = lib.filter (id: builtins.match "[A-Za-z0-9_.-]+" id == null) (lib.attrNames scanned);
 
   # Descriptions are wrapped in adjustments.nix; the site reflows them.
@@ -46,15 +64,18 @@ let
 
   upstream = lib.mapAttrs' (
     id: c:
-    lib.nameValuePair "upstream/${id}" {
-      type = "upstream";
-      repo = "nixpkgs";
-      inherit (c) files;
-      upstreamAttr = id;
-      attr = "legacyPackages.{system}.upstreamTests.cases.${attrPath id}";
-      options = { inherit (c) namespace module; };
-      adjustments = lib.attrNames (lib.filterAttrs (_: a: lib.elem id a.cases) adjustments);
-    }
+    lib.nameValuePair "upstream/${id}" (
+      {
+        type = "upstream";
+        repo = "nixpkgs";
+        inherit (c) files;
+        upstreamAttr = id;
+        attr = "legacyPackages.{system}.upstreamTests.cases.${attrPath id}";
+        options = { inherit (c) namespace module; };
+        adjustments = lib.attrNames (lib.filterAttrs (_: a: lib.elem id a.cases) adjustments);
+      }
+      // lib.optionalAttrs (reasons ? ${id}) (expectation reasons.${id})
+    )
   ) upstreamCases;
 
   local = lib.mapAttrs' (
@@ -64,6 +85,7 @@ let
       repo = "netns-nixos";
       attr = "checks.{system}.${name}";
       options = { inherit (c) namespace module; };
+      expected = "pass";
     }
   ) scan.local;
 
@@ -77,6 +99,9 @@ assert lib.assertMsg (unmatched == [ ]) "files.nix entries without a case: ${toS
 assert lib.assertMsg (
   missingAdjusted == [ ]
 ) "adjustments.nix lists cases that don't exist: ${toString missingAdjusted}";
+assert lib.assertMsg (
+  triagedWithoutCase == [ ]
+) "triaged upstream cases that aren't in the catalog: ${toString triagedWithoutCase}";
 assert lib.assertMsg (
   badIds == [ ]
 ) "upstream case ids the schema doesn't allow: ${toString badIds}";
