@@ -52,7 +52,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 3
+          "seconds": 4
         }
       ],
       "expected": "pass",
@@ -1289,15 +1289,6 @@
       "type": "upstream",
       "upstreamAttr": "rxe"
     },
-    "upstream/tinc": {
-      "adjustments": [],
-      "files": [
-        "nixos/tests/tinc/default.nix"
-      ],
-      "repo": "nixpkgs",
-      "type": "upstream",
-      "upstreamAttr": "tinc"
-    },
     "upstream/ucarp": {
       "adjustments": [],
       "files": [
@@ -1505,7 +1496,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 58
+          "seconds": 59
         }
       ],
       "expected": "pass",
@@ -2427,7 +2418,6 @@
           "upstream/nat.nftables.standalone",
           "upstream/nat.standalone",
           "upstream/rxe",
-          "upstream/tinc",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
           "vm/netns-sockets"
@@ -2476,7 +2466,6 @@
           "upstream/networking.scripted.sit-fou",
           "upstream/networking.scripted.static",
           "upstream/rxe",
-          "upstream/tinc",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
           "upstream/wireguard.wireguard-basic-linux-latest",
@@ -3282,7 +3271,6 @@
           "upstream/networking.scripted.vlan",
           "upstream/networking.scripted.vlan-ping",
           "upstream/rstp",
-          "upstream/tinc",
           "upstream/ucarp",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
@@ -3365,7 +3353,6 @@
           "upstream/networking.scripted.vlan",
           "upstream/networking.scripted.vlan-ping",
           "upstream/rstp",
-          "upstream/tinc",
           "upstream/ucarp",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
@@ -3449,7 +3436,6 @@
           "upstream/networking.scripted.vlan",
           "upstream/networking.scripted.vlan-ping",
           "upstream/rstp",
-          "upstream/tinc",
           "upstream/ucarp",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
@@ -3535,7 +3521,6 @@
           "upstream/networking.scripted.vlan",
           "upstream/networking.scripted.vlan-ping",
           "upstream/rstp",
-          "upstream/tinc",
           "upstream/ucarp",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
@@ -4081,7 +4066,6 @@
           "eval/netns-eval",
           "upstream/networking.networkd.virtual",
           "upstream/networking.scripted.virtual",
-          "upstream/tinc",
           "vm/netns-tuntap"
         ],
         "declaredIn": [
@@ -4128,7 +4112,6 @@
       "networking.interfaces.<name>.virtualType": {
         "cases": [
           "eval/netns-eval",
-          "upstream/tinc",
           "vm/netns-tuntap"
         ],
         "declaredIn": [
@@ -6448,7 +6431,6 @@
           "upstream/networking.scripted.vlan",
           "upstream/networking.scripted.vlan-ping",
           "upstream/openvswitch",
-          "upstream/tinc",
           "upstream/wireguard.wireguard-amneziawg-linux-latest",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
           "upstream/wireguard.wireguard-basic-linux-latest",
@@ -8163,7 +8145,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "69df9c175840882ab827cce79d0b6512cfd8d64f",
+    "netns-nixos": "57fd950c1296e68e745f0963497b6a7c7ff57e82",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8175,9 +8157,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-14T21:02:26Z",
+      "finished": "2026-12-14T23:29:21Z",
       "revisions": {
-        "netns-nixos": "69df9c175840882ab827cce79d0b6512cfd8d64f",
+        "netns-nixos": "57fd950c1296e68e745f0963497b6a7c7ff57e82",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
