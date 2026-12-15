@@ -85,7 +85,7 @@ Each namespace's `config` is evaluated as a NixOS configuration of its own, and 
 [![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
 [![netns-extras](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml)
 
-Besides its own tests, this repository runs NixOS's own networking tests with their networking inside a namespace. [docs/testing](docs/testing/index.md) explains how, what each test status means, and how tests are matched to the options they cover.
+Besides its own tests, this repository runs NixOS's own networking tests with their networking inside a namespace. [docs/testing](docs/testing/index.md) explains how, what each case is expected to do, and how tests are matched to the options they cover.
 
 ## Roadmap
 

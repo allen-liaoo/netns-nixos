@@ -1,6 +1,6 @@
 # Testing
 
-This page explains how this module is tested, what each kind of test shows, and what a test's status means. Together they show how far you can trust the module with a given configuration. [Upstream tests](upstream.md) explains how NixOS's own tests run in a namespace, and [Coverage](coverage.md) explains which options the tests cover.
+This page explains how this module is tested, what each kind of test shows, what a case is expected to do, and how its test can end. Together they show how far you can trust the module with a given configuration. [Upstream tests](upstream.md) explains how NixOS's own tests run in a namespace, and [Coverage](coverage.md) explains which options the tests cover.
 
 ## Kinds of test
 
@@ -42,40 +42,39 @@ NixOS has its own VM tests for its networking options: addresses, routes, VLANs,
 
 Each test, or each variant of one, is a **case**.
 
-## Statuses
+## Expectations
 
-Every upstream case has a status, which is written down before it runs. A status is an expectation about the configuration, not a result: it says whether the case should pass, and if not, why. Each status exists so that nothing is hidden, either by leaving a case out or by counting a failure as a pass.
+Every upstream case has an expectation, which is written down before it runs: whether it should work in a namespace, and if not, why. Each expectation exists so that nothing is hidden, either by leaving a case out or by counting a failure as a pass.
 
-| Status | Means | Why it exists |
+| Expectation | Means | Why it exists |
 |---|---|---|
-| **passing** | Expected to pass. | | 
-| **failing** | Expected to fail, because the module warns that its configuration can't work in a namespace. | Without it, a case that uses unsupported configuration would have to be left out, hiding that the option doesn't work. Instead it runs, and must fail. If a change makes it pass, the build fails and the expectation has to be revisited, so a warning can't outlive its cause. |
-| **known-fail** | Expected to fail for a reason the module can't see in the configuration, usually something the test script itself does. | Some failures don't show in the configuration, so the module can't warn about them. The case records what the test checks and why that can't work, written for users like a warning. These are kept rare: a problem the configuration shows is better caught by a warning, because users get it too. |
-| **known-pass** | Expected to pass, although the module warns about part of its configuration. | Sometimes a warning is about configuration the test never checks, such as an interface the test configures but never uses. Without this status, the case would count as failing, and the options it does check would lose their credit. The case records what it checks, and which warnings don't affect that. The warnings still stand for users. |
-| **untriaged** | Not worked through yet, so not run. | It's listed anyway, so that coverage shows which options aren't tested yet, rather than leaving them out. It isn't run because its failures haven't been sorted into the statuses above yet. |
+| **works** | Expected to work: its test should pass. | |
+| **unsupported** | Expected not to work, because the module warns that its configuration can't work in a namespace: its test should fail. | Without it, a case that uses unsupported configuration would have to be left out, hiding that the option doesn't work. Instead it runs, and its test must fail. If a change makes it pass, the run fails and the expectation has to be revisited, so a warning can't outlive its cause. |
+| **known-issue** | Expected not to work, for a reason the module can't see in the configuration, usually something the test script itself does: its test should fail. | Some problems don't show in the configuration, so the module can't warn about them. The case records what the test checks and why that can't work, written for users like a warning. These are kept rare: a problem the configuration shows is better caught by a warning, because users get it too. |
+| **works-anyway** | Expected to work, although the module warns about part of its configuration: its test should pass. | Sometimes a warning is about configuration the test never checks, such as an interface the test configures but never uses. Without this expectation, the case would count as unsupported, and the options it does check would lose their credit. The case records what it checks, and which warnings don't affect that. The warnings still stand for users. |
+| **untriaged** | Not worked through yet, so not run. | It's listed anyway, so that coverage shows which options aren't tested yet, rather than leaving them out. It isn't run because its problems haven't been sorted into the expectations above yet. |
 
-This repository's own tests are always expected to pass.
+This repository's own tests are always expected to work.
 
-Expectations are checked against the module whenever the tests are evaluated. A case marked passing that the module warns about, or a case marked failing that it no longer warns about, fails evaluation. So a change to the module can't silently change what a status means.
+Expectations are checked against the module whenever the tests are evaluated. A case marked works that the module warns about, or a case marked unsupported that it no longer warns about, fails evaluation. So a change to the module can't silently change what an expectation means.
 
-## Results
+## Test results
 
-Each time a suite of tests runs (see below), every case that isn't untriaged gets a result:
+Each time the tests run, a case's test ends in one of four ways, whatever its case is expected to do:
 
-- **passed** or **failed**: the test ran. For a failing or known-fail case, failed is the expected result.
-- **error**: the test couldn't be built or evaluated.
-- **not run**: untriaged, or its suite has no results yet.
+- **passed**: the test ran, and every check in its script succeeded.
+- **failed**: the test ran and didn't succeed: a check failed, a VM didn't boot, or it ran out of time.
+- **errors**: the test never started, because it couldn't be built or evaluated.
+- **didn't run**: the case is untriaged, its tests haven't run since it was added, or the machine that ran them had no KVM.
 
-A result that differs from the status fails the run. A VM test that doesn't do what was expected is run again, so a flaky test doesn't fail the run, but its result records each attempt, and a retried case is flagged.
+The [results](https://allen-liaoo.github.io/netns-nixos/testing/results/) put the two together for each case, from *expected (pass)* to *unexpected (errors)*.
 
-## When the tests run
-
-The tests are grouped into three **suites**: `netns` (this repository's tests of the main module), `netns-extras` (those of the extras module) and `upstream` (NixOS's tests). Each suite has a CI workflow, which runs on a push or pull request that changes something the suite depends on, and once a month. A suite that didn't need to run keeps its last results, so the results of different suites can come from different commits.
+## Running the tests
 
 To run them yourself (VM tests need KVM):
 
 ```console
 $ nix flake check                                              # this repository's tests and the passing upstream cases
 $ nix build -L .#upstreamTests.cases.networking.scripted.ipip  # one upstream case
-$ tests/lib/run-set.sh upstream nat                            # a set of cases, compared with their statuses
+$ tests/lib/run-set.sh upstream nat                            # a set of cases, compared with their expectations
 ```

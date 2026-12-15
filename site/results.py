@@ -1,7 +1,7 @@
 """The results page (testing/results.md), from a coverage.json
 (tests/schemas/coverage.schema.json): each suite's latest run, the coverage
-of every option, and every case with its status and result. The statuses are
-those docs/testing/index.md explains.
+of every option, and every case with its expectation and result. The
+expectations are those docs/testing/index.md explains.
 
 Usage: results.py <coverage.json> > results.md
 """
@@ -15,12 +15,19 @@ from collections import Counter, defaultdict
 GITHUB = "https://github.com/allen-liaoo/netns-nixos"
 NIXPKGS = "https://github.com/NixOS/nixpkgs"
 
-# How a case is expected to do, as docs/testing/index.md names it.
-PASSING, FAILING, KNOWN_FAIL, KNOWN_PASS, UNTRIAGED = (
-    "passing",
-    "failing",
-    "known-fail",
-    "known-pass",
+# What a case is expected to do (catalog.schema.json), in the order the
+# summary lists them.
+EXPECTATIONS = ("works", "works-anyway", "unsupported", "known-issue", "untriaged")
+WORKING = ("works", "works-anyway")
+
+# A case's result: its expectation against what its test did.
+RESULTS = (
+    "expected (pass)",
+    "expected (fail)",
+    "unexpected (pass)",
+    "unexpected (fail)",
+    "unexpected (errors)",
+    "unexpected (didn't run)",
     "untriaged",
 )
 
@@ -39,35 +46,32 @@ SCOPES = {
 }
 
 
-def status(case):
-    expected = case.get("expected")
-    if expected is None:
-        return UNTRIAGED
-    if expected == "fail":
-        return KNOWN_FAIL if "knownFailure" in case else FAILING
-    return KNOWN_PASS if "knownPass" in case else PASSING
+def expected_to_work(case):
+    return case["expectation"] in WORKING
 
 
-def expects_pass(case):
-    return case.get("expected") == "pass"
-
-
-def unexpected(case):
-    """Whether the case's last result isn't what it's expected to do."""
+def result(case):
+    """The case's result, one of RESULTS."""
+    if case["expectation"] == "untriaged":
+        return "untriaged"
     outcome = case.get("outcome")
-    if outcome is None or outcome == "skipped":
-        return False
-    if expects_pass(case):
-        return outcome != "passed"
-    return outcome == "passed"
+    if outcome in (None, "skipped"):
+        return "unexpected (didn't run)"
+    if outcome == "error":
+        return "unexpected (errors)"
+    passed = outcome == "passed"
+    return "{} ({})".format(
+        "expected" if passed == expected_to_work(case) else "unexpected",
+        "pass" if passed else "fail",
+    )
 
 
 def coverage(cases):
     """An option's coverage, from the cases that set it."""
-    triaged = [c for c in cases if c.get("expected")]
-    proving = [c for c in triaged if expects_pass(c)]
+    triaged = [c for c in cases if c["expectation"] != "untriaged"]
+    proving = [c for c in triaged if expected_to_work(c)]
     if proving:
-        # A case that should pass shows the option works, unless its last
+        # A case expected to work shows the option works, unless its last
         # run failed.
         if all(c.get("outcome") not in (None, "passed", "skipped") for c in proving):
             return BROKEN
@@ -112,16 +116,11 @@ def case_link(case_id):
     return "[`{}`](#{})".format(case_id, anchor(case_id))
 
 
-def result(case):
-    outcome = case.get("outcome")
-    if outcome is None:
-        return "not run"
-    text = outcome
-    attempts = case.get("attempts", [])
-    if len(attempts) > 1:
-        text += " ({} attempts)".format(len(attempts))
-    if unexpected(case):
-        text = "⚠️ " + text
+def result_cell(case):
+    text = result(case)
+    attempts = len(case.get("attempts", []))
+    if attempts > 1:
+        text += ", retried {}×".format(attempts)
     if case.get("log"):
         text = "[{}]({})".format(text, case["log"])
     return text
@@ -131,17 +130,17 @@ def notes(case):
     out = []
     for a in case.get("adjustments", []):
         out.append("[`{}`](#adjustment-{})".format(a, a))
-    if "knownFailure" in case:
-        k = case["knownFailure"]
-        out.append(details("Known failure", ["Checks: " + k["checks"], "Reason: " + k["reason"]]))
+    if "knownIssue" in case:
+        k = case["knownIssue"]
+        out.append(details("Known issue", ["Checks: " + k["checks"], "Reason: " + k["reason"]]))
     elif case.get("reasons"):
         n = len(case["reasons"])
         out.append(details("{} reason{}".format(n, "" if n == 1 else "s"), case["reasons"]))
-    if "knownPass" in case:
-        k = case["knownPass"]
+    if "ignoreWarnings" in case:
+        k = case["ignoreWarnings"]
         out.append(
             details(
-                "Passes despite warnings",
+                "Ignored warnings",
                 ["Checks: " + k["checks"], "Why the warnings don't matter: " + k["why"]]
                 + ["Ignored warning: " + w for w in k["warnings"]],
             )
@@ -168,44 +167,67 @@ def main(path):
     w("# Results")
     w("")
     w(
-        "Every test case with its [status](index.md#statuses) and its last result, and the "
-        "[coverage](coverage.md) of every option. Generated from the coverage data of commit "
+        "Every test case with its expectation and its result, and the [coverage](coverage.md) of "
+        "every option. Generated from the coverage data of commit "
         "[`{0:.12}`]({1}/commit/{0}).".format(REVISIONS["netns-nixos"], GITHUB)
+    )
+    w("")
+    w(
+        "A case's **expectation** is what it should do: works, works-anyway, unsupported, "
+        "known-issue or untriaged ([Testing](index.md#expectations) explains each). Its "
+        "**result** says whether its test, the last time it ran, did what its expectation says."
+    )
+    w("")
+    w(
+        "A case expected not to work only has to fail, so its test is stopped after 5 minutes "
+        "instead of the usual hour. A test that would pass, but takes longer than that, counts "
+        "as failed. A VM test that doesn't do what its case's expectation says is run again, so "
+        "that a flaky test doesn't fail the run: its result then says how many attempts it took, "
+        "as in *expected (pass), retried 2×*."
     )
     w("")
 
     # The suites' runs.
     suites = data["suites"]
     if suites:
+        w(
+            "The tests run in groups called suites: `netns` and `netns-extras` for this "
+            "repository's tests, and `upstream` for NixOS's. A suite runs only when something it "
+            "depends on changes, so the suites' last runs can be from different commits."
+        )
+        w("")
         w("| Suite | Commit | Finished |")
         w("|---|---|---|")
         for name, s in sorted(suites.items()):
             rev = s["revisions"]["netns-nixos"]
             w("| {} | [`{:.12}`]({}/commit/{}) | {} |".format(name, rev, GITHUB, rev, s.get("finished", "")))
-        w("")
-        w("Each suite runs only when something it depends on changes, so their commits can differ.")
     else:
         w('!!! note "No results"')
-        w("    No suite has results in this coverage data, so every case shows only its status.")
+        w("    No tests have run for this data, so no case has a test result.")
     w("")
 
     # Summary.
     w("## Summary")
     w("")
-    counts = Counter(status(c) for c in cases.values())
-    w("| Status | Cases |")
+    expectations = Counter(c["expectation"] for c in cases.values())
+    w("| Expectation | Cases |")
     w("|---|---|")
-    for s in (PASSING, KNOWN_PASS, FAILING, KNOWN_FAIL, UNTRIAGED):
-        w("| {} | {} |".format(s, counts.get(s, 0)))
-    flagged = [i for i, c in cases.items() if unexpected(c)]
-    retried = [i for i, c in cases.items() if len(c.get("attempts", [])) > 1]
+    for e in EXPECTATIONS:
+        w("| {} | {} |".format(e, expectations.get(e, 0)))
     w("")
-    if flagged:
-        w("Results that differ from their status: " + ", ".join(case_link(i) for i in sorted(flagged)) + ".")
-        w("")
-    if retried:
-        w("Retried: " + ", ".join(case_link(i) for i in sorted(retried)) + ".")
-        w("")
+    results = Counter(result(c) for c in cases.values())
+    w("| Result | Cases |")
+    w("|---|---|")
+    for r in RESULTS:
+        w("| {} | {} |".format(r, results.get(r, 0)))
+    w("")
+    for label, ids in (
+        ("Unexpected", [i for i, c in cases.items() if result(c).startswith("unexpected")]),
+        ("Retried", [i for i, c in cases.items() if len(c.get("attempts", [])) > 1]),
+    ):
+        if ids:
+            w("{}: {}.".format(label, ", ".join(case_link(i) for i in sorted(ids))))
+            w("")
 
     covs = {}
     for scope, index in data["options"].items():
@@ -220,10 +242,11 @@ def main(path):
     w("## Options")
     w("")
     w(
-        "An option is **supported** when a case that sets it is expected to pass (and passed, if it "
-        "has a result), **failing** when those cases failed their last run, **not supported** when "
-        "only cases expected to fail set it, and **untested** when no case that's run sets it. A "
-        "failing case's reasons may be about another option it sets: see each case's reasons."
+        "An option is **supported** when a case that sets it is expected to work (and passed, if "
+        "it has a result), **failing** when those cases failed their last run, **not supported** "
+        "when only cases expected not to work set it, and **untested** when no case that's run "
+        "sets it. A case's reasons not to work may be about another option it sets: see each "
+        "case's reasons."
     )
     w("")
     for scope, index in data["options"].items():
@@ -242,15 +265,15 @@ def main(path):
                 w('??? note "{}: {} of {} supported"'.format(title, n, len(names)))
                 indent = "    "
                 w("")
-            w(indent + "| Option | Coverage | Cases that pass | Others |")
+            w(indent + "| Option | Coverage | Cases expected to work | Others |")
             w(indent + "|---|---|---|---|")
             for o in names:
                 ids = index[o]["cases"]
-                proving = [i for i in ids if expects_pass(cases[i])]
+                proving = [i for i in ids if expected_to_work(cases[i])]
                 shown = ", ".join(case_link(i) for i in proving[:5])
                 if len(proving) > 5:
                     shown += ", and {} more".format(len(proving) - 5)
-                others = Counter(status(cases[i]) for i in ids if not expects_pass(cases[i]))
+                others = Counter(cases[i]["expectation"] for i in ids if not expected_to_work(cases[i]))
                 other = ", ".join("{} {}".format(n, s) for s, n in sorted(others.items()))
                 w(indent + "| `{}` | {} | {} | {} |".format(cell(o), covs[scope][o], shown, other))
             w("")
@@ -259,13 +282,13 @@ def main(path):
     w("## Cases")
     w("")
     def case_table(ids):
-        w("| Case | Status | Last result | Notes |")
+        w("| Case | Expectation | Result | Notes |")
         w("|---|---|---|---|")
         for i in sorted(ids):
             c = cases[i]
             w(
                 '| <a id="{}"></a>[`{}`]({}) | {} | {} | {} |'.format(
-                    anchor(i), i, source(c), status(c), result(c), notes(c)
+                    anchor(i), i, source(c), c["expectation"], result_cell(c), notes(c)
                 )
             )
         w("")

@@ -8,7 +8,7 @@ The catalog ([`tests/catalog.json`](../../tests/catalog.json)) lists every case:
 
 - the files the case's configuration comes from;
 - the options its configuration sets;
-- its status, with the reasons if it's expected to fail;
+- its expectation, with the reasons if it's expected not to work;
 - for an upstream case, the adjustments it runs with.
 
 It's generated, and committed so changes to it show in review. CI fails if the committed catalog doesn't match a fresh generation, so it can't fall behind the tests, the module or the pinned NixOS.
@@ -29,11 +29,11 @@ Reading configuration without building it has limits:
 
 ## An option's coverage
 
-Coverage joins the catalog with the latest results of each suite. For each option, it lists the cases that set it, with each case's status and result.
+Coverage joins the catalog with the latest results of each suite. For each option, it lists the cases that set it, with each case's expectation and result.
 
-- **Supported**: a case that sets it is expected to pass, and passed if it has run. A case that ran with adjustments shows that the option works with those adjustments, which the case lists.
-- **Failing**: the cases that set it and are expected to pass failed their last run.
-- **Not supported**: only cases expected to fail set it. A case's reasons say why it fails, which may be about another option it sets.
+- **Supported**: a case that sets it is expected to work, and passed if it has run. A case that ran with adjustments shows that the option works with those adjustments, which the case lists.
+- **Failing**: the cases that set it and are expected to work failed their last run.
+- **Not supported**: only cases expected not to work set it. A case's reasons say why it doesn't work, which may be about another option it sets.
 - **Untested**: no case sets it, or only untriaged ones do.
 
 Every option is listed, including those no case sets, so the gaps show as clearly as what's covered.

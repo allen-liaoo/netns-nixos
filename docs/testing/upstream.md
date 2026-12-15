@@ -22,7 +22,7 @@ A test's machines are called nodes. The harness runs each node as a user of this
 
 A node's specialisations, alternative configurations a test switches to, are split the same way, so switching to one switches the namespace's networking too.
 
-Some tests have configuration the harness can't split, such as configuration shared by every node, or test containers next to the nodes. Those tests are expected to fail with that reason, rather than pass with networking leaking onto the host.
+Some tests have configuration the harness can't split, such as configuration shared by every node, or test containers next to the nodes. Those cases are expected not to work, with that reason, rather than pass with networking leaking onto the host.
 
 ## Example: `networking.scripted.ipip`
 
@@ -101,43 +101,31 @@ The pings run inside each node's namespace and reach the other end through the t
 
 ## Adjustments
 
-Sometimes a test needs something on the host that a user of this module would have to add too. The harness provides it with an **adjustment**. Each adjustment is described for users, because it's something they have to do themselves:
-
-| Adjustment | Adds | Because |
-|---|---|---|
-| `host-users` | dhcpcd's user and group, on the host | The namespace's dhcpcd runs as that user, and users exist host-wide. |
-| `host-kernel-modules` | the `fou` kernel module, on the host | Namespaces use the host's kernel, and `fou` doesn't load on its own. |
-| `host-tools` | the namespace's networking tools (`dhcpcd`, `iptables`, …), on the host | The test's commands run these tools, and commands find programs on the host. |
-| `host-firewall` | a host firewall with the namespace's backend | The test uses `nixos-firewall-tool`, which comes with the host's firewall and drives the host's backend. |
-| `host-nic-mtu` | the MTU of a moved interface, set on the host | MTUs are set on the host before the move (see [Limitations](../limitations.md)). |
-| `move-eth0` | `eth0` moved into the namespace too | The test's networking uses `eth0`, which the harness otherwise leaves on the host. |
-| `firewall-not-required` | `requireFirewall = false` | The test stops the namespace's firewall and goes on running commands, which are attached to the namespace. With the firewall required, they would stop too. |
-
-An adjustment never changes what the test checks. A case lists an adjustment only if it fails without it, so each one records something a user really needs.
+Sometimes a test needs something on the host that a user of this module would have to add too, and the harness adds it with an **adjustment**. For example, the namespace's dhcpcd runs as the `dhcpcd` user, but users exist host-wide. So the cases that run dhcpcd declares the user on the host, as a user of this module has to. An adjustment never changes what the test checks, and each records something a user really needs. Every adjustment, with what it tells users to do, is in [`tests/upstream/adjustments.nix`](../../tests/upstream/adjustments.nix).
 
 ## What keeps a pass honest
 
-Every case's status and adjustments are in one file, [`tests/upstream/cases.nix`](../../tests/upstream/cases.nix). It lists each upstream test, the way NixOS's own list of tests does. For each case it says:
+Every case's expectation and adjustments are in one file, [`tests/upstream/cases.nix`](../../tests/upstream/cases.nix). It lists each upstream test, the way NixOS's own list of tests does. For each case it says:
 
-- whether it's expected to pass;
-- if not, why: the module warns about its configuration, or a known reason, with what the test checks;
-- for a known-pass, which warnings don't affect what it checks, and why;
+- whether it's expected to work;
+- if not, why: the module warns about its configuration (unsupported), or a known issue, with what the test checks;
+- for a works-anyway case, which warnings don't affect what it checks, and why;
 - the adjustments it runs with;
 - or that it's untriaged.
 
-[Testing](index.md#statuses) explains each status and why it exists. The rules:
+[Testing](index.md#expectations) explains each expectation and why it exists. The rules:
 
 - **Test scripts keep every line as written.** The harness only adds lines before the script (the namespace's target names) and after it (the ordering-cycle check). No assertion is edited, removed, weakened or skipped, and no timeout is raised.
 - **Nodes change only as described above.** That covers the same changes for every test, plus the case's adjustments listed in `cases.nix`. An adjustment never changes an option the test checks, and never works around something [Limitations](../limitations.md) lists as unsupported.
-- **Expectations are checked.** Evaluation fails if a case marked passing gets a warning, if a case marked failing no longer does, or if a known-pass's warnings change. A NixOS update that adds a test fails too, until the test is listed in `cases.nix`, at least as untriaged.
-- **Failing cases are run too.** They must fail. One that starts passing fails the build, so its expectation gets revisited.
+- **Expectations are checked.** Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer does, or if a works-anyway case's warnings change. A NixOS update that adds a test fails too, until the test is listed in `cases.nix`, at least as untriaged.
+- **Cases expected not to work are run too.** Their tests must fail. One that starts passing fails the run, so its expectation gets revisited.
 
-When a case fails, the fix is looked for in this order:
+When a case's test fails, the fix is looked for in this order:
 
 1. Fix the harness, if it set the test up differently from how a user would. The fix applies to every case.
 2. Fix the module, if it's something the module should handle.
 3. Add an adjustment, if it's something users have to configure themselves.
-4. Add a warning to the module, if it can't work and the configuration shows it. The case is then failing.
-5. Mark it known-fail, with the reason, if only the test script shows the problem.
+4. Add a warning to the module, if it can't work and the configuration shows it. The case is then unsupported.
+5. Mark it a known issue, with the reason, if only the test script shows the problem.
 
-Fixes earlier in the list are preferred because they help users too. Only the last two leave the case failing.
+Fixes earlier in the list are preferred because they help users too. Only the last two leave the case not working.
