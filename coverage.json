@@ -1597,7 +1597,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 58
+          "seconds": 49
         }
       ],
       "expectation": "works",
@@ -8246,7 +8246,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
+    "netns-nixos": "b8040e4ac2b9daa4e0bd117f098882258c4e2bd2",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8258,9 +8258,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-15T06:37:56Z",
+      "finished": "2026-12-15T18:34:36Z",
       "revisions": {
-        "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
+        "netns-nixos": "b8040e4ac2b9daa4e0bd117f098882258c4e2bd2",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
