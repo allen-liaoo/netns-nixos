@@ -15,6 +15,10 @@ from collections import Counter, defaultdict
 GITHUB = "https://github.com/allen-liaoo/netns-nixos"
 NIXPKGS = "https://github.com/NixOS/nixpkgs"
 
+# The suites' CI workflows (.github/workflows/<suite>.yml), whose status
+# badges head the page, as in the README.
+WORKFLOWS = ("upstream", "netns", "netns-extras")
+
 # The expectations (catalog.schema.json) of a case expected to work.
 WORKING = ("works", "works-anyway")
 
@@ -193,6 +197,10 @@ def main(path):
 
     w("# Results")
     w("")
+    for name in WORKFLOWS:
+        url = "{}/actions/workflows/{}.yml".format(GITHUB, name)
+        w("[![{0}]({1}/badge.svg)]({1})".format(name, url))
+    w("")
     w(
         "Every test case with its result, and the [coverage](coverage.md) of "
         "every option. Generated from the coverage data of commit "
@@ -245,7 +253,7 @@ def main(path):
             key = "{} ({})".format(row, outcome)
         return "-" if key is None else str(results.get(key, 0))
 
-    w("| | " + " | ".join(OUTCOMES) + " |")
+    w("| Expectation ↓ / Result → | " + " | ".join(OUTCOMES) + " |")
     w("|---|" + "---|" * len(OUTCOMES))
     for row, label in (("expected", "expected"), ("unexpected", "❗ unexpected")):
         w("| {} | ".format(label) + " | ".join(count(row, o) for o in OUTCOMES) + " |")
@@ -263,7 +271,7 @@ def main(path):
     covs = {}
     for scope, index in data["options"].items():
         covs[scope] = {o: coverage([cases[c] for c in v["cases"]])[0] for o, v in index.items()}
-    w("| Coverage | " + " | ".join(SCOPES[s][0] for s in data["options"]) + " |")
+    w("| Status | " + " | ".join(SCOPES[s][0] for s in data["options"]) + " |")
     w("|---|" + "---|" * len(data["options"]))
     for kind in (SUPPORTED, BROKEN, UNSUPPORTED, UNTESTED):
         w("| {} | ".format(kind) + " | ".join(str(Counter(covs[s].values()).get(kind, 0)) for s in data["options"]) + " |")
@@ -275,7 +283,7 @@ def main(path):
     w(
         "Each option's bar shows the cases that set it, by result: expected (green), unexpected "
         "(red) and untriaged (grey). Hover over a section to list its cases. The percentage is "
-        "the share of the triaged cases whose result was expected. An option is **supported** "
+        "the share of the triaged cases whose result was expected. An option's status is **supported** "
         "when that's over 90% and a case expected to work sets it, **failing** when it's 90% or "
         "less, **not supported** when only cases expected not to work set it, and **untested** "
         "when no triaged case sets it."
@@ -297,16 +305,15 @@ def main(path):
                 w('??? note "{}: {} of {} supported"'.format(title, n, len(names)))
                 indent = "    "
                 w("")
-            w(indent + "| Option | Coverage |")
-            w(indent + "|---|---|")
+            w(indent + "| Option | Coverage | Status |")
+            w(indent + "|---|---|---|")
             for o in names:
                 setting = {i: cases[i] for i in index[o]["cases"]}
                 label, share = coverage(list(setting.values()))
                 shown = [bar(setting)] if setting else []
                 if share is not None:
                     shown.append("{:.0f}%".format(100 * share))
-                shown.append(label)
-                w(indent + "| `{}` | {} |".format(cell(o), " ".join(shown)))
+                w(indent + "| `{}` | {} | {} |".format(cell(o), " ".join(shown), label))
             w("")
 
     # Cases.
