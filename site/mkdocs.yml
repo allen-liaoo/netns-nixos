@@ -1,0 +1,82 @@
+# The site, built by default.nix: the docs under ../docs, the README as the
+# front page and the generated options page (reference/options.md).
+site_name: netns-nixos
+site_description: Declarative Linux network namespaces for NixOS, configured with NixOS's own networking options
+site_url: https://allen-liaoo.github.io/netns-nixos/
+repo_url: https://github.com/allen-liaoo/netns-nixos
+repo_name: allen-liaoo/netns-nixos
+edit_uri: ""
+
+docs_dir: ../docs
+# Not for users: implementation notes, plans, and pages waiting to be
+# replaced.
+exclude_docs: |
+  internals.md
+  support-tables.md
+  plans/
+
+hooks:
+  - hooks.py
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - toc.follow
+    - content.code.copy
+  icon:
+    repo: fontawesome/brands/github
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - toc:
+      permalink: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - How it works:
+      - how-it-works.md
+      - Limitations: limitations.md
+  - Options: reference/options.md
+  - Testing:
+      - testing/index.md
+      - Upstream tests: testing/upstream.md
+      - Coverage: testing/coverage.md

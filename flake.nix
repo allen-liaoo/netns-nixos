@@ -65,6 +65,16 @@
         }
       );
 
+      # The documentation site (site/), e.g.
+      #   nix build .#site && python3 -m http.server -d result
+      packages = forAllSystems (system: {
+        site = import ./site {
+          inherit (nixpkgs) lib;
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit self;
+        };
+      });
+
       # Upstream NixOS VM tests run inside a namespace, including expected
       # failures (which can take hours), e.g.
       #   nix build .#upstreamTests.passing.networking.scripted.loopback
