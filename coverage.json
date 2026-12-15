@@ -92,7 +92,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 78
+          "seconds": 87
         }
       ],
       "expectation": "works",
@@ -113,19 +113,15 @@
       ],
       "attempts": [
         {
-          "outcome": "error",
-          "seconds": 4
-        },
-        {
-          "outcome": "error",
-          "seconds": 4
+          "outcome": "failed",
+          "seconds": 76
         }
       ],
       "expectation": "unsupported",
       "files": [
         "nixos/tests/firewall.nix"
       ],
-      "outcome": "error",
+      "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
       ],
@@ -143,7 +139,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 68
+          "seconds": 74
         }
       ],
       "expectation": "works",
@@ -163,7 +159,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 67
+          "seconds": 63
         }
       ],
       "expectation": "unsupported",
@@ -186,7 +182,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 54
+          "seconds": 48
         }
       ],
       "expectation": "unsupported",
@@ -269,7 +265,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 151
+          "seconds": 133
         }
       ],
       "expectation": "works",
@@ -310,7 +306,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 111
+          "seconds": 80
         }
       ],
       "expectation": "works",
@@ -330,7 +326,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 105
+          "seconds": 75
         }
       ],
       "expectation": "works",
@@ -350,7 +346,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 76
+          "seconds": 44
         }
       ],
       "expectation": "works",
@@ -370,7 +366,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 95
+          "seconds": 65
         }
       ],
       "expectation": "works",
@@ -758,7 +754,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 69
+          "seconds": 53
         }
       ],
       "expectation": "works",
@@ -776,7 +772,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 60
+          "seconds": 43
         }
       ],
       "expectation": "works-anyway",
@@ -802,7 +798,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 33
+          "seconds": 24
         }
       ],
       "expectation": "works",
@@ -822,7 +818,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 51
+          "seconds": 38
         }
       ],
       "expectation": "works",
@@ -842,7 +838,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 329
+          "seconds": 321
         }
       ],
       "expectation": "unsupported",
@@ -866,7 +862,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 48
         }
       ],
       "expectation": "works",
@@ -887,7 +883,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 53
+          "seconds": 40
         }
       ],
       "expectation": "works",
@@ -907,7 +903,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 327
+          "seconds": 320
         }
       ],
       "expectation": "known-issue",
@@ -932,7 +928,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 319
+          "seconds": 313
         }
       ],
       "expectation": "unsupported",
@@ -955,7 +951,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 32
+          "seconds": 25
         }
       ],
       "expectation": "works",
@@ -973,7 +969,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 47
+          "seconds": 34
         }
       ],
       "expectation": "works",
@@ -991,7 +987,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 44
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -1009,7 +1005,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 42
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1027,7 +1023,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 32
+          "seconds": 24
         }
       ],
       "expectation": "works",
@@ -1045,7 +1041,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 31
+          "seconds": 25
         }
       ],
       "expectation": "known-issue",
@@ -1071,7 +1067,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 26
         }
       ],
       "expectation": "works",
@@ -1091,7 +1087,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 49
+          "seconds": 35
         }
       ],
       "expectation": "works",
@@ -1111,7 +1107,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 55
         }
       ],
       "expectation": "works",
@@ -1131,7 +1127,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 88
+          "seconds": 72
         }
       ],
       "expectation": "works",
@@ -1149,7 +1145,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 30
+          "seconds": 24
         }
       ],
       "expectation": "works",
@@ -1169,7 +1165,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 32
+          "seconds": 27
         }
       ],
       "expectation": "works",
@@ -1187,7 +1183,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 42
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1207,7 +1203,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 43
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1225,7 +1221,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 45
+          "seconds": 33
         }
       ],
       "expectation": "works",
@@ -1243,7 +1239,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 318
+          "seconds": 314
         }
       ],
       "expectation": "unsupported",
@@ -1267,7 +1263,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 43
+          "seconds": 33
         }
       ],
       "expectation": "works",
@@ -1285,7 +1281,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 44
+          "seconds": 33
         }
       ],
       "expectation": "works",
@@ -1305,7 +1301,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 318
+          "seconds": 314
         }
       ],
       "expectation": "unsupported",
@@ -1328,7 +1324,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 76
+          "seconds": 85
         }
       ],
       "expectation": "unsupported",
@@ -8269,9 +8265,9 @@
       }
     },
     "upstream": {
-      "finished": "2026-12-15T06:35:18Z",
+      "finished": "2026-12-15T07:17:14Z",
       "revisions": {
-        "netns-nixos": "20eb339fa733488a8a685b653e3711b62348b9b6",
+        "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     }
