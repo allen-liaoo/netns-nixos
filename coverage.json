@@ -728,6 +728,14 @@
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "knownPass": {
+        "checks": "A bridge over the router's two NICs: every machine pings every other through it.",
+        "warnings": [
+          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace",
+          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace"
+        ],
+        "why": "The router's config still mentions eth1 and eth2 (to clear their addresses), left over from before upstream renamed its NICs to enp1s0 and enp2s0. No such interfaces exist, in a namespace or not. On a host, their setup units wait for them forever; in a namespace, they fail. Either way they're unused, and the bridge is built over enp1s0 and enp2s0."
+      },
       "outcome": "passed",
       "repo": "nixpkgs",
       "suite": "upstream",
@@ -851,6 +859,10 @@
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "knownFailure": {
+        "checks": "dhcpcd gets addresses on both NICs and the nameservers the router offers (resolvconf -l), and both VLANs reach the router.",
+        "reason": "Nameservers learned by DHCP aren't published from a namespace."
+      },
       "outcome": "failed",
       "reasons": [
         "Nameservers learned by DHCP aren't published from a namespace."
@@ -985,6 +997,10 @@
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
+      "knownFailure": {
+        "checks": "A .link file sets the MTU of an interface the test script creates (foo).",
+        "reason": "udev never applies .link files to interfaces created inside a namespace."
+      },
       "outcome": "failed",
       "reasons": [
         "networking.namespaces.sut.config: systemd.network.links.50-foo is applied by udev, which never sees interfaces inside a namespace.",
@@ -8157,7 +8173,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "3377b1ec144de2346badb7339c4ca98e1d69ed8d",
+    "netns-nixos": "c61618c703c81c858566ae0efa2784ca75dcf200",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
