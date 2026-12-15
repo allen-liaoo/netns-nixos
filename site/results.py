@@ -243,18 +243,10 @@ def main(path):
     # Cases.
     w("## Cases")
     w("")
-    groups = defaultdict(list)
-    for i, c in cases.items():
-        if c["type"] == "upstream":
-            groups["NixOS's tests: `{}`".format(c["files"][0])].append(i)
-        else:
-            groups["This repository's tests"].append(i)
-    for group in sorted(groups, key=lambda g: (not g.startswith("This"), g)):
-        w("### " + group)
-        w("")
+    def case_table(ids):
         w("| Case | Status | Last result | Notes |")
         w("|---|---|---|---|")
-        for i in sorted(groups[group]):
+        for i in sorted(ids):
             c = cases[i]
             w(
                 '| <a id="{}"></a>[`{}`]({}) | {} | {} | {} |'.format(
@@ -262,6 +254,25 @@ def main(path):
                 )
             )
         w("")
+
+    ours = [i for i, c in cases.items() if c["type"] != "upstream"]
+    # Upstream cases by the test file they're in, under nixos/tests.
+    upstream = defaultdict(list)
+    for i, c in cases.items():
+        if c["type"] == "upstream":
+            upstream[c["files"][0].removeprefix("nixos/tests/")].append(i)
+
+    w("### This repository's tests")
+    w("")
+    case_table(ours)
+    w("### Upstream tests")
+    w("")
+    w("NixOS's own tests, by their file under `nixos/tests`. See [Upstream tests](upstream.md).")
+    w("")
+    for f in sorted(upstream):
+        w("#### `{}`".format(f))
+        w("")
+        case_table(upstream[f])
 
     # Adjustments.
     w("## Adjustments")
