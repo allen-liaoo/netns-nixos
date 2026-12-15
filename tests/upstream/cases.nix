@@ -55,6 +55,7 @@ in
   firewall-firewalld = h.unsupported {
     adjust = [
       a.host-users
+      a.host-nftables
       a.firewall-not-required
     ];
   };

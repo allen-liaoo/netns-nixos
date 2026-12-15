@@ -125,6 +125,23 @@ let
         };
     };
 
+    host-nftables = {
+      kind = "host-requirement";
+      # Without it, the host's configuration fails firewalld's assertion, so
+      # the test can't be built and never runs.
+      description = ''
+        Enables nftables on the host (networking.nftables.enable). The test enables firewalld
+        (services.firewalld), a service, so it stays on the host, and firewalld requires nftables
+        there. The test's nftables setting is networking, so it's the namespace's. This only lets
+        the configuration build: the namespace's firewall settings still don't configure firewalld.
+      '';
+      action =
+        { ... }:
+        {
+          networking.nftables.enable = true;
+        };
+    };
+
     firewall-not-required = {
       kind = "namespace-option";
       # The test script stops the namespace's firewall (firewall.nix:
