@@ -298,22 +298,21 @@ def main(path):
         groups = option_groups(index) if scope == "namespace" else {"": list(index)}
         for group, names in sorted(groups.items(), key=lambda g: (g[0] == OTHER, g[0])):
             names.sort()
-            indent = ""
             if group:
                 n = sum(1 for o in names if covs[scope][o] == SUPPORTED)
-                title = group if group == OTHER else "`{}`".format(group)
-                w('??? note "{}: {} of {} supported"'.format(title, n, len(names)))
-                indent = "    "
+                w("#### " + (group if group == OTHER else "`{}`".format(group)))
                 w("")
-            w(indent + "| Option | Coverage | Status |")
-            w(indent + "|---|---|---|")
+                w("{} of {} supported.".format(n, len(names)))
+                w("")
+            w("| Option | Coverage | Status |")
+            w("|---|---|---|")
             for o in names:
                 setting = {i: cases[i] for i in index[o]["cases"]}
                 label, share = coverage(list(setting.values()))
                 shown = [bar(setting)] if setting else []
                 if share is not None:
                     shown.append("{:.0f}%".format(100 * share))
-                w(indent + "| `{}` | {} | {} |".format(cell(o), " ".join(shown), label))
+                w("| `{}` | {} | {} |".format(cell(o), " ".join(shown), label))
             w("")
 
     # Cases.
