@@ -56,7 +56,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 5
+          "seconds": 6
         }
       ],
       "expected": "pass",
@@ -1524,7 +1524,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 54
+          "seconds": 43
         }
       ],
       "expected": "pass",
@@ -8185,9 +8185,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-14T23:34:50Z",
+      "finished": "2026-12-15T00:39:22Z",
       "revisions": {
-        "netns-nixos": "3377b1ec144de2346badb7339c4ca98e1d69ed8d",
+        "netns-nixos": "c61618c703c81c858566ae0efa2784ca75dcf200",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
