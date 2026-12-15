@@ -1,0 +1,62 @@
+# The documentation site (site/): built on every change to what it's made
+# from, and deployed to GitHub Pages from main. A pull request only builds
+# it, so a broken link (the build is --strict) fails the PR.
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - README.md
+      - docs/**
+      # Not on the site (site/mkdocs.yml, exclude_docs)
+      - "!docs/internals.md"
+      - "!docs/support-tables.md"
+      - site/**
+      # The options page
+      - modules/**
+      - flake.nix
+      - flake.lock
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+# One deployment at a time, and a newer one replaces an older one waiting.
+# Pull requests only build, so they don't wait for deployments.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Build the site
+        run: |
+          nix build -L .#site
+          # A writable copy, not the store path the result links to.
+          cp -r --no-preserve=mode result/ _site/
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
