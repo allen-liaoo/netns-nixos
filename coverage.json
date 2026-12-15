@@ -1,35 +1,43 @@
 {
   "adjustments": {
     "firewall-not-required": {
-      "description": "Lets services attached to the namespace keep running when its firewall stops (networking.namespaces.<name>.requireFirewall = false), as services on a host do. The test stops the firewall and goes on using the machine.",
+      "description": "Lets services attached to the namespace keep running when its firewall stops (networking.namespaces.<name>.requireFirewall = false). The test stops the firewall and goes on using the machine through its shell, which the harness runs as a service attached to the namespace. A user's shell (ip netns exec) isn't bound to the firewall, so users don't need this.",
+      "internal": true,
       "kind": "namespace-option"
     },
     "host-firewall": {
-      "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's installed by the host's firewall, and picks iptables or nftables from the host's systemd units (firewall.service or nftables.service), so run in the namespace, it only works when the host's firewall uses the namespace's backend. The namespace's firewall itself works with any host firewall, or none.",
+      "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace), so the test script's nixos-firewall-tool is installed and picks the namespace's backend. The tool picks it from the systemd units named firewall.service or nftables.service, which in the test are the namespace's firewall's, under its upstream name. On a user's host they're the host's own, so the tool doesn't drive the namespace's firewall reliably. The namespace's firewall itself works with any host firewall, or none.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-kernel-modules": {
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "host-nftables": {
-      "description": "Enables nftables on the host (networking.nftables.enable). The test enables firewalld (services.firewalld), a service, so it stays on the host, and firewalld requires nftables there. The test's nftables setting is networking, so it's the namespace's. This only lets the configuration build: the namespace's firewall settings still don't configure firewalld.",
+      "description": "Enables nftables on the host (networking.nftables.enable), so the configuration builds. The harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its nftables setting (networking) in the namespace, but firewalld requires nftables where it runs. A user wouldn't split them so. The namespace's firewall settings still don't configure firewalld.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-nic-mtu": {
       "description": "Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev applies it before the move, and the kernel keeps it.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "host-tools": {
-      "description": "Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the host's environment.systemPackages, so commands run in the namespace from the host (services attached with networkNamespace, ip netns exec) find them. Upstream's networking modules add them only in the namespace's configuration; the module's warning lists the ones the host lacks.",
+      "description": "Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the host's environment.systemPackages. The test script runs them from its shell in the namespace, which uses the host's packages. Users who run them by hand (ip netns exec) need them on the host too, as for any command; the module's warning lists the ones the host lacks.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-users": {
       "description": "Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in the namespace's configuration, and the namespace's dhcpcd runs as that user.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "move-eth0": {
-      "description": "Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode NAT), not part of the test network, so the harness leaves it on the host; this test's nodes use it in their networking configuration (networking.vlans, networking.interfaces).",
+      "description": "Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces). The harness moves only the test network's NICs, and eth0 is the VM's own uplink (QEMU's user-mode NAT), but this test's nodes use it in their networking configuration (networking.vlans, networking.interfaces). Users list every NIC their namespace uses anyway.",
+      "internal": true,
       "kind": "namespace-nics"
     }
   },
@@ -60,7 +68,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 9
+          "seconds": 10
         }
       ],
       "expectation": "works",
@@ -114,7 +122,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 76
+          "seconds": 72
         }
       ],
       "expectation": "unsupported",
@@ -139,7 +147,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 74
+          "seconds": 71
         }
       ],
       "expectation": "works",
@@ -159,7 +167,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 63
+          "seconds": 62
         }
       ],
       "expectation": "unsupported",
@@ -182,7 +190,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 48
+          "seconds": 49
         }
       ],
       "expectation": "unsupported",
@@ -265,7 +273,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 133
+          "seconds": 147
         }
       ],
       "expectation": "works",
@@ -306,7 +314,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 80
+          "seconds": 111
         }
       ],
       "expectation": "works",
@@ -326,7 +334,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 75
+          "seconds": 105
         }
       ],
       "expectation": "works",
@@ -345,8 +353,12 @@
       ],
       "attempts": [
         {
+          "outcome": "failed",
+          "seconds": 69
+        },
+        {
           "outcome": "passed",
-          "seconds": 44
+          "seconds": 26
         }
       ],
       "expectation": "works",
@@ -366,7 +378,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 65
+          "seconds": 96
         }
       ],
       "expectation": "works",
@@ -754,7 +766,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 53
+          "seconds": 70
         }
       ],
       "expectation": "works",
@@ -772,7 +784,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 43
+          "seconds": 60
         }
       ],
       "expectation": "works-anyway",
@@ -798,7 +810,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 24
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -818,7 +830,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 38
+          "seconds": 52
         }
       ],
       "expectation": "works",
@@ -838,7 +850,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 321
+          "seconds": 329
         }
       ],
       "expectation": "unsupported",
@@ -862,7 +874,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 48
+          "seconds": 60
         }
       ],
       "expectation": "works",
@@ -883,7 +895,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 40
+          "seconds": 52
         }
       ],
       "expectation": "works",
@@ -903,7 +915,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 320
+          "seconds": 327
         }
       ],
       "expectation": "known-issue",
@@ -928,7 +940,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 313
+          "seconds": 318
         }
       ],
       "expectation": "unsupported",
@@ -951,7 +963,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 25
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -969,7 +981,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 34
+          "seconds": 48
         }
       ],
       "expectation": "works",
@@ -987,7 +999,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 32
+          "seconds": 44
         }
       ],
       "expectation": "works",
@@ -1005,7 +1017,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 44
         }
       ],
       "expectation": "works",
@@ -1023,7 +1035,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 24
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -1041,7 +1053,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 25
+          "seconds": 32
         }
       ],
       "expectation": "known-issue",
@@ -1067,7 +1079,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 26
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1087,7 +1099,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 35
+          "seconds": 49
         }
       ],
       "expectation": "works",
@@ -1107,7 +1119,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 55
+          "seconds": 62
         }
       ],
       "expectation": "works",
@@ -1127,7 +1139,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 72
+          "seconds": 88
         }
       ],
       "expectation": "works",
@@ -1145,7 +1157,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 24
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1165,7 +1177,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 27
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -1183,7 +1195,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 43
         }
       ],
       "expectation": "works",
@@ -1203,7 +1215,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 42
         }
       ],
       "expectation": "works",
@@ -1221,7 +1233,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 33
+          "seconds": 45
         }
       ],
       "expectation": "works",
@@ -1239,7 +1251,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 314
+          "seconds": 318
         }
       ],
       "expectation": "unsupported",
@@ -1263,7 +1275,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 33
+          "seconds": 44
         }
       ],
       "expectation": "works",
@@ -1281,7 +1293,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 33
+          "seconds": 45
         }
       ],
       "expectation": "works",
@@ -1301,7 +1313,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 314
+          "seconds": 317
         }
       ],
       "expectation": "unsupported",
@@ -1324,7 +1336,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 85
+          "seconds": 86
         }
       ],
       "expectation": "unsupported",
@@ -1565,7 +1577,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 60
+          "seconds": 66
         }
       ],
       "expectation": "works",
@@ -1581,7 +1593,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 45
+          "seconds": 50
         }
       ],
       "expectation": "works",
@@ -1597,7 +1609,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 61
+          "seconds": 67
         }
       ],
       "expectation": "works",
@@ -1613,7 +1625,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 37
+          "seconds": 45
         }
       ],
       "expectation": "works",
@@ -1629,7 +1641,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 54
+          "seconds": 66
         }
       ],
       "expectation": "works",
@@ -1641,11 +1653,27 @@
       "suite": "netns",
       "type": "vm"
     },
+    "vm/netns-mdns": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 37
+        }
+      ],
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/mdns.nix"
+      ],
+      "outcome": "passed",
+      "repo": "netns-nixos",
+      "suite": "netns",
+      "type": "vm"
+    },
     "vm/netns-sockets": {
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 38
         }
       ],
       "expectation": "works",
@@ -1661,7 +1689,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 35
+          "seconds": 38
         }
       ],
       "expectation": "works",
@@ -1677,7 +1705,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 60
         }
       ],
       "expectation": "works",
@@ -1714,6 +1742,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -1735,6 +1764,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -1929,6 +1959,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-wireguard"
         ],
@@ -1950,6 +1981,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-wireguard"
         ],
@@ -1991,6 +2023,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets"
         ],
         "declaredIn": [
@@ -3384,6 +3417,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -3466,6 +3500,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -3549,6 +3584,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -3634,6 +3670,7 @@
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
+          "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
           "vm/netns-wireguard"
@@ -4518,7 +4555,9 @@
       },
       "networking.localCommands": {
         "cases": [
-          "vm/netns-firewall"
+          "vm/netns-dns",
+          "vm/netns-firewall",
+          "vm/netns-mdns"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -4635,7 +4674,8 @@
         "cases": [
           "eval/netns-eval",
           "vm/netns-containers",
-          "vm/netns-dns"
+          "vm/netns-dns",
+          "vm/netns-mdns"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -8246,28 +8286,28 @@
     }
   },
   "revisions": {
-    "netns-nixos": "69d69efb4c22a84f4e4ef75644f6362d8fb841ca",
+    "netns-nixos": "9a7f7cf078651c0f9d19b1a0b2ffa5d40541ddda",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
     "netns": {
-      "finished": "2026-12-15T18:36:43Z",
+      "finished": "2026-12-15T19:34:36Z",
       "revisions": {
-        "netns-nixos": "b8040e4ac2b9daa4e0bd117f098882258c4e2bd2",
+        "netns-nixos": "71a314598f3f385c01e88ff3adf8ffcbfba49b10",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
     "netns-extras": {
-      "finished": "2026-12-15T19:03:47Z",
+      "finished": "2026-12-15T19:37:28Z",
       "revisions": {
-        "netns-nixos": "69d69efb4c22a84f4e4ef75644f6362d8fb841ca",
+        "netns-nixos": "22df4b3b7da301993297ff10d068bbf5752e8a52",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
     "upstream": {
-      "finished": "2026-12-15T07:17:14Z",
+      "finished": "2026-12-15T19:18:59Z",
       "revisions": {
-        "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
+        "netns-nixos": "b8040e4ac2b9daa4e0bd117f098882258c4e2bd2",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     }
