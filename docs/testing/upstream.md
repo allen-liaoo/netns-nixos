@@ -101,7 +101,12 @@ The pings run inside each node's namespace and reach the other end through the t
 
 ## Adjustments
 
-Sometimes a test needs something on the host that a user of this module would have to add too, and the harness adds it with an **adjustment**. For example, the namespace's dhcpcd runs as the `dhcpcd` user, but users exist host-wide. So the cases that run dhcpcd declares the user on the host, as a user of this module has to. An adjustment never changes what the test checks, and each records something a user really needs. Every adjustment, with what it tells users to do, is in [`tests/upstream/adjustments.nix`](../../tests/upstream/adjustments.nix).
+Sometimes a test needs something on the host that a user of this module would have to add too, and the harness adds it with an **adjustment**. For example, the namespace's dhcpcd runs as the `dhcpcd` user, but users exist host-wide. So the cases that run dhcpcd declare the user on the host, as a user of this module has to. An adjustment never changes what the test checks.
+
+Adjustments are either:
+
+- **User-facing**: something a user writing the same configuration has to add too. These are the ones to copy into your own configuration. Each, with what it tells users to do, is in the first section of [`tests/upstream/adjustments.nix`](../../tests/upstream/adjustments.nix).
+- **Internal**: needed only because of how the harness runs the test. For example, the test script drives each machine from a shell the harness attaches to the namespace, and a test that stops the namespace's firewall would stop that shell too. Users don't need these. They're in the file's last section.
 
 ## What keeps a pass honest
 
@@ -124,7 +129,7 @@ When a case's test fails, the fix is looked for in this order:
 
 1. Fix the harness, if it set the test up differently from how a user would. The fix applies to every case.
 2. Fix the module, if it's something the module should handle.
-3. Add an adjustment, if it's something users have to configure themselves.
+3. Add an adjustment: a user-facing one if it's something users have to configure themselves, or an internal one if only this test's setup needs it.
 4. Add a warning to the module, if it can't work and the configuration shows it. The case is then unsupported.
 5. Mark it a known issue, with the reason, if only the test script shows the problem.
 
