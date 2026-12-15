@@ -69,8 +69,24 @@ let
         adjustments = lib.sort lib.lessThan (map (a: a.name) cases.${id}.adjust);
       }
       // lib.optionalAttrs (reasons ? ${id}) (expectation reasons.${id})
+      // known cases.${id}
     )
   ) upstreamCases;
+
+  # What cases.nix says beyond the expectation, for readers that tell a
+  # known failure from one the module reports, and a pass despite warnings
+  # from a plain pass.
+  known =
+    e:
+    lib.optionalAttrs (e.expected == "fail" && e.because.kind == "known") {
+      knownFailure = { inherit (e.because) checks reason; };
+    }
+    // lib.optionalAttrs (e.expected == "pass" && e.ignoreWarnings != null) {
+      knownPass = {
+        inherit (e.ignoreWarnings) checks warnings;
+        why = oneLine e.ignoreWarnings.why;
+      };
+    };
 
   local = lib.mapAttrs' (
     name: c:

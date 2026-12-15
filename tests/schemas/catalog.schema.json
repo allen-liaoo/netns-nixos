@@ -141,8 +141,29 @@
           },
           "minItems": 1
         },
+        "knownFailure": {
+          "description": "Upstream cases only: the case is expected to fail for a reason the module can't see in its configuration, usually something the test script does (h.known in tests/upstream/cases.nix). Its reason is also the last of `reasons`. Absent: any failure is one the module or the harness reports.",
+          "type": "object",
+          "required": ["checks", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "checks": { "description": "What the test checks.", "type": "string", "minLength": 1 },
+            "reason": { "description": "Why that can't work in a namespace, written for users.", "type": "string", "minLength": 1 }
+          }
+        },
+        "knownPass": {
+          "description": "Upstream cases only: the case is expected to pass although the module warns about its configuration, because the warnings are about configuration the test doesn't check (ignoreWarnings in tests/upstream/cases.nix). The warnings still stand for users.",
+          "type": "object",
+          "required": ["checks", "warnings", "why"],
+          "additionalProperties": false,
+          "properties": {
+            "checks": { "description": "What the test checks, which works in a namespace.", "type": "string", "minLength": 1 },
+            "warnings": { "description": "The start of each warning that doesn't affect what the test checks.", "type": "array", "items": { "type": "string" }, "minItems": 1 },
+            "why": { "description": "Why those warnings don't affect what the test checks.", "type": "string", "minLength": 1 }
+          }
+        },
         "adjustments": {
-          "description": "Upstream cases only: ids of the adjustments applied to this case's nodes. Test scripts are never changed. Absent or empty: the test runs as upstream wrote it.",
+          "description": "Upstream cases only: ids of the adjustments applied to this case's nodes. Test scripts keep every line as written. Absent or empty: the test runs as upstream wrote it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/adjustmentId"
@@ -175,7 +196,9 @@
                 "const": "netns-nixos"
               },
               "upstreamAttr": false,
-              "adjustments": false
+              "adjustments": false,
+              "knownFailure": false,
+              "knownPass": false
             }
           }
         },
@@ -197,7 +220,25 @@
           },
           "else": {
             "properties": {
-              "reasons": false
+              "reasons": false,
+              "knownFailure": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "expected"
+            ],
+            "properties": {
+              "expected": {
+                "const": "pass"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "knownPass": false
             }
           }
         }

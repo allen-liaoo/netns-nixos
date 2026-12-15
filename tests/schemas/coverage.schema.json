@@ -92,6 +92,12 @@
           "reasons": {
             "$ref": "catalog.schema.json#/$defs/case/properties/reasons"
           },
+          "knownFailure": {
+            "$ref": "catalog.schema.json#/$defs/case/properties/knownFailure"
+          },
+          "knownPass": {
+            "$ref": "catalog.schema.json#/$defs/case/properties/knownPass"
+          },
           "suite": {
             "description": "The suite whose results hold this case's outcome; look it up in `suites` for when it ran. Absent exactly when outcome is.",
             "type": "string"
