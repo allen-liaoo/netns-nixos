@@ -3136,6 +3136,7 @@
           "networking.interfaces.<name>.ipv4.addresses",
           "networking.interfaces.<name>.ipv4.addresses.*.address",
           "networking.interfaces.<name>.ipv4.addresses.*.prefixLength",
+          "networking.localCommands",
           "networking.nameservers",
           "networking.search"
         ]
@@ -3237,6 +3238,32 @@
           "networking.interfaces.<name>.ipv4.addresses",
           "networking.interfaces.<name>.ipv4.addresses.*.address",
           "networking.interfaces.<name>.ipv4.addresses.*.prefixLength"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/netns-mdns": {
+      "attr": "checks.{system}.netns-mdns",
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/mdns.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.veths",
+          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.interfaces",
+          "networking.interfaces.<name>.ipv4.addresses",
+          "networking.interfaces.<name>.ipv4.addresses.*.address",
+          "networking.interfaces.<name>.ipv4.addresses.*.prefixLength",
+          "networking.localCommands",
+          "networking.nameservers"
         ]
       },
       "repo": "netns-nixos",
