@@ -198,6 +198,8 @@ CI has a workflow per suite (`.github/workflows/<suite>.yml`, all through `suite
 - **`namespace`:** `networking.*` options in a namespace's configuration. For an upstream case that's its nodes' own definitions, since every node's networking goes into a namespace (the test framework's are left out). For this repository's cases it's the value of `networking.namespaces.<name>.config`: a `deferredModule` has no sub-options, so the walker treats this repository's `deferredModule` options as a NixOS configuration of their own.
 - **`module`:** options only this repository declares, under `modules/`. Not options it merely extends with a sub-option, such as `systemd.services`: `systemd.services.<name>.networkNamespace` is recorded, `systemd.services` isn't.
 
+An upstream case's **adjustments aren't scanned**: the options they set (host configuration, or a setting of the namespace such as `requireFirewall`) don't count toward coverage, because they're what a user does, not what the test checks. The case's own options are credited together with its adjustments, which coverage lists next to it.
+
 The host's own networking isn't recorded: it's plain NixOS, which this module doesn't change.
 
 What the scan misses:
