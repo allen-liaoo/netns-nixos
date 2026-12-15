@@ -8241,7 +8241,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "c78f18b29737401a5f528856fc44557a55803b55",
+    "netns-nixos": "4dfa05c772bc4565754f29b8ed1590f384d4ccdc",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
