@@ -20,7 +20,7 @@ concurrency:
 
 permissions:
   contents: write # the coverage-data branch
-  actions: read
+  actions: write # reading artifacts, and starting the site workflow
 
 jobs:
   coverage:
@@ -94,3 +94,8 @@ jobs:
             '.suites | to_entries[] | "\(.key): \(.value.revisions["netns-nixos"][:12])"' coverage.json)
           git -C data commit -q -m "coverage at ${GITHUB_SHA::12}" -m "$suites"
           git -C data push origin coverage-data
+          # The site's results page is built from it. Pushes made with this
+          # token don't trigger workflows, so start it.
+          gh workflow run site.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
