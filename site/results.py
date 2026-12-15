@@ -33,7 +33,7 @@ UNTESTED = "⬜ untested"
 SCOPES = {
     "namespace": (
         "Namespace options",
-        "`networking.*` options set in a namespace's `config`, grouped by the NixOS file that declares them.",
+        "`networking.*` options set in a namespace's `config`, grouped by option.",
     ),
     "module": ("This module's options", "The options this repository adds to NixOS."),
 }
@@ -75,6 +75,22 @@ def coverage(cases):
     if triaged:
         return UNSUPPORTED
     return UNTESTED
+
+
+# The group of options that are alone in theirs.
+OTHER = "Other options"
+
+
+def option_groups(index):
+    """Options by their first two segments (networking.interfaces, ...), with
+    those alone in their group together under OTHER."""
+    groups = defaultdict(list)
+    for name, opt in index.items():
+        groups[".".join(opt["loc"][:2])].append(name)
+    out = defaultdict(list)
+    for key, names in groups.items():
+        out[key if len(names) > 1 else OTHER].extend(names)
+    return out
 
 
 def anchor(case_id):
@@ -216,15 +232,14 @@ def main(path):
         w("")
         w(intro)
         w("")
-        groups = defaultdict(list)
-        for name, opt in index.items():
-            groups[opt["declaredIn"][0] if scope == "namespace" else ""].append(name)
-        for group, names in sorted(groups.items()):
+        groups = option_groups(index) if scope == "namespace" else {"": list(index)}
+        for group, names in sorted(groups.items(), key=lambda g: (g[0] == OTHER, g[0])):
             names.sort()
             indent = ""
             if group:
                 n = sum(1 for o in names if covs[scope][o] == SUPPORTED)
-                w('??? note "`{}`: {} of {} supported"'.format(group, n, len(names)))
+                title = group if group == OTHER else "`{}`".format(group)
+                w('??? note "{}: {} of {} supported"'.format(title, n, len(names)))
                 indent = "    "
                 w("")
             w(indent + "| Option | Coverage | Cases that pass | Others |")
