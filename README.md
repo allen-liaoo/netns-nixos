@@ -25,6 +25,10 @@ NixOS has no declarative way to create a network namespace and configure its net
 
 The long-term goal is an upstream `networking.namespaces.<name>` module, which needs refactors in nixpkgs. This repository is the step before that: it shows that the feature already works with **unmodified** upstream modules, while keeping maintenance low. It copies no upstream code and carries no patches.
 
+## How it works
+
+Each namespace's `config` is evaluated as a NixOS configuration of its own, and the networking services NixOS defines there run on the host, inside the namespace, as `netns-<name>-<service>` units, with special handling of systemd services ordering and more. See [docs/how-it-works.md](docs/how-it-works.md) for the units, the order they start in, and what an attached service gets. [docs/limitations.md](docs/limitations.md) lists what doesn't work in a namespace.
+
 ## Usage
 
 With flakes:
@@ -76,11 +80,7 @@ A namespace starts with only a loopback interface. It gets others in these ways:
 
 `nixos-rebuild switch` updates a namespace in place: the firewall reloads without restarting, and the namespace isn't recreated. `systemctl stop netns@vpn` stops everything attached to the namespace and deletes it. Virtual interfaces are destroyed with it, and moved interfaces go back to the host. A process that joined the namespace outside systemd, such as a shell from `ip netns exec`, keeps it alive until that process exits.
 
-## How it works
-
-Each namespace's `config` is evaluated as a NixOS configuration of its own, and the networking services NixOS defines there run on the host, inside the namespace, as `netns-<name>-<service>` units. See [docs/how-it-works.md](docs/how-it-works.md) for the units, the order they start in, and what an attached service gets. [docs/limitations.md](docs/limitations.md) lists what doesn't work in a namespace.
-
-## Status
+## Testing
 [![upstream](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml)
 [![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
 [![netns-extras](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml)

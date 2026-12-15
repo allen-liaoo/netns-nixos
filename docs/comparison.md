@@ -41,7 +41,7 @@ networking.namespaces.lab = {
 
 ## VPN-Confinement
 
-VPN-Confinement runs services in a namespace whose traffic goes through a WireGuard tunnel, configured with `vpnNamespaces.<name>` and `systemd.services.<name>.vpnConfinement`. netns-nixos isn't limited to WireGuard, attaches sockets and containers too, and allows namespace names longer than VPN-Confinement's 7 characters. For DNS, it runs a name service cache inside the namespace instead of hiding the host's, so lookups keep the host's NSS modules.
+VPN-Confinement runs services in a namespace whose traffic goes through a WireGuard tunnel, configured with `vpnNamespaces.<name>` and `systemd.services.<name>.vpnConfinement`. netns-nixos isn't limited to WireGuard; it allows attaching sockets and containers too. For DNS, it runs a name service cache inside the namespace instead of hiding the host's, so lookups keep the host's NSS modules.
 
 VPN-Confinement is quicker to set up. It takes a provider's wg-quick file as is, where netns-nixos needs the settings as `networking.wireguard` options (`wg-quick` support is planned). It also sets up the bridge, port mappings and LAN access with a few options, where netns-nixos needs a veth, addresses and a route. A service behind a WireGuard tunnel, reachable from the LAN, looks like this, with VPN-Confinement's options named in the comments:
 
