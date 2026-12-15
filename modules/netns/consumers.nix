@@ -58,6 +58,10 @@ in
               The service starts once the namespace is online, uses its nameservers, and
               stops when the namespace stops, or its firewall does (see `requireFirewall`).
               Starting the service starts the namespace.
+
+              A name that isn't an enabled namespace, such as a typo, fails evaluation.
+              Otherwise nothing would attach the service, and it would run on the host,
+              with the host's network.
             '';
           };
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (

@@ -14,10 +14,10 @@ networking.namespaces."vpn" = {
 systemd.services.torrent.networkNamespace = "vpn";
 ```
 
-Everything under `config` is an ordinary NixOS module: `networking.*` works the same way it does on the host (with [exceptions](docs/limitations.md)), using upstream's code with minimal changes.
+Everything under `config` is an ordinary NixOS module: `networking.*` works the same way it does on the host (with [exceptions](docs/limitations.md)), using upstream's own code, unmodified.
 
-> **LLM Disclaimer:** This project was written by an clanker, with human in the loop, reading code and testing.  
-> **Status: experimental MVP.** Upstream's own networking VM tests run with their networking inside a namespace (see [Testing](#testing)).
+> **LLM Disclaimer:** This project was written by a clanker, with a human in the loop, reading code and testing.  
+> **Status: MVP, unstable.** Upstream's own networking VM tests run with their networking inside a namespace (see [Testing](#testing)).
 
 ## Why
 
@@ -27,7 +27,7 @@ The long-term goal is an upstream `networking.namespaces.<name>` module, which n
 
 ## How it works
 
-Each namespace's `config` is evaluated as a NixOS configuration of its own, and the networking services NixOS defines there run on the host, inside the namespace, as `netns-<name>-<service>` units, with special handling of systemd services ordering and more. See [docs/how-it-works.md](docs/how-it-works.md) for the units, the order they start in, and what an attached service gets. [docs/limitations.md](docs/limitations.md) lists what doesn't work in a namespace.
+Each namespace's `config` is evaluated as a NixOS configuration of its own, and the networking services NixOS defines there run on the host, inside the namespace, as `netns-<name>-<service>` units, with special handling of systemd services ordering and more. See [docs/how-it-works.md](docs/how-it-works.md) for how `config` is evaluated, the units, the order they start in and the warnings. [docs/limitations.md](docs/limitations.md) lists what doesn't work in a namespace.
 
 ## Usage
 
@@ -35,7 +35,7 @@ With flakes:
 
 ```nix
 {
-  inputs.netns-nixos.url = "github:<owner>/netns-nixos";
+  inputs.netns-nixos.url = "github:allen-liaoo/netns-nixos";
 
   outputs = { nixpkgs, netns-nixos, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
@@ -45,7 +45,7 @@ With flakes:
 }
 ```
 
-Without flakes, import the file directly:
+Without flakes, import the module directly:
 
 ```nix
 {
@@ -54,6 +54,20 @@ Without flakes, import the file directly:
 ```
 
 Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/extras`), which includes this one.
+
+### `netns-nixos` options
+
+Each `networking.namespaces.<name>` declares one namespace. Its options (see the [options reference](https://allen-liaoo.github.io/netns-nixos/reference/options/) for all of them):
+
+| Option | What it does |
+|---|---|
+| `enable` | Whether to create the namespace. On by default |
+| `config` | The namespace's networking, as an ordinary NixOS module: `networking.interfaces`, `networking.firewall`, `networking.nat`, `networking.wireguard`, `networking.nameservers`, … |
+| `veths.<name>.peer` | veth pairs linking the namespace to the host or another namespace (see [Interfaces](#interfaces)) |
+| `interfaces` | Host interfaces to move into the namespace (see [Interfaces](#interfaces)) |
+| `requireFirewall` | Whether attached services are bound to the namespace's firewall, so they don't run without it. On by default |
+| `sysctl` | Extra `net.*` sysctls for the namespace, on top of those from `config.boot.kernel.sysctl` |
+| `portForwards` | With `nixosModules.netns-extras`: host ports forwarded to the namespace over a veth |
 
 ### Running services in a namespace
 
@@ -67,6 +81,9 @@ A namespace on its own runs only its networking. To run something inside it, att
 
 An attached service starts once the namespace is online, uses the namespace's nameservers, and stops when the namespace or its firewall stops.
 
+> [!IMPORTANT]
+> A service module's `services.<name>.openFirewall = true` opens the port in the **host's** firewall, since the module doesn't know the service is attached. Open it in the namespace's `config` instead (`networking.firewall.allowedTCPPorts`).
+
 ### Interfaces
 
 A namespace starts with only a loopback interface. It gets others in these ways:
@@ -76,21 +93,18 @@ A namespace starts with only a loopback interface. It gets others in these ways:
 - **Interfaces created in `config`**: VLANs, bonds, bridges, macvlans, tunnels, WireGuard and tun/tap (`virtual = true`). They're built on interfaces in the same namespace, so a VLAN's parent must be a veth or a moved interface.
 - **WireGuard with its socket on the host**: `networking.wireguard.interfaces.<name>.interfaceNamespace = "vpn"` on the host puts the interface in the namespace, while its encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)).
 
-### Changing and stopping
-
-`nixos-rebuild switch` updates a namespace in place: the firewall reloads without restarting, and the namespace isn't recreated. `systemctl stop netns@vpn` stops everything attached to the namespace and deletes it. Virtual interfaces are destroyed with it, and moved interfaces go back to the host. A process that joined the namespace outside systemd, such as a shell from `ip netns exec`, keeps it alive until that process exits.
-
 ## Testing
-[![upstream](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml)
 [![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
 [![netns-extras](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns-extras.yml)
+[![upstream(nixos)-tests](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/upstream.yml)
 
-Besides its own tests, this repository runs NixOS's own networking tests with their networking inside a namespace. [docs/testing](docs/testing/index.md) explains how, what each case is expected to do, and how tests are matched to the options they cover.
+See [docs/testing](docs/testing/index.md) for an explanation of how testing works. This repository runs NixOS's own networking tests with their networking inside a namespace (see [docs/testing/upstream](docs/testing/upstream.md)). See the test results in [docs/testing/results](https://allen-liaoo.github.io/netns-nixos/testing/results/).
 
 ## Roadmap
 
 1. Remaining features: Moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
-2. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
+2. Triage more tests (see [docs/testing/results](https://allen-liaoo.github.io/netns-nixos/testing/results/)), aiming for 100% coverage per option, with at least 1 test per option.
+3. Open the upstream discussion. Each workaround here (copying upstream's services into the namespace, the bind-mount redirections, a nested evaluation per namespace) maps to a refactor in nixpkgs that would remove it.
 
 ## License
 

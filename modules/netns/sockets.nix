@@ -96,11 +96,30 @@ in
             default = null;
             example = "vpn";
             description = ''
-              Name of a namespace declared in `networking.namespaces` to bind this socket
-              unit's sockets in. The service it activates must have the same
-              `networkNamespace`. Sockets start before the namespace's addresses are
-              configured: listen on a port, or set `socketConfig.FreeBind = true` for a
-              specific address.
+              Name of a namespace declared in `networking.namespaces` to create this socket
+              unit's sockets in. A name that isn't an enabled namespace fails evaluation, so
+              the socket can't end up listening on the host.
+
+              With socket activation, systemd creates the listening socket itself, in the
+              host's namespace, and hands it to the service when a connection arrives. So
+              attaching only the service isn't enough: it would run in the namespace, but
+              accept connections that arrive on the host. The other way round, the service
+              the socket activates must have the same `networkNamespace`, or evaluation
+              fails: it would accept connections in the namespace, but make its own, DNS
+              lookups included, from the host.
+
+              The socket is bound to the namespace and, with `requireFirewall`, its firewall,
+              and pulls in the rest of the namespace. It's ordered after those two only, not
+              after the namespace is online. A socket unit is ordered before
+              `sockets.target`, so before `basic.target`, while the units that set the
+              namespace's addresses are ordered after `basic.target`. Ordering the socket
+              after them would make a cycle, which systemd breaks at boot by dropping one of
+              the jobs. The units that create the namespace and load its firewall have no
+              default dependencies, so they can start that early.
+
+              The namespace has no addresses yet when the socket starts. A socket that
+              listens on a port alone (`"8080"`) binds fine. One on a specific address
+              (`"10.250.0.2:8080"`) needs `socketConfig.FreeBind = true`.
             '';
           };
           # Only for an enabled namespace. For any other name, the assertions

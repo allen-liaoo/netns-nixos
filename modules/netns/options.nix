@@ -114,10 +114,31 @@ let
           type = types.bool;
           default = true;
           description = ''
-            Whether services and sockets attached to this namespace (`networkNamespace`)
-            are bound to its firewall: they don't start without it, and stop when it stops or
-            fails. `false`: they only pull it in, and keep running without it, like services
-            on the host.
+            Whether services, sockets and containers attached to this namespace are bound to
+            its firewall: the unit that loads its rules. That's whichever harvested unit NixOS
+            orders before `network-pre.target`, so `nftables` or, with iptables, `firewall`.
+
+            With `true`, an attached unit has both `BindsTo=` and `After=` on the firewall. It
+            starts only once the firewall is active, doesn't start if the firewall fails to
+            start (for example, on an error in the ruleset), and stops whenever the firewall
+            stops. Reloads don't propagate, so `nixos-rebuild switch` reloads changed rules
+            without restarting attached services.
+
+            With `false`, attached units only pull the firewall in, like services on the host,
+            and that fails open. If the firewall fails to start, they start anyway, in a
+            namespace with no rules. If it stops, its stop command deletes the rules, and they
+            keep running without them.
+
+            It follows the firewall's unit, not its rules or a tunnel, so it isn't a VPN kill
+            switch:
+
+            - A failed iptables reload removes the old rules and leaves the unit active, with
+              no rules. nftables loads a ruleset atomically and keeps the old one when a reload
+              fails.
+            - Rules changed by hand (`ip netns exec <name> nft flush ruleset`) go unnoticed.
+            - A tunnel going down doesn't stop anything. Traffic then takes whatever routes
+              are left, such as a veth to the host. To keep it off them, add a rule in `config`
+              that only lets traffic out through the tunnel.
           '';
         };
         sysctl = mkOption {
@@ -140,6 +161,12 @@ let
           description = ''
             The namespace's nameservers, taken from `config.networking.nameservers`. Services
             attached to the namespace resolve with them.
+
+            When it's empty, attached services keep the host's `/etc/resolv.conf`, and send
+            the host's nameservers their queries from inside the namespace. That fails when
+            those nameservers are only reachable from the host, such as `127.0.0.53` on a
+            host with systemd-resolved. Set `networking.nameservers` in `config` for any
+            namespace whose services look names up.
           '';
         };
         interfaces = mkOption {

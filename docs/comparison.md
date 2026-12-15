@@ -7,13 +7,13 @@ This page compares netns-nixos with the usual alternatives on NixOS: units writt
 | Configured with | NixOS's `networking.*` | shell scripts | ifstate's own settings | VPN-specific options |
 | Interfaces | veths, moved NICs, anything `networking.*` creates | anything, by hand | broad, across namespaces | WireGuard, and a bridge to the host |
 | Firewall | `networking.firewall`, `networking.nat` | by hand | none | built-in rules |
-| DNS for services | the namespace's nameservers | by hand | none | hides the host's nscd |
-| Running services in it | services, sockets, containers | by hand | by hand | services |
+| DNS for services | the namespace's nameservers, prevents leaks | by hand | none | hides the host's nscd |
+| Running services in it | services, sockets, containers, takes care of edge cases | by hand | by hand | services |
 | The host's networking | unchanged | unchanged | replaced by ifstate | unchanged |
 
 ## Units by hand
 
-The common recipe is a `netns@` template unit that runs `ip netns add`, a script that sets up interfaces with `ip`, and services with `NetworkNamespacePath=` and bind mounts for DNS. netns-nixos replaces each piece with an option, and handles what you'd otherwise write yourself: the [start order](how-it-works.md#start-order), binding services to the firewall, reloading on `nixos-rebuild switch`, and warning at build time about configuration that can't work.
+The common recipe is a `netns@` template unit that runs `ip netns add`, a script that sets up interfaces with `ip`, and services with `NetworkNamespacePath=` and bind mounts for DNS. netns-nixos replaces each piece with an option, and handles what you'd otherwise write yourself: making sure [namespaces are isolated](how-it-works.md#per-namespace-state), the [services ordering](how-it-works.md#services-ordering), and [warning](how-it-works.md#detecting-configuration-that-cant-work) at build time about configuration that can't work. It also handles edge cases that units by hand tend to get wrong, such as [binding services to the firewall](reference/options.md#networkingnamespacesnamerequirefirewall) so they fail closed, [ordering socket units](reference/options.md#systemdsocketsnamenetworknamespace) without a cycle, and [running a NixOS container](reference/options.md#containersnamenetworknamespacename) in a namespace that can be deleted and created again.
 
 Writing units by hand still has its place. It costs no evaluation, where netns-nixos evaluates a NixOS configuration per namespace. It can run any daemon inside the namespace, where netns-nixos runs only NixOS's networking services there and attaches the rest from the host. It can also adopt a namespace created elsewhere, and join podman or QEMU to it, which netns-nixos has no options for yet (see [Limitations](limitations.md)).
 

@@ -17,7 +17,7 @@ NIXPKGS = "https://github.com/NixOS/nixpkgs"
 
 # The suites' CI workflows (.github/workflows/<suite>.yml), whose status
 # badges head the page, as in the README.
-WORKFLOWS = ("upstream", "netns", "netns-extras")
+WORKFLOWS = ("netns", "netns-extras", "upstream")
 
 # The expectations (catalog.schema.json) of a case expected to work.
 WORKING = ("works", "works-anyway")
