@@ -37,7 +37,7 @@
           "seconds": 12
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/eval/default.nix",
         "tests/netns/eval/host.nix",
@@ -56,10 +56,10 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 6
+          "seconds": 7
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/extras/eval/default.nix",
         "tests/extras/eval/port-forwards.nix"
@@ -71,6 +71,7 @@
     },
     "upstream/containers-macvlans": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/containers-macvlans.nix"
       ],
@@ -90,7 +91,7 @@
           "seconds": 78
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -111,7 +112,7 @@
           "seconds": 5
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -136,7 +137,7 @@
           "seconds": 66
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -156,7 +157,7 @@
           "seconds": 59
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/hostname.nix"
       ],
@@ -179,7 +180,7 @@
           "seconds": 45
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/hostname.nix"
       ],
@@ -194,6 +195,7 @@
     },
     "upstream/ifstate.initrd": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/initrd.nix"
       ],
@@ -203,6 +205,7 @@
     },
     "upstream/ifstate.initrd-partial-broken-config": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/initrd-partial-broken-config.nix"
       ],
@@ -212,6 +215,7 @@
     },
     "upstream/ifstate.initrd-wireguard": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/initrd-wireguard.nix"
       ],
@@ -221,6 +225,7 @@
     },
     "upstream/ifstate.partial-broken-config": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/partial-broken-config.nix"
       ],
@@ -230,6 +235,7 @@
     },
     "upstream/ifstate.ping": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/ping.nix"
       ],
@@ -239,6 +245,7 @@
     },
     "upstream/ifstate.wireguard": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ifstate/wireguard.nix"
       ],
@@ -256,7 +263,7 @@
           "seconds": 137
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/ipv6.nix"
       ],
@@ -268,6 +275,7 @@
     },
     "upstream/jool.nat64": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -277,6 +285,7 @@
     },
     "upstream/jool.siit": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -295,7 +304,7 @@
           "seconds": 88
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -315,7 +324,7 @@
           "seconds": 82
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -335,7 +344,7 @@
           "seconds": 51
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -355,7 +364,7 @@
           "seconds": 71
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/nat.nix"
       ],
@@ -367,6 +376,7 @@
     },
     "upstream/networking.networkd.bond": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -376,6 +386,7 @@
     },
     "upstream/networking.networkd.bridge": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -385,6 +396,7 @@
     },
     "upstream/networking.networkd.caseSensitiveRenaming": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -394,6 +406,7 @@
     },
     "upstream/networking.networkd.dhcpDefault": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -403,6 +416,7 @@
     },
     "upstream/networking.networkd.dhcpHostname": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -412,6 +426,7 @@
     },
     "upstream/networking.networkd.dhcpOneIf": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -421,6 +436,7 @@
     },
     "upstream/networking.networkd.dhcpSimple": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -430,6 +446,7 @@
     },
     "upstream/networking.networkd.dynamicInterface": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -439,6 +456,7 @@
     },
     "upstream/networking.networkd.fou": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -448,6 +466,7 @@
     },
     "upstream/networking.networkd.gre": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -457,6 +476,7 @@
     },
     "upstream/networking.networkd.ipip": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -466,6 +486,7 @@
     },
     "upstream/networking.networkd.ipip-4in6": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -475,6 +496,7 @@
     },
     "upstream/networking.networkd.ipvlan": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -484,6 +506,7 @@
     },
     "upstream/networking.networkd.link": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -493,6 +516,7 @@
     },
     "upstream/networking.networkd.loopback": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -502,6 +526,7 @@
     },
     "upstream/networking.networkd.macvlan": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -511,6 +536,7 @@
     },
     "upstream/networking.networkd.naughtyInterfaceNames": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -520,6 +546,7 @@
     },
     "upstream/networking.networkd.privacy": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -529,6 +556,7 @@
     },
     "upstream/networking.networkd.rename": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -538,6 +566,7 @@
     },
     "upstream/networking.networkd.routeType": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -547,6 +576,7 @@
     },
     "upstream/networking.networkd.routes": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -556,6 +586,7 @@
     },
     "upstream/networking.networkd.sit-6in4": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -565,6 +596,7 @@
     },
     "upstream/networking.networkd.sit-fou": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -574,6 +606,7 @@
     },
     "upstream/networking.networkd.static": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -583,6 +616,7 @@
     },
     "upstream/networking.networkd.virtual": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -592,6 +626,7 @@
     },
     "upstream/networking.networkd.vlan": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -601,6 +636,7 @@
     },
     "upstream/networking.networkd.vlan-ping": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -610,6 +646,7 @@
     },
     "upstream/networking.networkd.wlanInterface": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -619,6 +656,7 @@
     },
     "upstream/networking.networkmanager.auto": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -628,6 +666,7 @@
     },
     "upstream/networking.networkmanager.dispatcherScripts": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -637,6 +676,7 @@
     },
     "upstream/networking.networkmanager.dns": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -646,6 +686,7 @@
     },
     "upstream/networking.networkmanager.eap": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -655,6 +696,7 @@
     },
     "upstream/networking.networkmanager.eapFiles": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -664,6 +706,7 @@
     },
     "upstream/networking.networkmanager.eapPkcs11": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -673,6 +716,7 @@
     },
     "upstream/networking.networkmanager.envsubst": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -682,6 +726,7 @@
     },
     "upstream/networking.networkmanager.startup": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -691,6 +736,7 @@
     },
     "upstream/networking.networkmanager.static": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -706,7 +752,7 @@
           "seconds": 44
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -724,11 +770,11 @@
           "seconds": 30
         }
       ],
-      "expected": "pass",
+      "expectation": "works-anyway",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
-      "knownPass": {
+      "ignoreWarnings": {
         "checks": "A bridge over the router's two NICs: every machine pings every other through it.",
         "warnings": [
           "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace",
@@ -750,7 +796,7 @@
           "seconds": 19
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -770,7 +816,7 @@
           "seconds": 28
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -790,7 +836,7 @@
           "seconds": 312
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -814,7 +860,7 @@
           "seconds": 38
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -835,7 +881,7 @@
           "seconds": 32
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -855,11 +901,11 @@
           "seconds": 310
         }
       ],
-      "expected": "fail",
+      "expectation": "known-issue",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
-      "knownFailure": {
+      "knownIssue": {
         "checks": "dhcpcd gets addresses on both NICs and the nameservers the router offers (resolvconf -l), and both VLANs reach the router.",
         "reason": "Nameservers learned by DHCP aren't published from a namespace."
       },
@@ -880,7 +926,7 @@
           "seconds": 307
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -903,7 +949,7 @@
           "seconds": 19
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -921,7 +967,7 @@
           "seconds": 25
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -939,7 +985,7 @@
           "seconds": 24
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -957,7 +1003,7 @@
           "seconds": 22
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -975,7 +1021,7 @@
           "seconds": 18
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -993,11 +1039,11 @@
           "seconds": 18
         }
       ],
-      "expected": "fail",
+      "expectation": "known-issue",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
-      "knownFailure": {
+      "knownIssue": {
         "checks": "A .link file sets the MTU of an interface the test script creates (foo).",
         "reason": "udev never applies .link files to interfaces created inside a namespace."
       },
@@ -1019,7 +1065,7 @@
           "seconds": 19
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1039,7 +1085,7 @@
           "seconds": 26
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1059,7 +1105,7 @@
           "seconds": 48
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1079,7 +1125,7 @@
           "seconds": 60
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1097,7 +1143,7 @@
           "seconds": 18
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1117,7 +1163,7 @@
           "seconds": 18
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1135,7 +1181,7 @@
           "seconds": 23
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1155,7 +1201,7 @@
           "seconds": 22
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1173,7 +1219,7 @@
           "seconds": 24
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1191,7 +1237,7 @@
           "seconds": 308
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1215,7 +1261,7 @@
           "seconds": 22
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1233,7 +1279,7 @@
           "seconds": 23
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1253,7 +1299,7 @@
           "seconds": 307
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1276,7 +1322,7 @@
           "seconds": 71
         }
       ],
-      "expected": "fail",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking-proxy.nix",
         "nixos/tests/common/user-account.nix"
@@ -1292,6 +1338,7 @@
     },
     "upstream/openvswitch": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/openvswitch.nix"
       ],
@@ -1301,6 +1348,7 @@
     },
     "upstream/rstp": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/rstp.nix"
       ],
@@ -1310,6 +1358,7 @@
     },
     "upstream/rxe": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/rxe.nix"
       ],
@@ -1319,6 +1368,7 @@
     },
     "upstream/ucarp": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/ucarp.nix"
       ],
@@ -1328,6 +1378,7 @@
     },
     "upstream/wireguard.wireguard-amneziawg-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/amneziawg.nix"
       ],
@@ -1337,6 +1388,7 @@
     },
     "upstream/wireguard.wireguard-amneziawg-quick-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/amneziawg-quick.nix"
       ],
@@ -1346,6 +1398,7 @@
     },
     "upstream/wireguard.wireguard-basic-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/basic.nix"
       ],
@@ -1355,6 +1408,7 @@
     },
     "upstream/wireguard.wireguard-dynamic-refresh-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/dynamic-refresh.nix"
       ],
@@ -1364,6 +1418,7 @@
     },
     "upstream/wireguard.wireguard-dynamic-refresh-networkd-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/dynamic-refresh.nix"
       ],
@@ -1373,6 +1428,7 @@
     },
     "upstream/wireguard.wireguard-generated-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/generated.nix"
       ],
@@ -1382,6 +1438,7 @@
     },
     "upstream/wireguard.wireguard-namespaces-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/namespaces.nix"
       ],
@@ -1391,6 +1448,7 @@
     },
     "upstream/wireguard.wireguard-networkd-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/networkd.nix"
       ],
@@ -1400,6 +1458,7 @@
     },
     "upstream/wireguard.wireguard-wg-quick-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/wg-quick.nix"
       ],
@@ -1409,6 +1468,7 @@
     },
     "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wireguard/wg-quick.nix"
       ],
@@ -1418,6 +1478,7 @@
     },
     "upstream/wpa_supplicant.basic": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1427,6 +1488,7 @@
     },
     "upstream/wpa_supplicant.bssidGuard": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1436,6 +1498,7 @@
     },
     "upstream/wpa_supplicant.imperative": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1445,6 +1508,7 @@
     },
     "upstream/wpa_supplicant.legacy": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1454,6 +1518,7 @@
     },
     "upstream/wpa_supplicant.mixedUsingSae": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1463,6 +1528,7 @@
     },
     "upstream/wpa_supplicant.mixedUsingWpa2": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1472,6 +1538,7 @@
     },
     "upstream/wpa_supplicant.mixedUsingWpa2Psk": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1481,6 +1548,7 @@
     },
     "upstream/wpa_supplicant.saeOnly": {
       "adjustments": [],
+      "expectation": "untriaged",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -1495,7 +1563,7 @@
           "seconds": 53
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/containers.nix"
       ],
@@ -1511,7 +1579,7 @@
           "seconds": 41
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/dns.nix"
       ],
@@ -1524,10 +1592,10 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 52
+          "seconds": 51
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/extras/vm/port-forwards.nix"
       ],
@@ -1543,7 +1611,7 @@
           "seconds": 33
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/firewall.nix"
       ],
@@ -1559,7 +1627,7 @@
           "seconds": 41
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/lifecycle.nix"
       ],
@@ -1575,7 +1643,7 @@
           "seconds": 27
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/sockets.nix"
       ],
@@ -1591,7 +1659,7 @@
           "seconds": 29
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/tuntap.nix"
       ],
@@ -1607,7 +1675,7 @@
           "seconds": 56
         }
       ],
-      "expected": "pass",
+      "expectation": "works",
       "files": [
         "tests/netns/vm/wireguard.nix"
       ],
@@ -8173,7 +8241,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "17d5eb438a323b5773a6031a597c4f8eddfbefc3",
+    "netns-nixos": "20eb339fa733488a8a685b653e3711b62348b9b6",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8185,9 +8253,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-15T00:43:45Z",
+      "finished": "2026-12-15T05:50:59Z",
       "revisions": {
-        "netns-nixos": "cef9dcdaf1d8b70c1188aded00b7f686a975ffa1",
+        "netns-nixos": "20eb339fa733488a8a685b653e3711b62348b9b6",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
