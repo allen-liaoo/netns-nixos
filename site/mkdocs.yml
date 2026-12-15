@@ -12,7 +12,6 @@ docs_dir: ../docs
 # replaced.
 exclude_docs: |
   internals.md
-  support-tables.md
   plans/
 
 hooks:
@@ -80,3 +79,4 @@ nav:
       - testing/index.md
       - Upstream tests: testing/upstream.md
       - Coverage: testing/coverage.md
+      - Results: testing/results.md

@@ -1,7 +1,7 @@
 # The documentation site: MkDocs Material over ../docs, with the README as
-# its front page (hooks.py) and the generated options page (options.nix).
-# Built from README.md, docs/ and site/ only, plus the modules through the
-# options page.
+# its front page (hooks.py), the generated options page (options.nix) and
+# the results page (results.py). Built from README.md, docs/ and site/ only,
+# plus the modules through the options page and `coverage`.
 {
   pkgs,
   # nixpkgs' flake lib, which has nixosSystem.
@@ -9,6 +9,9 @@
   self,
   # The commit links to the repo point at.
   rev ? self.rev or "main",
+  # A coverage.json (tests/coverage/generate.sh) for the results page, or
+  # null for a page that says there's none. site/build.sh passes one.
+  coverage ? null,
 }:
 let
   python = pkgs.python3.withPackages (ps: [
@@ -39,6 +42,18 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preBuild
     mkdir -p docs/reference
     cp ${options} docs/reference/options.md
+    ${
+      if coverage == null then
+        ''
+          cat > docs/testing/results.md <<'MD'
+          # Results
+
+          This build of the site has no coverage data. `site/build.sh` builds it with some.
+          MD
+        ''
+      else
+        "python3 -I site/results.py ${coverage} > docs/testing/results.md"
+    }
     NETNS_REPO=$PWD NETNS_REV=${rev} mkdocs build --strict --config-file site/mkdocs.yml --site-dir $out
     runHook postBuild
   '';
