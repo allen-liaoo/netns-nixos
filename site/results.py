@@ -281,8 +281,8 @@ def main(path):
     w("## Options")
     w("")
     w(
-        "Each option's bar shows the cases that set it, by result: expected (green), unexpected "
-        "(red) and untriaged (grey). Hover over a section to list its cases. The percentage is "
+        "**Cases** counts the cases that set each option, and the bar shows them by result: "
+        "expected (green), unexpected (red) and untriaged (grey). Hover over a section to list its cases. The percentage is "
         "the share of the triaged cases whose result was expected. An option's status is **supported** "
         "when that's over 90% and a case expected to work sets it, **failing** when it's 90% or "
         "less, **not supported** when only cases expected not to work set it, and **untested** "
@@ -304,15 +304,15 @@ def main(path):
                 w("")
                 w("{} of {} supported.".format(n, len(names)))
                 w("")
-            w("| Option | Coverage | Status |")
-            w("|---|---|---|")
+            w("| Option | Cases | Coverage | Status |")
+            w("|---|--:|---|---|")
             for o in names:
                 setting = {i: cases[i] for i in index[o]["cases"]}
                 label, share = coverage(list(setting.values()))
                 shown = [bar(setting)] if setting else []
                 if share is not None:
                     shown.append("{:.0f}%".format(100 * share))
-                w("| `{}` | {} | {} |".format(cell(o), " ".join(shown), label))
+                w("| `{}` | {} | {} | {} |".format(cell(o), len(setting), " ".join(shown), label))
             w("")
 
     # Cases.
