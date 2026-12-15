@@ -1,0 +1,35 @@
+/* The results page's option bars (results.py): a <details> that lists the
+   cases when clicked or tapped, drawn as just the bar instead of the boxed
+   block Material makes of a <details>. */
+.md-typeset details.cases,
+.md-typeset details.cases:focus-within {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font-size: inherit;
+  margin: 0;
+  padding: 0;
+}
+
+.md-typeset details.cases > summary {
+  background: none;
+  border: 0;
+  font-weight: inherit;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.md-typeset details.cases > summary::before,
+.md-typeset details.cases > summary::after {
+  content: none;
+}
+
+.md-typeset details.cases > p,
+html .md-typeset details.cases > p:last-child {
+  margin: 0.4em 0 0;
+  /* Wrapped to the column's width rather than widening it, so opening one
+     doesn't lay out the table again. */
+  min-width: 100%;
+  width: 0;
+}

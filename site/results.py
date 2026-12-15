@@ -89,25 +89,45 @@ def coverage(cases):
     return (SUPPORTED if share > THRESHOLD else BROKEN), share
 
 
-def bar(cases):
-    """An option's bar, from the cases that set it, by id: one colored
-    section per result, as wide as its number of cases, listing them when
-    hovered."""
+def bar(cases, share):
+    """An option's bar, from the cases that set it, by id, with the share
+    coverage() gives: one colored section per result, as wide as its number
+    of cases, listing them when hovered. Clicked or tapped, as on a touch
+    screen, which can't hover, it lists them all, linked to their rows."""
     parts = defaultdict(list)
     for i, c in sorted(cases.items()):
         r = result(c)
-        parts[section(c)].append(i + (" " + r.split(" ", 1)[1] if r.startswith("unexpected") else ""))
+        parts[section(c)].append((i, r.split(" ", 1)[1] if r.startswith("unexpected") else ""))
+    shown = [(name, color, parts[name]) for name, color in SECTIONS if parts[name]]
+
+    def heading(name, ids):
+        return "{} {}".format(len(ids), name)
+
     spans = "".join(
         '<span title="{}" style="flex:{};background:{}"></span>'.format(
-            html.escape("{} {}: {}".format(len(parts[name]), name, ", ".join(parts[name]))), len(parts[name]), color
+            html.escape(heading(name, ids) + ": " + ", ".join((i + " " + why).strip() for i, why in ids)),
+            len(ids),
+            color,
         )
-        for name, color in SECTIONS
-        if parts[name]
+        for name, color, ids in shown
     )
-    return (
+    summary = (
         '<span style="display:inline-flex;width:8em;height:.8em;vertical-align:middle;'
         'border-radius:.2em;overflow:hidden">{}</span>'.format(spans)
     )
+    if share is not None:
+        summary += " {:.0f}%".format(100 * share)
+    lists = "".join(
+        "<p><strong>{}:</strong> {}</p>".format(
+            heading(name, ids),
+            ", ".join(
+                '<a href="#{}"><code>{}</code></a>{}'.format(anchor(i), html.escape(i), " " + why if why else "")
+                for i, why in ids
+            ),
+        )
+        for name, _, ids in shown
+    )
+    return '<details class="cases"><summary>{}</summary>{}</details>'.format(summary, lists)
 
 
 # The group of options that are alone in theirs.
@@ -282,7 +302,8 @@ def main(path):
     w("")
     w(
         "**Cases** counts the cases that set each option, and the bar shows them by result: "
-        "expected (green), unexpected (red) and untriaged (grey). Hover over a section to list its cases. The percentage is "
+        "expected (green), unexpected (red) and untriaged (grey). Hover over a section to list its cases, "
+        "or click or tap the bar to list them all. The percentage is "
         "the share of the triaged cases whose result was expected. An option's status is **supported** "
         "when that's over 90% and a case expected to work sets it, **failing** when it's 90% or "
         "less, **not supported** when only cases expected not to work set it, and **untested** "
@@ -309,10 +330,7 @@ def main(path):
             for o in names:
                 setting = {i: cases[i] for i in index[o]["cases"]}
                 label, share = coverage(list(setting.values()))
-                shown = [bar(setting)] if setting else []
-                if share is not None:
-                    shown.append("{:.0f}%".format(100 * share))
-                w("| `{}` | {} | {} | {} |".format(cell(o), len(setting), " ".join(shown), label))
+                w("| `{}` | {} | {} | {} |".format(cell(o), len(setting), bar(setting, share) if setting else "", label))
             w("")
 
     # Cases.

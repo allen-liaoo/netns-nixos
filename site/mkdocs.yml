@@ -19,6 +19,8 @@ hooks:
 
 theme:
   name: material
+  # Static files the site adds, such as extra.css.
+  custom_dir: overrides
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -41,6 +43,9 @@ theme:
     - content.code.copy
   icon:
     repo: fontawesome/brands/github
+
+extra_css:
+  - stylesheets/extra.css
 
 markdown_extensions:
   - admonition
