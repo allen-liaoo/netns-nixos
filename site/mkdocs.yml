@@ -48,6 +48,9 @@ markdown_extensions:
   - md_in_html
   - tables
   - pymdownx.details
+  # Backslash escapes as in CommonMark, which the options page is written in
+  # (nixosOptionsDoc): Python-Markdown alone doesn't take \< for <.
+  - pymdownx.escapeall
   - pymdownx.highlight
   - pymdownx.inlinehilite
   - pymdownx.superfences:
