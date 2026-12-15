@@ -47,6 +47,13 @@ jobs:
           else
             echo "::warning title=coverage::no coverage-data branch: the results page has no data"
           fi
+          # Coverage from before a change to its schema can't be read; the
+          # coverage workflow replaces it after the suites' next run on main.
+          if [ -f coverage.json ] && ! nix run --inputs-from . nixpkgs#check-jsonschema -- \
+            --base-uri "file://$PWD/tests/schemas/" --schemafile tests/schemas/coverage.schema.json coverage.json; then
+            echo "::warning title=coverage::coverage.json doesn't match coverage.schema.json: the results page has no data"
+            rm coverage.json
+          fi
       - name: Build the site
         run: |
           if [ -f coverage.json ]; then
