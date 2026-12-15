@@ -31,8 +31,10 @@ Reading configuration without building it has limits:
 
 Coverage joins the catalog with the latest results of each suite. For each option, it lists the cases that set it, with each case's expectation and result.
 
-- **Supported**: a case that sets it is expected to work, and passed if it has run. A case that ran with adjustments shows that the option works with those adjustments, which the case lists.
-- **Failing**: the cases that set it and are expected to work failed their last run.
+An option's coverage is the share of the triaged cases that set it whose result was expected: a case expected to work that passed, or one expected not to work that failed.
+
+- **Supported**: over 90%, and a case expected to work sets it. A case that ran with adjustments shows that the option works with those adjustments, which the case lists.
+- **Failing**: 90% or less.
 - **Not supported**: only cases expected not to work set it. A case's reasons say why it doesn't work, which may be about another option it sets.
 - **Untested**: no case sets it, or only untriaged ones do.
 

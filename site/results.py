@@ -29,6 +29,14 @@ BROKEN = "⚠️ failing"
 UNSUPPORTED = "❌ not supported"
 UNTESTED = "⬜ untested"
 
+# An option is supported when more than this share of the triaged cases
+# that set it got an expected result.
+THRESHOLD = 0.9
+
+# The sections of an option's bar: the cases that set it, by result, with
+# their colors.
+SECTIONS = (("expected", "#43a047"), ("unexpected", "#e53935"), ("untriaged", "#9e9e9e"))
+
 SCOPES = {
     "namespace": (
         "Namespace options",
@@ -58,19 +66,44 @@ def result(case):
     )
 
 
+def section(case):
+    """The section of an option's bar the case is in (SECTIONS)."""
+    return result(case).split(" ")[0]
+
+
 def coverage(cases):
-    """An option's coverage, from the cases that set it."""
-    triaged = [c for c in cases if c["expectation"] != "untriaged"]
-    proving = [c for c in triaged if expected_to_work(c)]
-    if proving:
-        # A case expected to work shows the option works, unless its last
-        # run failed.
-        if all(c.get("outcome") not in (None, "passed", "skipped") for c in proving):
-            return BROKEN
-        return SUPPORTED
-    if triaged:
-        return UNSUPPORTED
-    return UNTESTED
+    """An option's coverage, from the cases that set it: its label, and the
+    share of the triaged ones whose result was expected (None if none are)."""
+    sections = Counter(section(c) for c in cases)
+    triaged = sections["expected"] + sections["unexpected"]
+    if not triaged:
+        return UNTESTED, None
+    share = sections["expected"] / triaged
+    # A case expected not to work that fails says nothing for the option.
+    if not any(expected_to_work(c) for c in cases):
+        return UNSUPPORTED, share
+    return (SUPPORTED if share > THRESHOLD else BROKEN), share
+
+
+def bar(cases):
+    """An option's bar, from the cases that set it, by id: one colored
+    section per result, as wide as its number of cases, listing them when
+    hovered."""
+    parts = defaultdict(list)
+    for i, c in sorted(cases.items()):
+        r = result(c)
+        parts[section(c)].append(i + (" " + r.split(" ", 1)[1] if r.startswith("unexpected") else ""))
+    spans = "".join(
+        '<span title="{}" style="flex:{};background:{}"></span>'.format(
+            html.escape("{} {}: {}".format(len(parts[name]), name, ", ".join(parts[name]))), len(parts[name]), color
+        )
+        for name, color in SECTIONS
+        if parts[name]
+    )
+    return (
+        '<span style="display:inline-flex;width:8em;height:.8em;vertical-align:middle;'
+        'border-radius:.2em;overflow:hidden">{}</span>'.format(spans)
+    )
 
 
 # The group of options that are alone in theirs.
@@ -229,7 +262,7 @@ def main(path):
     w("")
     covs = {}
     for scope, index in data["options"].items():
-        covs[scope] = {o: coverage([cases[c] for c in v["cases"]]) for o, v in index.items()}
+        covs[scope] = {o: coverage([cases[c] for c in v["cases"]])[0] for o, v in index.items()}
     w("| Coverage | " + " | ".join(SCOPES[s][0] for s in data["options"]) + " |")
     w("|---|" + "---|" * len(data["options"]))
     for kind in (SUPPORTED, BROKEN, UNSUPPORTED, UNTESTED):
@@ -240,11 +273,12 @@ def main(path):
     w("## Options")
     w("")
     w(
-        "An option is **supported** when a case that sets it is expected to work (and passed, if "
-        "it has a result), **failing** when those cases failed their last run, **not supported** "
-        "when only cases expected not to work set it, and **untested** when no case that's run "
-        "sets it. A case's reasons not to work may be about another option it sets: see each "
-        "case's reasons."
+        "Each option's bar shows the cases that set it, by result: expected (green), unexpected "
+        "(red) and untriaged (grey). Hover over a section to list its cases. The percentage is "
+        "the share of the triaged cases whose result was expected. An option is **supported** "
+        "when that's over 90% and a case expected to work sets it, **failing** when it's 90% or "
+        "less, **not supported** when only cases expected not to work set it, and **untested** "
+        "when no triaged case sets it."
     )
     w("")
     for scope, index in data["options"].items():
@@ -263,17 +297,16 @@ def main(path):
                 w('??? note "{}: {} of {} supported"'.format(title, n, len(names)))
                 indent = "    "
                 w("")
-            w(indent + "| Option | Coverage | Cases expected to work | Others |")
-            w(indent + "|---|---|---|---|")
+            w(indent + "| Option | Coverage |")
+            w(indent + "|---|---|")
             for o in names:
-                ids = index[o]["cases"]
-                proving = [i for i in ids if expected_to_work(cases[i])]
-                shown = ", ".join(case_link(i) for i in proving[:5])
-                if len(proving) > 5:
-                    shown += ", and {} more".format(len(proving) - 5)
-                others = Counter(result(cases[i]) for i in ids if not expected_to_work(cases[i]))
-                other = ", ".join("{} {}".format(n, s) for s, n in sorted(others.items()))
-                w(indent + "| `{}` | {} | {} | {} |".format(cell(o), covs[scope][o], shown, other))
+                setting = {i: cases[i] for i in index[o]["cases"]}
+                label, share = coverage(list(setting.values()))
+                shown = [bar(setting)] if setting else []
+                if share is not None:
+                    shown.append("{:.0f}%".format(100 * share))
+                shown.append(label)
+                w(indent + "| `{}` | {} |".format(cell(o), " ".join(shown)))
             w("")
 
     # Cases.
