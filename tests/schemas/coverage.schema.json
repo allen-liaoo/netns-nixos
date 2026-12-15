@@ -58,7 +58,8 @@
         "required": [
           "type",
           "repo",
-          "files"
+          "files",
+          "expectation"
         ],
         "dependentRequired": {
           "outcome": [
@@ -85,18 +86,17 @@
           "adjustments": {
             "$ref": "catalog.schema.json#/$defs/case/properties/adjustments"
           },
-          "expected": {
-            "description": "As in catalog.json: absent for an upstream case that isn't triaged yet, which isn't run.",
-            "$ref": "catalog.schema.json#/$defs/case/properties/expected"
+          "expectation": {
+            "$ref": "catalog.schema.json#/$defs/case/properties/expectation"
           },
           "reasons": {
             "$ref": "catalog.schema.json#/$defs/case/properties/reasons"
           },
-          "knownFailure": {
-            "$ref": "catalog.schema.json#/$defs/case/properties/knownFailure"
+          "knownIssue": {
+            "$ref": "catalog.schema.json#/$defs/case/properties/knownIssue"
           },
-          "knownPass": {
-            "$ref": "catalog.schema.json#/$defs/case/properties/knownPass"
+          "ignoreWarnings": {
+            "$ref": "catalog.schema.json#/$defs/case/properties/ignoreWarnings"
           },
           "suite": {
             "description": "The suite whose results hold this case's outcome; look it up in `suites` for when it ran. Absent exactly when outcome is.",

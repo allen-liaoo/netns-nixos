@@ -22,14 +22,17 @@
 # GitHub Actions, each case's log is a collapsible group and the step
 # summary gets the set, with its cases collapsible under it.
 #
-# A case's outcome (results.schema.json):
-#   passed / failed  the test ran. An expected failure's test is wrapped in
-#     testBuildFailure (upstream/default.nix), so building the wrapper
-#     means the test failed, and testBuildFailure's complaint means it passed.
-#   error  it couldn't be evaluated or built. An eval check fails by not
-#     evaluating, so that's `failed` for one.
-# A case expected to fail may fail with `error` too: its configuration can't
-# work, and some (firewall-firewalld) are rejected as early as evaluation.
+# A case's outcome (results.schema.json) is what its test did, whatever the
+# case is expected to do. Each attempt first builds everything but the test
+# itself, then the test:
+#   error    the first step failed: the test couldn't be evaluated or built
+#            (a VM test's driver and VMs; an eval check's steps).
+#   passed   the test ran and succeeded.
+#   failed   the test ran and didn't: a check failed, a VM didn't boot, or it
+#            ran out of time (an eval check: one of its steps failed).
+#   skipped  nix refused to build a VM test here (no KVM), so it didn't run.
+# A case did what was expected when it's expected to work and passed, or is
+# expected not to work and failed. Anything else fails the run.
 #
 # What a case is expected to do is evaluated (../sets.nix), and the results
 # don't repeat it: the coverage data takes it from catalog.json. So a case
@@ -69,31 +72,39 @@ echo "$suite / $set: $count cases, $JOBS at a time"
 step_list() { awk -F'\t' '{ print "  " ($1 == "passed" ? "✓" : "✗") " " $2 }' "$1"; }
 export -f step_list
 
-# The outcome of building a case, from the build's exit code and log.
-outcome_of() {
-  local rc=$1 log=$2 expected=$3 type=$4
-  if [ "$rc" -eq 0 ]; then
-    if [ "$expected" = fail ]; then echo failed; else echo passed; fi
-  elif grep -q "testBuildFailure: The builder did not fail" "$log"; then
-    echo passed
-  elif grep -qE "Cannot build '|builder for '" "$log"; then
-    if [ "$expected" = fail ]; then echo error; else echo failed; fi
-  elif [ "$type" = eval ]; then
-    echo failed
+# One attempt at building case $1 of type $2, logging to $3: its outcome.
+attempt() {
+  local inst=$1 type=$2 log=$3
+  if [ "$type" = eval ]; then
+    # An eval check's steps evaluate even when its tests fail (lib/eval.nix),
+    # and building it fails if any did.
+    nix eval --json "$FLAKE#$inst.steps" >"$log.steps" 2>"$log" || { echo error; return; }
+    nix build -L --no-link "$FLAKE#$inst" >>"$log" 2>&1 && { echo passed; return; }
+    if jq -e 'any(.passed | not)' "$log.steps" >/dev/null; then echo failed; else echo error; fi
   else
-    echo error
+    # The driver holds the VMs' systems: everything but running the test.
+    nix build -L --no-link "$FLAKE#$inst.driver" >"$log" 2>&1 || { echo error; return; }
+    nix build -L --no-link "$FLAKE#$inst" >>"$log" 2>&1 && { echo passed; return; }
+    # Nix refuses before any builder runs when this machine lacks the
+    # system features VM tests need (kvm, nixos-test).
+    if grep -q "is required to build '" "$log"; then echo skipped; else echo failed; fi
   fi
 }
-export -f outcome_of
+export -f attempt
 
 # Builds case number $1 (again, up to RETRIES times, while it doesn't do
 # what was expected), then prints its log and result in one piece.
 run_case() {
-  local i=$1 c id inst expected type rc outcome ok attempts=0 start
+  local i=$1 c id inst expectation expected type outcome ok attempts=0 start
   c=$(jq -c ".[$i]" "$tmp/cases.json")
   id=$(jq -r .id <<<"$c")
   inst=$(jq -r .installable <<<"$c")
-  expected=$(jq -r .expected <<<"$c")
+  expectation=$(jq -r .expectation <<<"$c")
+  # Whether the test should pass: works and works-anyway (../sets.nix).
+  case "$expectation" in
+    works | works-anyway) expected=pass ;;
+    *) expected=fail ;;
+  esac
   type=$(jq -r .type <<<"$c")
   local log="$tmp/$i.log"     # the last attempt's
   local all="$tmp/$i.all.log" # every attempt's
@@ -104,24 +115,23 @@ run_case() {
   while :; do
     attempts=$((attempts + 1))
     start=$SECONDS
-    nix build -L --no-link "$FLAKE#$inst" >"$log" 2>&1
-    rc=$?
-    outcome=$(outcome_of $rc "$log" "$expected" "$type")
-    printf "%s\t%s\n" "$outcome" $((SECONDS - start)) >>"$tries"
+    outcome=$(attempt "$inst" "$type" "$log")
+    # A skipped case has no attempts (results.schema.json).
+    [ "$outcome" != skipped ] && printf "%s\t%s\n" "$outcome" $((SECONDS - start)) >>"$tries"
     case "$expected/$outcome" in
-      pass/passed | fail/failed | fail/error) ok=true ;;
+      pass/passed | fail/failed) ok=true ;;
       *) ok=false ;;
     esac
     if [ $attempts -gt 1 ] || [ $ok = false ]; then
       echo "──── attempt $attempts: $outcome" >>"$all"
     fi
     cat "$log" >>"$all"
-    if [ $ok = true ] || [ "$type" = eval ] || [ $attempts -gt "$RETRIES" ]; then
+    if [ $ok = true ] || [ "$type" = eval ] || [ "$outcome" = skipped ] || [ $attempts -gt "$RETRIES" ]; then
       break
     fi
   done
   local seconds
-  seconds=$(awk -F"\t" "{ s += \$2 } END { print s }" "$tries")
+  seconds=$(awk -F"\t" "{ s += \$2 } END { print s + 0 }" "$tries")
 
   # The case's steps, one "passed|failed<TAB>name" per line: an eval check's
   # tests (lib/eval.nix), or a VM test's subtests, from the driver's log
@@ -134,7 +144,7 @@ run_case() {
       | jq -r '.[] | "\(if .passed then "passed" else "failed" end)\t\(.name)"' >"$steps"
   else
     local src=$log
-    if ! grep -q '] subtest: ' "$log" && [ $rc -eq 0 ]; then
+    if ! grep -q '] subtest: ' "$log" && [ "$outcome" = passed ]; then
       nix log "$FLAKE#$inst" >"$tmp/$i.stored" 2>/dev/null
       src="$tmp/$i.stored"
     fi
@@ -161,18 +171,19 @@ run_case() {
     icon="✅"
   fi
 
-  jq -n --argjson c "$c" --arg outcome "$outcome" --rawfile tries "$tries" \
+  jq -n --argjson c "$c" --arg outcome "$outcome" --arg expected "$expected" --rawfile tries "$tries" \
     --argjson ok "$([ $ok = true ] && [ "$stale" = false ] && echo true || echo false)" --arg icon "$icon" '
-      { id: $c.id, ok: $ok, icon: $icon, expected: $c.expected, reasons: ($c.reasons // []),
+      { id: $c.id, ok: $ok, icon: $icon, expectation: $c.expectation, expected: $expected, reasons: ($c.reasons // []),
         stale: $c.stale,
-        result: { outcome: $outcome,
-                  attempts: [$tries | splits("\n") | select(. != "") | split("\t")
-                             | { outcome: .[0], seconds: (.[1] | tonumber) }] } }' >"$tmp/$i.json"
+        result: ({ outcome: $outcome,
+                   attempts: [$tries | splits("\n") | select(. != "") | split("\t")
+                              | { outcome: .[0], seconds: (.[1] | tonumber) }] }
+                 | if .attempts == [] then del(.attempts) end) }' >"$tmp/$i.json"
 
   local title="$icon $id: $outcome (${seconds}s"
   [ $attempts -gt 1 ] && title="$title, $attempts attempts"
   title="$title)"
-  [ "$expected" = fail ] && title="$title, expected to fail"
+  [ "$expectation" != works ] && title="$title, $expectation"
   local stale_msg="catalog.json records a different expectation: run tests/catalog/generate.sh"
   {
     flock 9
@@ -186,7 +197,7 @@ run_case() {
       cat "$all"
       echo "::endgroup::"
       if [ $ok = false ]; then
-        echo "::error title=$id::expected to ${expected}, but $outcome ($attempts attempts)"
+        echo "::error title=$id::expected: $expectation, but $outcome ($attempts attempts)"
       elif [ $attempts -gt 1 ]; then
         echo "::warning title=$id::flaky: did what was expected only on attempt $attempts"
       fi
@@ -219,7 +230,7 @@ jq --arg rev "$(git -C "$repo" rev-parse HEAD)" --arg nixpkgs "$nixpkgs" \
 
 passed=$(jq '[.[] | select(.ok and .expected == "pass")] | length' <<<"$all")
 failed=$(jq '[.[] | select(.ok and .expected == "fail")] | length' <<<"$all")
-retried=$(jq '[.[] | select(.result.attempts | length > 1)] | length' <<<"$all")
+retried=$(jq '[.[] | select((.result.attempts // []) | length > 1)] | length' <<<"$all")
 line="$passed passed, $failed failed as expected, $unexpected unexpected"
 [ "$retried" -gt 0 ] && line="$line, $retried retried"
 echo "$suite / $set: $line. Results: $results"
@@ -231,10 +242,10 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     for f in "$tmp"/[0-9]*.json; do
       i=$(basename "$f" .json)
       jq -r '
-        "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([.result.attempts[].seconds] | add)s\(.result.attempts | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
-        "Expected to \(.expected).",
+        "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([(.result.attempts // [])[].seconds] | add // 0)s\(.result.attempts // [] | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
+        "Expectation: \(.expectation).",
         (if .stale then "**catalog.json records a different expectation: run tests/catalog/generate.sh.**" else empty end),
-        (.result.attempts | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
+        (.result.attempts // [] | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
         (.reasons | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
       if [ -s "$tmp/$i.steps" ]; then
         printf '\nSteps:\n\n'

@@ -22,7 +22,7 @@
 # the first the second's namespace.
 #
 # Stages 3 and 4 extend stage 2: stage 3 drives its VMs with upstream's test
-# script, and stage 4 adds reasons a case is expected to fail.
+# script, and stage 4 adds reasons a case is expected not to work.
 {
   pkgs,
   lib,
@@ -180,7 +180,7 @@ let
     + builtins.readFile ../lib/no-ordering-cycles.py;
 
   # Stage 4: what the harness can't do for a test, found from its test-level
-  # configuration. Each is a reason the case is expected to fail, next to
+  # configuration. Each is a reason the case is expected not to work, next to
   # the module's own (networking.namespaces.<name>.unsupported).
   limits =
     { options, config, ... }:

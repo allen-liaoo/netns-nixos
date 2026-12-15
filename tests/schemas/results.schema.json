@@ -40,7 +40,7 @@
       "additionalProperties": false,
       "properties": {
         "outcome": {
-          "description": "passed/failed: the test ran. error: it couldn't be built or evaluated. skipped: not run (e.g. the system doesn't run NixOS VM tests), so there are no attempts.",
+          "description": "What the test did, whatever the case is expected to do. passed/failed: the test ran (failed includes a VM that didn't boot and a timeout). error: it couldn't be built or evaluated, so it never ran. skipped: not run (e.g. the system doesn't run NixOS VM tests), so there are no attempts.",
           "anyOf": [{ "$ref": "#/$defs/outcome" }, { "const": "skipped" }]
         },
         "attempts": {

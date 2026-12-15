@@ -18,9 +18,9 @@ in
     # The adjustments (../adjustments.nix), by name.
     adjust = adjustments;
 
-    # Expected to pass. `ignoreWarnings`: warnings the module gives that are
-    # about configuration the test doesn't check, as
-    # { checks; warnings; why; }:
+    # Expected to work: the test passes. With `ignoreWarnings`, the
+    # expectation is "works-anyway": the module gives warnings, but about
+    # configuration the test doesn't check. As { checks; warnings; why; }:
     #   checks: what the test checks, which works in a namespace.
     #   warnings: the start of each warning that doesn't affect that. Any
     #     other warning still fails evaluation, and so does a listed one the
@@ -28,51 +28,52 @@ in
     #   why: why those warnings don't affect what the test checks.
     # The warnings stay for users: anyone with the same configuration gets
     # them, and the same broken part.
-    pass =
+    works =
       {
         adjust ? [ ],
         ignoreWarnings ? null,
       }:
       entry {
-        expected = "pass";
+        expectation = if ignoreWarnings == null then "works" else "works-anyway";
         inherit adjust ignoreWarnings;
       };
 
-    # Expected to fail, `because` one of:
-    #   h.unsupported: the module (or the harness's limits) reports the
-    #     configuration unsupported. Evaluation fails once nothing does.
-    #   h.known { checks; reason; }: a reason the module can't see in the
-    #     configuration, usually something the test script does.
-    #     checks: what the test checks.
-    #     reason: why that can't work in a namespace. Shown to users like the
-    #       module's warnings, so it says what doesn't work, not what the
-    #       test does.
-    #   Keep h.known rare: if the configuration can show the problem, a
-    #   warning in the module is better, because users get it too. Review
-    #   them on every nixpkgs bump.
-    fail =
+    # Expected not to work, because the module (or the harness's limits)
+    # reports the configuration unsupported: the test fails. Evaluation fails
+    # once nothing does.
+    unsupported =
       {
         adjust ? [ ],
-        because,
       }:
       entry {
-        expected = "fail";
-        inherit adjust because;
+        expectation = "unsupported";
+        inherit adjust;
       };
-    unsupported = {
-      kind = "unsupported";
-    };
-    known =
-      { checks, reason }:
+
+    # Expected not to work, for a reason the module can't see in the
+    # configuration, usually something the test script does: the test fails.
+    #   checks: what the test checks.
+    #   reason: why that can't work in a namespace. Shown to users like the
+    #     module's warnings, so it says what doesn't work, not what the test
+    #     does.
+    # Keep these rare: if the configuration can show the problem, a warning
+    # in the module is better, because users get it too. Review them on
+    # every nixpkgs bump.
+    knownIssue =
       {
-        kind = "known";
-        inherit checks reason;
+        adjust ? [ ],
+        checks,
+        reason,
+      }:
+      entry {
+        expectation = "known-issue";
+        inherit adjust checks reason;
       };
 
     # Not worked through yet (the fix ladder in ../../../docs/internals.md),
     # so not run: it may fail without a reason. Covers every case below the
     # attribute it's on.
-    untriaged = entry { expected = null; };
+    untriaged = entry { expectation = "untriaged"; };
   };
 
   # cases.nix's entries for `ids`, by id: the entry at the id's attribute
@@ -101,7 +102,7 @@ in
           );
           at = lib.findFirst (p: entries ? ${p}) null prefixes;
         in
-        if at == null || (at != id && entries.${at}.expected != null) then null else at;
+        if at == null || (at != id && entries.${at}.expectation != "untriaged") then null else at;
       found = lib.genAttrs ids find;
 
       missing = lib.filter (id: found.${id} == null) ids;

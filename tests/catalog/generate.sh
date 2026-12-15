@@ -2,7 +2,7 @@
 # Regenerates tests/catalog.json, the test case catalog
 # (catalog.schema.json), and validates it. Rerun it when the nixpkgs pin,
 # tests/upstream/cases.nix, tests/upstream/adjustments.nix, the reasons cases
-# fail (the module's unsupported checks, the harness) or this repo's checks
+# don't work (the module's unsupported checks, the harness) or this repo's checks
 # change; CI fails if the committed file differs, and run-set.sh if a case's
 # expectation does.
 #
@@ -12,8 +12,8 @@
 # tests/upstream/cases.nix lists at its top level, each evaluated at the test
 # level (not NixOS). A test that fails in a way nix can't catch ends the
 # process, so each attribute gets its own (scan.nix `upstream`). Then each
-# triaged case's reasons to fail are evaluated, also one process each (about
-# 0.7 GB), and default.nix assembles the file.
+# triaged case's reasons not to work are evaluated, also one process each
+# (about 0.7 GB), and default.nix assembles the file.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -51,11 +51,12 @@ if [ -s "$tmp/failed" ]; then
   exit 1
 fi
 
-# Which triaged cases are expected to fail, and why.
+# Why the triaged cases are expected not to work, if they are. Evaluating
+# the reasons checks each case's expectation (tests/upstream/default.nix).
 system=$(nix eval --raw --impure --expr builtins.currentSystem)
 export flake="path:$repo#legacyPackages.$system.upstreamTests.triaged"
 nix eval --json "$flake" --apply builtins.attrNames | tool jq -r '.[]' > "$tmp/triaged"
-echo "Evaluating $(wc -l < "$tmp/triaged") triaged upstream cases' reasons to fail..." >&2
+echo "Evaluating $(wc -l < "$tmp/triaged") triaged upstream cases' reasons not to work..." >&2
 # shellcheck disable=SC2016
 xargs -P "$jobs" -I{} sh -c '
   nix eval --no-eval-cache --json "$flake.\"{}\".reasons" > "$tmp/reasons/{}.json" || echo "{}" >> "$tmp/unevaluated"

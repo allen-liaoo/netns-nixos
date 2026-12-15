@@ -52,15 +52,15 @@
             );
         in
         lib.concatMapAttrs testsOf (import ./tests/suites.nix)
-        # The upstream VM tests expected to pass, as one check, so listing
-        # the checks doesn't evaluate every upstream test to find which pass.
+        # The upstream VM tests expected to work, as one check, so listing
+        # the checks doesn't evaluate every upstream test to find which do.
         // lib.optionalAttrs vmTests {
           upstream =
             let
               t = self.legacyPackages.${system}.upstreamTests;
             in
             nixpkgs.legacyPackages.${system}.linkFarm "upstream" (
-              lib.genAttrs t.passingIds (id: lib.getAttrFromPath (lib.splitString "." id) t.passing)
+              lib.genAttrs t.worksIds (id: lib.getAttrFromPath (lib.splitString "." id) t.works)
             );
         }
       );
@@ -75,10 +75,10 @@
         };
       });
 
-      # Upstream NixOS VM tests run inside a namespace, including expected
-      # failures (which can take hours), e.g.
-      #   nix build .#upstreamTests.passing.networking.scripted.loopback
-      #   nix build .#upstreamTests.expectedFailures.networking.scripted.virtual
+      # Upstream NixOS VM tests run inside a namespace, including the cases
+      # expected not to work (which can take hours), e.g.
+      #   nix build .#upstreamTests.works.networking.scripted.loopback
+      #   nix build .#upstreamTests.notWorking.networking.scripted.virtual
       legacyPackages = forAllSystems (system: {
         upstreamTests = import ./tests/upstream {
           inherit lib;

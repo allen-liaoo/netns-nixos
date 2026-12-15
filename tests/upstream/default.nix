@@ -20,8 +20,16 @@ let
   );
   entries = caseLib.resolve ids (import ./cases.nix { inherit (caseLib) h; });
 
-  # Seconds. Passing cases take 30-60 s, including boot.
-  expectedFailureTimeout = 300;
+  # Seconds. Working cases take 30-60 s, including boot.
+  notWorkingTimeout = 300;
+
+  # Whether a case (or its cases.nix entry) is expected to work.
+  expectedToWork =
+    e:
+    lib.elem e.expectation [
+      "works"
+      "works-anyway"
+    ];
 
   all = lib.mapAttrs (
     id: e:
@@ -31,22 +39,22 @@ let
     in
     {
       inherit path;
-      inherit (e) expected;
+      inherit (e) expectation;
       inherit (r) wrapped explain;
       adjustments = map (a: a.name) e.adjust;
       reasons = reasonsOf id e r.unsupported;
     }
   ) entries;
 
-  # A triaged case's reasons to fail, from what's reported unsupported
-  # (`warnings`): [ ] for one expected to pass. Fails evaluation if that
+  # A triaged case's reasons not to work, from what's reported unsupported
+  # (`warnings`): [ ] for one expected to work. Fails evaluation if that
   # contradicts cases.nix.
   reasonsOf =
     id: e: warnings:
     let
       list = lib.concatStringsSep "; ";
     in
-    if e.expected == "pass" then
+    if expectedToWork e then
       let
         ignored = if e.ignoreWarnings == null then [ ] else e.ignoreWarnings.warnings;
         isIgnored = w: lib.any (p: lib.hasPrefix p w) ignored;
@@ -57,15 +65,15 @@ let
         "cases.nix: ${id} no longer gets these ignoreWarnings; remove them: ${list stale}"
         (
           lib.throwIf (left != [ ])
-            "cases.nix: ${id} is h.pass, but it's reported unsupported: ${list left}. Make it h.fail { because = h.unsupported; }, or, if the test doesn't check what a warning is about, list it in ignoreWarnings."
+            "cases.nix: ${id} is h.works, but it's reported unsupported: ${list left}. Make it h.unsupported, or, if the test doesn't check what a warning is about, list it in ignoreWarnings."
             [ ]
         )
-    else if e.because.kind == "unsupported" then
+    else if e.expectation == "unsupported" then
       lib.throwIf (warnings == [ ])
-        "cases.nix: ${id} is h.fail { because = h.unsupported; }, but nothing reports it unsupported any more. Make it h.pass, or h.known if it still fails."
+        "cases.nix: ${id} is h.unsupported, but nothing reports it unsupported any more. Make it h.works, or h.knownIssue if it still fails."
         warnings
     else
-      warnings ++ [ e.because.reason ];
+      warnings ++ [ e.reason ];
 
   # Nests a set keyed by id by the cases' attribute paths.
   nest =
@@ -74,47 +82,47 @@ let
       acc: _: r:
       lib.recursiveUpdate acc (lib.setAttrByPath r.path (f r))
     ) { } set;
-  triaged = lib.filterAttrs (_: r: r.expected != null) all;
-  passing = lib.filterAttrs (_: r: r.expected == "pass") all;
-  failing = lib.filterAttrs (_: r: r.expected == "fail") all;
+  triaged = lib.filterAttrs (_: r: r.expectation != "untriaged") all;
+  working = lib.filterAttrs (_: expectedToWork) triaged;
+  notWorking = lib.filterAttrs (_: r: !expectedToWork r) triaged;
 
-  # A passing case's test, which fails evaluation if its expectation doesn't
-  # hold.
-  checked = r: builtins.seq r.reasons r.wrapped;
-
-  # A case's test, built to succeed only if the test fails. It only needs to
-  # fail, so a hang ends at a short global timeout instead of the driver's
-  # (900 s per wait_until_*). A case that passes, slower than that, shows as
-  # failing. The test itself is a lazy wrapper; testBuildFailure needs the
-  # derivation.
-  asExpectedFailure =
+  # A triaged case's test, which fails evaluation if its expectation doesn't
+  # hold. A case expected not to work only needs to fail, so a hang ends at a
+  # short global timeout instead of the driver's (900 s per wait_until_*). A
+  # test that would pass, slower than that, fails.
+  test =
     r:
     builtins.seq r.reasons (
-      pkgs.testers.testBuildFailure
-        (r.wrapped.extend {
-          modules = [ { globalTimeout = lib.mkForce expectedFailureTimeout; } ];
-        }).config.rawTestDerivation
+      if expectedToWork r then
+        r.wrapped
+      else
+        r.wrapped.extend { modules = [ { globalTimeout = lib.mkForce notWorkingTimeout; } ]; }
     );
+
+  # A case's test, built to succeed only if the test fails. The test itself is
+  # a lazy wrapper; testBuildFailure needs the derivation.
+  mustFail = r: pkgs.testers.testBuildFailure (test r).config.rawTestDerivation;
 in
 {
   # Every case, triaged or not, as the harness runs it, without checking
   # its expectation (for triaging).
   cases = nest (r: r.wrapped) all;
-  passing = nest checked passing;
-  expectedFailures = nest (r: asExpectedFailure r // { unsupported = r.reasons; }) failing;
-  # The ids of the cases expected to pass.
-  passingIds = lib.attrNames passing;
+  # The cases expected to work, and their ids.
+  works = nest test working;
+  worksIds = lib.attrNames working;
+  # The cases expected not to work, built to succeed only if the test fails.
+  notWorking = nest (r: mustFail r // { unsupported = r.reasons; }) notWorking;
   # The ids of the cases not triaged yet.
-  untriaged = lib.attrNames (lib.filterAttrs (_: r: r.expected == null) all);
+  untriaged = lib.attrNames (lib.filterAttrs (_: r: r.expectation == "untriaged") all);
   # Per case, the ids of the adjustments (adjustments.nix) it runs with.
   adjustments = nest (r: r.adjustments) all;
   # Per case and node, what the harness does to it (harness.nix `explain`).
   explain = nest (r: r.explain) all;
-  # Every triaged case by id: `expected` ("pass" or "fail"), `reasons` to
-  # fail ([ ] when it's expected to pass), and `expectedFailure` its test as
-  # in expectedFailures.
+  # Every triaged case by id: its `expectation` (cases.nix), `reasons` not
+  # to work ([ ] when it's expected to work), and its `test`, which the
+  # runner (../lib/run-set.sh) builds whatever the case is expected to do.
   triaged = lib.mapAttrs (_: r: {
-    inherit (r) expected reasons;
-    expectedFailure = asExpectedFailure r;
+    inherit (r) expectation reasons;
+    test = test r;
   }) triaged;
 }

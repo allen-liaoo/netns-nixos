@@ -3,7 +3,7 @@
 # attribute tests/upstream/cases.nix lists, from scan.nix's `upstream`),
 # this repo's checks, tests/upstream/cases.nix and
 # tests/upstream/adjustments.nix, and each triaged upstream case's reasons
-# to fail, which generate.sh wrote to `reasonsDir` (<id>.json, from
+# not to work, which generate.sh wrote to `reasonsDir` (<id>.json, from
 # upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a
@@ -22,20 +22,11 @@ let
     if lib.hasSuffix ".json" f then builtins.fromJSON (builtins.readFile "${upstreamDir}/${f}") else { }
   ) (builtins.readDir upstreamDir);
 
-  # The triaged cases' reasons to fail, by id; an empty list for one expected
-  # to pass. Untriaged cases aren't run, so they have no expectation.
+  # The triaged cases' reasons not to work, by id; an empty list for one
+  # expected to work. Evaluating them checks the cases' expectations.
   reasons = lib.mapAttrs' (
     f: _: lib.nameValuePair (lib.removeSuffix ".json" f) (lib.importJSON "${reasonsDir}/${f}")
   ) (builtins.readDir reasonsDir);
-  expectation =
-    r:
-    if r == [ ] then
-      { expected = "pass"; }
-    else
-      {
-        expected = "fail";
-        reasons = r;
-      };
 
   failed = lib.attrNames (lib.filterAttrs (_: c: c ? failed) scanned);
   upstreamCases = lib.filterAttrs (_: c: !(c ? failed)) scanned;
@@ -47,6 +38,10 @@ let
     import ../upstream/cases.nix { inherit (caseLib) h; }
   );
   triagedWithoutCase = lib.filter (id: !(upstreamCases ? ${id})) (lib.attrNames reasons);
+  # Every triaged case has its reasons evaluated, which checks its expectation.
+  triagedWithoutReasons = lib.attrNames (
+    lib.filterAttrs (id: e: e.expectation != "untriaged" && !(reasons ? ${id})) cases
+  );
   badIds = lib.filter (id: builtins.match "[A-Za-z0-9_.-]+" id == null) (lib.attrNames scanned);
 
   # Descriptions are wrapped in adjustments.nix; catalog.json has them on one line.
@@ -68,21 +63,23 @@ let
         options = { inherit (c) namespace module; };
         adjustments = lib.sort lib.lessThan (map (a: a.name) cases.${id}.adjust);
       }
-      // lib.optionalAttrs (reasons ? ${id}) (expectation reasons.${id})
-      // known cases.${id}
+      // expectation id cases.${id}
     )
   ) upstreamCases;
 
-  # What cases.nix says beyond the expectation, for readers that tell a
-  # known failure from one the module reports, and a pass despite warnings
-  # from a plain pass.
-  known =
-    e:
-    lib.optionalAttrs (e.expected == "fail" && e.because.kind == "known") {
-      knownFailure = { inherit (e.because) checks reason; };
+  # A case's expectation (cases.nix), with its reasons not to work, the
+  # known issue, or the warnings it ignores.
+  expectation =
+    id: e:
+    {
+      inherit (e) expectation;
     }
-    // lib.optionalAttrs (e.expected == "pass" && e.ignoreWarnings != null) {
-      knownPass = {
+    // lib.optionalAttrs (reasons ? ${id} && reasons.${id} != [ ]) { reasons = reasons.${id}; }
+    // lib.optionalAttrs (e.expectation == "known-issue") {
+      knownIssue = { inherit (e) checks reason; };
+    }
+    // lib.optionalAttrs (e.expectation == "works-anyway") {
+      ignoreWarnings = {
         inherit (e.ignoreWarnings) checks warnings;
         why = oneLine e.ignoreWarnings.why;
       };
@@ -95,7 +92,7 @@ let
       repo = "netns-nixos";
       attr = "checks.{system}.${name}";
       options = { inherit (c) namespace module; };
-      expected = "pass";
+      expectation = "works";
     }
   ) scan.local;
 
@@ -108,6 +105,9 @@ assert lib.assertMsg (failed == [ ]) "upstream cases whose scan failed: ${toStri
 assert lib.assertMsg (
   triagedWithoutCase == [ ]
 ) "triaged upstream cases that aren't in the catalog: ${toString triagedWithoutCase}";
+assert lib.assertMsg (
+  triagedWithoutReasons == [ ]
+) "triaged upstream cases whose reasons weren't evaluated: ${toString triagedWithoutReasons}";
 assert lib.assertMsg (
   badIds == [ ]
 ) "upstream case ids the schema doesn't allow: ${toString badIds}";

@@ -10,11 +10,11 @@
 # Case ids are the coverage data's (catalog.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
 # which test file each is in. Each case is
-# { id, type, installable, expected, reasons?, stale }: `installable` is what
-# to build, relative to the flake; `expected` is "fail", with `reasons`, when
-# the module or harness says it can't work. That's evaluated here, and
-# catalog.json records it too: `stale` if the two differ, so catalog.json needs
-# regenerating (catalog/generate.sh).
+# { id, type, installable, expectation, reasons?, stale }: `installable` is
+# what to build, relative to the flake; `expectation` is cases.nix's (works
+# for this repo's), with `reasons` when it's expected not to work. That's
+# evaluated here, and catalog.json records it too: `stale` if the two differ,
+# so catalog.json needs regenerating (catalog/generate.sh).
 {
   lib,
   system,
@@ -33,12 +33,10 @@ let
     check:
     lib.findFirst (p: lib.hasPrefix "${p}-" check) (throw "sets.nix: ${check} matches no suite") prefixes;
 
-  installable = c: lib.replaceStrings [ "{system}" ] [ system ] c.attr;
-
   # Whether catalog.json records a different expectation for case `id`.
   stale =
     id: e:
-    (catalog.${id}.expected or null) != e.expected
+    (catalog.${id}.expectation or null) != e.expectation
     || (catalog.${id}.reasons or [ ]) != (e.reasons or [ ]);
 
   # A suite's evaluation check is <prefix>-eval; the rest are VM tests (see
@@ -56,8 +54,8 @@ let
         id = "${type}/${check}";
         inherit type;
         installable = "checks.${system}.${check}";
-        expected = "pass";
-        stale = stale "${type}/${check}" { expected = "pass"; };
+        expectation = "works";
+        stale = stale "${type}/${check}" { expectation = "works"; };
       };
     };
 
@@ -66,18 +64,13 @@ let
     let
       t = upstreamTests.triaged.${c.upstreamAttr};
       # Evaluating reasons checks the expectation (upstream/cases.nix).
-      e =
-        if t.expected == "pass" then
-          builtins.seq t.reasons {
-            installable = installable c;
-            expected = "pass";
-          }
-        else
-          {
-            installable = "legacyPackages.${system}.upstreamTests.triaged.\"${c.upstreamAttr}\".expectedFailure";
-            expected = "fail";
-            inherit (t) reasons;
-          };
+      e = builtins.seq t.reasons (
+        {
+          inherit (t) expectation;
+          installable = "legacyPackages.${system}.upstreamTests.triaged.\"${c.upstreamAttr}\".test";
+        }
+        // lib.optionalAttrs (t.reasons != [ ]) { inherit (t) reasons; }
+      );
     in
     {
       suite = "upstream";

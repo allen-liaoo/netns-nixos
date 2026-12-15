@@ -18,12 +18,14 @@
 #
 # Entries are written with `h` (lib/case.nix):
 #
-#   h.pass { adjust?, ignoreWarnings? }   expected to pass
-#   h.fail { adjust?, because }           expected to fail, because
-#     h.unsupported                         the module reports it unsupported
-#     h.known { checks, reason }            of what the test script does
-#   h.untriaged                           not worked through yet, so not run;
-#                                         covers every case below it
+#   h.works { adjust?, ignoreWarnings? }       works: the test passes
+#                                              (works-anyway with ignoreWarnings)
+#   h.unsupported { adjust? }                  unsupported: the module reports
+#                                              it, and the test fails
+#   h.knownIssue { adjust?, checks, reason }   known-issue: the test fails, for
+#                                              a reason the module can't see
+#   h.untriaged                                not worked through yet, so not
+#                                              run; covers every case below it
 #
 # `adjust` lists the adjustments (adjustments.nix) the case runs with.
 # Everything else the harness does is the same for every case
@@ -31,9 +33,9 @@
 # for one case: per node, the NICs moved into the namespace, and its
 # harvested and attached services.
 #
-# Evaluation fails if an expectation doesn't hold (h.pass for a case the
-# module warns about, or h.fail { because = h.unsupported; } for one it no
-# longer does), or if the entries here and the catalog's cases differ.
+# Evaluation fails if an expectation doesn't hold (h.works for a case the
+# module warns about, or h.unsupported for one it no longer warns about),
+# or if the entries here and the catalog's cases differ.
 { h }:
 let
   a = h.adjust;
@@ -43,21 +45,20 @@ in
   containers-macvlans = h.untriaged;
 
   # nixos/tests/firewall.nix
-  firewall = h.pass {
+  firewall = h.works {
     adjust = [
       a.host-users
       a.host-firewall
       a.firewall-not-required
     ];
   };
-  firewall-firewalld = h.fail {
+  firewall-firewalld = h.unsupported {
     adjust = [
       a.host-users
       a.firewall-not-required
     ];
-    because = h.unsupported;
   };
-  firewall-nftables = h.pass {
+  firewall-nftables = h.works {
     adjust = [
       a.host-users
       a.host-firewall
@@ -67,13 +68,11 @@ in
 
   # nixos/tests/hostname.nix
   hostname = {
-    explicitDomain = h.fail {
+    explicitDomain = h.unsupported {
       adjust = [ a.host-users ];
-      because = h.unsupported;
     };
-    noExplicitDomain = h.fail {
+    noExplicitDomain = h.unsupported {
       adjust = [ a.host-users ];
-      because = h.unsupported;
     };
   };
 
@@ -81,31 +80,31 @@ in
   ifstate = h.untriaged;
 
   # nixos/tests/ipv6.nix
-  ipv6 = h.pass { adjust = [ a.host-users ]; };
+  ipv6 = h.works { adjust = [ a.host-users ]; };
 
   # nixos/tests/jool.nix
   jool = h.untriaged;
 
   # nixos/tests/nat.nix
   nat = {
-    firewall = h.pass {
+    firewall = h.works {
       adjust = [
         a.host-tools
         a.firewall-not-required
       ];
     };
-    standalone = h.pass { adjust = [ a.host-tools ]; };
+    standalone = h.works { adjust = [ a.host-tools ]; };
     nftables = {
-      firewall = h.pass { adjust = [ a.firewall-not-required ]; };
-      standalone = h.pass { adjust = [ a.firewall-not-required ]; };
+      firewall = h.works { adjust = [ a.firewall-not-required ]; };
+      standalone = h.works { adjust = [ a.firewall-not-required ]; };
     };
   };
 
   # nixos/tests/networking/networkd-and-scripted.nix
   networking.networkd = h.untriaged;
   networking.scripted = {
-    bond = h.pass { };
-    bridge = h.pass {
+    bond = h.works { };
+    bridge = h.works {
       ignoreWarnings = {
         checks = "A bridge over the router's two NICs: every machine pings every other through it.";
         warnings = [
@@ -120,61 +119,55 @@ in
         '';
       };
     };
-    caseSensitiveRenaming = h.pass { };
-    dhcpDefault = h.pass { adjust = [ a.host-users ]; };
-    dhcpHostname = h.fail {
+    caseSensitiveRenaming = h.works { };
+    dhcpDefault = h.works { adjust = [ a.host-users ]; };
+    dhcpHostname = h.unsupported {
       adjust = [ a.host-users ];
-      because = h.unsupported;
     };
-    dhcpOneIf = h.pass {
+    dhcpOneIf = h.works {
       adjust = [
         a.host-users
         a.host-nic-mtu
       ];
     };
-    dhcpReadGroup = h.pass {
+    dhcpReadGroup = h.works {
       adjust = [
         a.host-users
         a.host-tools
       ];
     };
-    dhcpSimple = h.fail {
+    dhcpSimple = h.knownIssue {
       adjust = [ a.host-users ];
-      because = h.known {
-        checks = "dhcpcd gets addresses on both NICs and the nameservers the router offers (resolvconf -l), and both VLANs reach the router.";
-        reason = "Nameservers learned by DHCP aren't published from a namespace.";
-      };
+      checks = "dhcpcd gets addresses on both NICs and the nameservers the router offers (resolvconf -l), and both VLANs reach the router.";
+      reason = "Nameservers learned by DHCP aren't published from a namespace.";
     };
-    dynamicInterface = h.fail { because = h.unsupported; };
-    fou = h.pass { adjust = [ a.host-kernel-modules ]; };
-    gre = h.pass { };
-    ipip = h.pass { };
-    ipip-4in6 = h.pass { };
-    ipvlan = h.pass { };
+    dynamicInterface = h.unsupported { };
+    fou = h.works { adjust = [ a.host-kernel-modules ]; };
+    gre = h.works { };
+    ipip = h.works { };
+    ipip-4in6 = h.works { };
+    ipvlan = h.works { };
     # The module already warns about this test today, because it warns about
-    # every user .link file. This keeps the test an expected failure once
+    # every user .link file. This keeps the test a known issue once
     # that warning covers only interfaces created inside the namespace.
-    link = h.fail {
-      because = h.known {
-        checks = "A .link file sets the MTU of an interface the test script creates (foo).";
-        reason = "udev never applies .link files to interfaces created inside a namespace.";
-      };
+    link = h.knownIssue {
+      checks = "A .link file sets the MTU of an interface the test script creates (foo).";
+      reason = "udev never applies .link files to interfaces created inside a namespace.";
     };
-    loopback = h.pass { };
-    macvlan = h.pass { adjust = [ a.host-users ]; };
-    naughtyInterfaceNames = h.pass { adjust = [ a.host-users ]; };
-    privacy = h.pass { adjust = [ a.host-users ]; };
-    routeType = h.pass { };
-    routes = h.pass { adjust = [ a.move-eth0 ]; };
-    sit-6in4 = h.pass { };
-    sit-fou = h.pass { adjust = [ a.host-kernel-modules ]; };
-    static = h.pass { };
-    virtual = h.fail { because = h.unsupported; };
-    vlan = h.pass { adjust = [ a.move-eth0 ]; };
-    vlan-ping = h.pass { };
-    wlanInterface = h.fail {
+    loopback = h.works { };
+    macvlan = h.works { adjust = [ a.host-users ]; };
+    naughtyInterfaceNames = h.works { adjust = [ a.host-users ]; };
+    privacy = h.works { adjust = [ a.host-users ]; };
+    routeType = h.works { };
+    routes = h.works { adjust = [ a.move-eth0 ]; };
+    sit-6in4 = h.works { };
+    sit-fou = h.works { adjust = [ a.host-kernel-modules ]; };
+    static = h.works { };
+    virtual = h.unsupported { };
+    vlan = h.works { adjust = [ a.move-eth0 ]; };
+    vlan-ping = h.works { };
+    wlanInterface = h.unsupported {
       adjust = [ a.host-users ];
-      because = h.unsupported;
     };
   };
 
@@ -182,9 +175,8 @@ in
   networking.networkmanager = h.untriaged;
 
   # nixos/tests/networking-proxy.nix
-  networkingProxy = h.fail {
+  networkingProxy = h.unsupported {
     adjust = [ a.host-users ];
-    because = h.unsupported;
   };
 
   # nixos/tests/openvswitch.nix

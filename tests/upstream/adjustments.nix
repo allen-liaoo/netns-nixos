@@ -16,8 +16,9 @@
 #
 # A case lists an adjustment only where, without it, the case fails or the
 # module reports it unsupported, so the record means "needed"; rerunning a
-# case without its adjustments shows whether that still holds. Expected
-# failures get them too, so their reasons show only what makes them fail.
+# case without its adjustments shows whether that still holds. Cases expected
+# not to work get them too, so their reasons show only what makes them not
+# work.
 #
 # The harness reads `place`: an adjustment placed by its kind, as
 # { host ? <module>, nics ? [ <name> ], namespace ? <settings> }.
