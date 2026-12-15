@@ -45,8 +45,8 @@ in
             Type = "notify";
             Restart = "always";
             NetworkNamespacePath = units.nsPath n;
-            RuntimeDirectory = "nscd-netns/${n}";
-            BindPaths = [ "/run/nscd-netns/${n}:/run/nscd" ];
+            # Created by tmpfiles below, not RuntimeDirectory= (see nscdDir).
+            BindPaths = [ "${units.nscdDir n}:/run/nscd" ];
             BindReadOnlyPaths = [
               # Without the host's resolved or other NSS modules that would
               # resolve on the host.
@@ -58,6 +58,12 @@ in
             ++ lib.optional (ns.nameservers != [ ]) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
           };
         }
+      ) enabled
+    );
+
+    systemd.tmpfiles.rules = lib.mkIf (units.useNsncd config) (
+      lib.mapAttrsToList (
+        n: _: "d ${units.nscdDir n} 0755 ${nscd.serviceConfig.User} ${nscd.serviceConfig.Group} -"
       ) enabled
     );
   };

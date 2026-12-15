@@ -57,6 +57,14 @@ pkgs.testers.runNixOSTest {
       networking.namespaces.dns = {
         veths.ve-dns.peer.name = "ve-dns-host";
         config = {
+          # A harvested unit that looks a name up through glibc on demand, once
+          # the test asks it to: not at boot, before the namespace's resolver
+          # runs.
+          networking.localCommands = ''
+            if [ -e /run/harvested-lookup-now ]; then
+              ${pkgs.getent}/bin/getent hosts foo.test > /run/harvested-lookup || true
+            fi
+          '';
           networking.interfaces.ve-dns.ipv4.addresses = [
             {
               address = "10.252.0.2";
@@ -121,6 +129,45 @@ pkgs.testers.runNixOSTest {
         assert "foo.test" in queries("ns-dns.service")
         leaked = queries("host-dns.service")
         assert not leaked, f"the host's resolver got queries:\n{leaked}"
+
+    def harvested_lookup() -> list:
+        """foo.test, looked up through glibc by a harvested unit."""
+        machine.succeed("touch /run/harvested-lookup-now")
+        machine.succeed("systemctl restart netns-dns-network-local-commands.service")
+        return machine.succeed("cat /run/harvested-lookup; rm -f /run/harvested-lookup*").split()
+
+
+    def client_lookup() -> list:
+        """foo.test, looked up through glibc by the attached service."""
+        return in_client("sh -c 'getent hosts foo.test || true'").split()
+
+
+    with subtest("a known leak: D-Bus calls to resolved reach the host's resolver"):
+        # resolve1 is the host's systemd-resolved, reached over the system bus,
+        # whose socket is a file. The module can't hide the bus from attached
+        # services, so this stays a documented limitation. If it ever stops
+        # leaking, update the docs.
+        out = in_client(
+            "busctl call org.freedesktop.resolve1 /org/freedesktop/resolve1"
+            " org.freedesktop.resolve1.Manager ResolveHostname isit 0 foo.test 2 0"
+        )
+        assert "198 51 100 10" in out, f"expected the host's answer over D-Bus, got: {out}"
+
+    with subtest("glibc lookups from a harvested service go through the namespace's nsncd"):
+        got = harvested_lookup()
+        assert got[:1] == ["192.0.2.10"], f"harvested service resolved foo.test to {got}"
+
+    with subtest("without the namespace's nsncd, glibc resolves in-process, in the namespace"):
+        machine.succeed("systemctl stop netns-dns-nsncd.service")
+        for who, got in [("harvested", harvested_lookup()), ("attached", client_lookup())]:
+            assert got[:1] == ["192.0.2.10"], f"{who} service resolved foo.test to {got}"
+
+    with subtest("an attached service reaches the namespace's nsncd again after it restarts"):
+        machine.succeed("systemctl start netns-dns-nsncd.service")
+        machine.wait_for_unit("netns-dns-nsncd.service")
+        in_client("test -S /run/nscd/socket")
+        got = client_lookup()
+        assert got[:1] == ["192.0.2.10"], f"attached service resolved foo.test to {got}"
 
     with subtest("the host still uses its own resolver"):
         machine.wait_until_succeeds("getent hosts foo.test | grep -w 198.51.100.10")

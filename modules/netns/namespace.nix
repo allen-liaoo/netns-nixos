@@ -93,7 +93,7 @@ in
       ]
       ++ lib.mapAttrsToList (
         n: ns:
-        units.harvestedServices n ns
+        units.harvestedServices (units.useNsncd config) n ns
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";

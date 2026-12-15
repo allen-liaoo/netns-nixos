@@ -4,6 +4,7 @@ vm: {
   lifecycle = vm ./lifecycle.nix;
   firewall = vm ./firewall.nix;
   dns = vm ./dns.nix;
+  mdns = vm ./mdns.nix;
   wireguard = vm ./wireguard.nix;
   containers = vm ./containers.nix;
   sockets = vm ./sockets.nix;

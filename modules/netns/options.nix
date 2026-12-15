@@ -219,6 +219,16 @@ in
       Network namespaces, each with its own interfaces, firewall and routing, configured
       with NixOS's own networking options in `config`. Attach services to one with
       `systemd.services.<name>.networkNamespace`.
+
+      To keep the DNS lookups of attached services inside a namespace, so they don't leak
+      to the host's DNS:
+
+      - set `networking.nameservers` in the namespace's `config`;
+      - keep NixOS's default name service cache, nsncd, on the host
+        (`services.nscd.enableNsncd`, on by default).
+
+      A few lookups still reach the host's resolvers, whatever the configuration: see
+      `systemd.services.<name>.networkNamespace`.
     '';
   };
 }

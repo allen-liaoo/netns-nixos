@@ -9,6 +9,17 @@ rec {
   # own.
   useNsncd = config: config.services.nscd.enable && config.services.nscd.enableNsncd;
 
+  # Namespace n's nsncd socket directory on the host. Every unit in the
+  # namespace, harvested or attached, sees it as /run/nscd, so glibc asks the
+  # namespace's nsncd rather than the host's, which resolves in the host's
+  # namespace. tmpfiles creates it at boot, not nsncd's RuntimeDirectory=, so
+  # it exists before nsncd starts and survives nsncd restarts: a bind mount
+  # holds on to the directory it was given, and RuntimeDirectory= would
+  # replace it on every restart. While nsncd isn't running, the directory has
+  # no socket, and glibc resolves in-process, with the namespace's
+  # resolv.conf: on NixOS only nscd can load NSS modules such as `resolve`.
+  nscdDir = n: "/run/nscd-netns/${n}";
+
   nsPath = n: "/run/netns/${n}";
   # Every unit of a namespace is bound to this one.
   anchor = n: "netns@${n}.service";
@@ -134,8 +145,9 @@ rec {
     "upheldBy"
   ];
 
+  # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
   harvestedServices =
-    n: ns:
+    nsncd: n: ns:
     lib.mapAttrs' (
       u: svc:
       let
@@ -188,6 +200,7 @@ rec {
               BindPaths =
                 asList (sc.BindPaths or [ ])
                 ++ [ "/run/nixos/netns/${n}/network:/run/nixos/network" ]
+                ++ lib.optional nsncd "${nscdDir n}:/run/nscd"
                 ++ map (d: "/run/${perNs d}:/run/${d}") runtimeDirs
                 ++ map (d: "/var/lib/${perNs d}:/var/lib/${d}") stateDirs;
               BindReadOnlyPaths =

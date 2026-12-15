@@ -29,7 +29,7 @@ let
         enabled.${n}.nameservers != [ ]
       ) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
       BindPaths =
-        lib.optional (units.useNsncd config) "/run/nscd-netns/${n}:/run/nscd"
+        lib.optional (units.useNsncd config) "${units.nscdDir n}:/run/nscd"
         # The namespace's own /run and /var/lib directories (dhcpcd's control
         # socket, ...), as its harvested services see them. "-": a directory
         # that doesn't exist yet is skipped.
@@ -62,6 +62,27 @@ in
               A name that isn't an enabled namespace, such as a typo, fails evaluation.
               Otherwise nothing would attach the service, and it would run on the host,
               with the host's network.
+
+              The service resolves names inside the namespace, with the namespace's
+              nameservers (no DNS leaks), as long as:
+
+              - the namespace's `config` sets `networking.nameservers`. Otherwise the
+                service keeps the host's `/etc/resolv.conf`, and uses the host's nameservers
+                (see the namespace's `nameservers`);
+              - the host keeps NixOS's default name service cache, nsncd. With glibc's nscd
+                (`services.nscd.enableNsncd = false`), the namespace gets no cache of its
+                own, and every glibc lookup goes to the host's nscd, which resolves on the
+                host, with the host's DNS.
+
+              Some lookups leak to the host whatever the configuration. A network namespace
+              doesn't hide files, so a host daemon that resolves names can still be reached
+              through its socket file, and it resolves them on the host, with the host's
+              DNS:
+
+              - D-Bus calls to systemd-resolved (`org.freedesktop.resolve1`), on a host
+                that runs it: `resolvectl`, and programs that use resolved's API directly.
+              - Calls to avahi's socket (`avahi-resolve`, `avahi-browse`), on a host that
+                runs avahi.
             '';
           };
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (
