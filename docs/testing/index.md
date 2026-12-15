@@ -60,14 +60,14 @@ Expectations are checked against the module whenever the tests are evaluated. A 
 
 ## Test results
 
-Each time the tests run, a case's test ends in one of four ways, whatever its case is expected to do:
+Each time the tests run, a case's test ends in one of four ways:
 
 - **passed**: the test ran, and every check in its script succeeded.
 - **failed**: the test ran and didn't succeed: a check failed, a VM didn't boot, or it ran out of time.
 - **errors**: the test never started, because it couldn't be built or evaluated.
 - **didn't run**: the case is untriaged, its tests haven't run since it was added, or the machine that ran them had no KVM.
 
-The [results](https://allen-liaoo.github.io/netns-nixos/testing/results/) put the two together for each case, from *expected (pass)* to *unexpected (errors)*.
+The [results](https://allen-liaoo.github.io/netns-nixos/testing/results/) displays the test result together with its expectation for each case, from *expected (pass)* to *unexpected (errors)*.
 
 ## Running the tests
 
@@ -78,3 +78,16 @@ $ nix flake check                                              # this repository
 $ nix build -L .#upstreamTests.cases.networking.scripted.ipip  # one upstream case
 $ tests/lib/run-set.sh upstream nat                            # a set of cases, compared with their expectations
 ```
+
+To look into a test without running it, or to drive one by hand:
+
+```console
+$ nix eval --json .#upstreamTests.explain.networking.scripted.ipip              # per machine: the interfaces moved into the namespace, and the services in it and attached to it
+$ nix eval --json .#upstreamTests.adjustments.firewall                          # the adjustments a case runs with
+$ nix eval --json '.#upstreamTests.triaged."networking.scripted.link".reasons'  # why a case is expected not to work
+$ nix eval --json .#checks.x86_64-linux.netns-eval.steps                        # each evaluation check, and whether it passes
+$ nix eval --json .#testSuites.upstream --apply builtins.attrNames              # the sets run-set.sh takes
+$ nix run .#upstreamTests.cases.networking.scripted.ipip.driverInteractive      # start a test's VMs and drive them from a Python shell
+```
+
+The [catalog](coverage.md#the-catalog) lists the options each case sets.
