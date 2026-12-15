@@ -372,11 +372,26 @@ def main(path):
     w("")
     w("What a case's adjustments do to it. See [Upstream tests](upstream.md#adjustments).")
     w("")
-    w("| Adjustment | Kind | What it does |")
-    w("|---|---|---|")
-    for name, a in sorted(data["adjustments"].items()):
-        w('| <a id="adjustment-{0}"></a>`{0}` | {1} | {2} |'.format(name, a["kind"], cell(a["description"])))
+
+    def adjustment_table(internal):
+        w("| Adjustment | Kind | What it does |")
+        w("|---|---|---|")
+        for name, a in sorted(data["adjustments"].items()):
+            # coverage.json from before the field: all user-facing.
+            if a.get("internal", False) == internal:
+                w('| <a id="adjustment-{0}"></a>`{0}` | {1} | {2} |'.format(name, a["kind"], cell(a["description"])))
+        w("")
+
+    w("### User-facing")
     w("")
+    w("What a user has to write too, for the same configuration.")
+    w("")
+    adjustment_table(False)
+    w("### Internal")
+    w("")
+    w("Needed only because of how the harness runs the test. Users don't need them.")
+    w("")
+    adjustment_table(True)
 
     sys.stdout.write("\n".join(out))
 
