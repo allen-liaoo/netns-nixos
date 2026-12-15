@@ -12,6 +12,10 @@
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
       "kind": "host-requirement"
     },
+    "host-nftables": {
+      "description": "Enables nftables on the host (networking.nftables.enable). The test enables firewalld (services.firewalld), a service, so it stays on the host, and firewalld requires nftables there. The test's nftables setting is networking, so it's the namespace's. This only lets the configuration build: the namespace's firewall settings still don't configure firewalld.",
+      "kind": "host-requirement"
+    },
     "host-nic-mtu": {
       "description": "Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev applies it before the move, and the kernel keeps it.",
       "kind": "host-requirement"
@@ -56,7 +60,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 7
+          "seconds": 10
         }
       ],
       "expectation": "works",
@@ -104,6 +108,7 @@
     "upstream/firewall-firewalld": {
       "adjustments": [
         "firewall-not-required",
+        "host-nftables",
         "host-users"
       ],
       "attempts": [
@@ -1596,7 +1601,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 51
+          "seconds": 58
         }
       ],
       "expectation": "works",
@@ -8245,7 +8250,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "20b3cba74238e4fe7fa16e59b415185cd448a314",
+    "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8257,9 +8262,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-15T05:50:59Z",
+      "finished": "2026-12-15T06:37:56Z",
       "revisions": {
-        "netns-nixos": "20eb339fa733488a8a685b653e3711b62348b9b6",
+        "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
