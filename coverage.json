@@ -38,7 +38,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 19
+          "seconds": 17
         }
       ],
       "expectation": "works",
@@ -1569,7 +1569,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 67
+          "seconds": 70
         }
       ],
       "expectation": "works",
@@ -1585,7 +1585,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 52
+          "seconds": 53
         }
       ],
       "expectation": "works",
@@ -1617,7 +1617,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 45
+          "seconds": 46
         }
       ],
       "expectation": "works",
@@ -1633,7 +1633,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 68
+          "seconds": 66
         }
       ],
       "expectation": "works",
@@ -1649,7 +1649,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 37
+          "seconds": 38
         }
       ],
       "expectation": "works",
@@ -1665,7 +1665,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 41
+          "seconds": 40
         }
       ],
       "expectation": "works",
@@ -1681,7 +1681,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 68
+          "seconds": 67
         }
       ],
       "expectation": "works",
@@ -8255,9 +8255,9 @@
   },
   "suites": {
     "netns": {
-      "finished": "2026-12-15T05:53:31Z",
+      "finished": "2026-12-15T06:40:13Z",
       "revisions": {
-        "netns-nixos": "20eb339fa733488a8a685b653e3711b62348b9b6",
+        "netns-nixos": "02f7d48554dcaeac041cbc85434b20ed5f9d92ba",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
