@@ -17,7 +17,7 @@ systemd.services.torrent.networkNamespace = "vpn";
 Everything under `config` is an ordinary NixOS module: `networking.*` works the same way it does on the host (with [exceptions](docs/limitations.md)), using upstream's code with minimal changes.
 
 > **LLM Disclaimer:** This project was written by an clanker, with human in the loop, reading code and testing.  
-> **Status: experimental MVP.** Upstream's own networking VM tests run with their networking inside a namespace (see [Status](#status)).
+> **Status: experimental MVP.** Upstream's own networking VM tests run with their networking inside a namespace (see [Testing](#testing)).
 
 ## Why
 
