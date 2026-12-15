@@ -115,7 +115,7 @@ assert lib.assertMsg (
   tests = {
     version = 1;
     adjustments = lib.mapAttrs (_: a: {
-      inherit (a) kind;
+      inherit (a) kind internal;
       description = oneLine a.description;
     }) adjustments;
     cases = upstream // local;

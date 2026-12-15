@@ -1,35 +1,43 @@
 {
   "adjustments": {
     "firewall-not-required": {
-      "description": "Lets services attached to the namespace keep running when its firewall stops (networking.namespaces.<name>.requireFirewall = false), as services on a host do. The test stops the firewall and goes on using the machine.",
+      "description": "Lets services attached to the namespace keep running when its firewall stops (networking.namespaces.<name>.requireFirewall = false). The test stops the firewall and goes on using the machine through its shell, which the harness runs as a service attached to the namespace. A user's shell (ip netns exec) isn't bound to the firewall, so users don't need this.",
+      "internal": true,
       "kind": "namespace-option"
     },
     "host-firewall": {
-      "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's installed by the host's firewall, and picks iptables or nftables from the host's systemd units (firewall.service or nftables.service), so run in the namespace, it only works when the host's firewall uses the namespace's backend. The namespace's firewall itself works with any host firewall, or none.",
+      "description": "Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and networking.nftables.enable as in the namespace), so the test script's nixos-firewall-tool is installed and picks the namespace's backend. The tool picks it from the systemd units named firewall.service or nftables.service, which in the test are the namespace's firewall's, under its upstream name. On a user's host they're the host's own, so the tool doesn't drive the namespace's firewall reliably. The namespace's firewall itself works with any host firewall, or none.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-kernel-modules": {
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "host-nftables": {
-      "description": "Enables nftables on the host (networking.nftables.enable). The test enables firewalld (services.firewalld), a service, so it stays on the host, and firewalld requires nftables there. The test's nftables setting is networking, so it's the namespace's. This only lets the configuration build: the namespace's firewall settings still don't configure firewalld.",
+      "description": "Enables nftables on the host (networking.nftables.enable), so the configuration builds. The harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its nftables setting (networking) in the namespace, but firewalld requires nftables where it runs. A user wouldn't split them so. The namespace's firewall settings still don't configure firewalld.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-nic-mtu": {
       "description": "Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev applies it before the move, and the kernel keeps it.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "host-tools": {
-      "description": "Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the host's environment.systemPackages, so commands run in the namespace from the host (services attached with networkNamespace, ip netns exec) find them. Upstream's networking modules add them only in the namespace's configuration; the module's warning lists the ones the host lacks.",
+      "description": "Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the host's environment.systemPackages. The test script runs them from its shell in the namespace, which uses the host's packages. Users who run them by hand (ip netns exec) need them on the host too, as for any command; the module's warning lists the ones the host lacks.",
+      "internal": true,
       "kind": "host-requirement"
     },
     "host-users": {
       "description": "Declares dhcpcd's user and group on the host. Upstream's dhcpcd module defines them only in the namespace's configuration, and the namespace's dhcpcd runs as that user.",
+      "internal": false,
       "kind": "host-requirement"
     },
     "move-eth0": {
-      "description": "Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode NAT), not part of the test network, so the harness leaves it on the host; this test's nodes use it in their networking configuration (networking.vlans, networking.interfaces).",
+      "description": "Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces). The harness moves only the test network's NICs, and eth0 is the VM's own uplink (QEMU's user-mode NAT), but this test's nodes use it in their networking configuration (networking.vlans, networking.interfaces). Users list every NIC their namespace uses anyway.",
+      "internal": true,
       "kind": "namespace-nics"
     }
   },

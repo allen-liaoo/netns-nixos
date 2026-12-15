@@ -280,17 +280,22 @@
       "type": "object",
       "required": [
         "kind",
+        "internal",
         "description"
       ],
       "additionalProperties": false,
       "properties": {
+        "internal": {
+          "description": "false: user-facing, what a user has to write too for the same configuration. true: internal, needed only because of how the harness runs the test, not something users need.",
+          "type": "boolean"
+        },
         "kind": {
           "description": "The adjustment's mechanism, as implemented in tests/upstream/adjustments.nix (e.g. host-requirement, namespace-nics, namespace-option). Not a closed set: each kind is documented there. Adjustments of one kind differ only in what they apply to, which their description says.",
           "type": "string",
           "minLength": 1
         },
         "description": {
-          "description": "What the adjustment changes and why that leaves the test's subject unchanged. Users read it in the coverage data, so for a documented workaround it says what a user must do (e.g. which host options it writes, or which setting of the namespace).",
+          "description": "What the adjustment changes and why that leaves the test's subject unchanged. Users read it in the coverage data, so a user-facing one says what a user must do (e.g. which host options it writes, or which setting of the namespace), and an internal one why the test needs it.",
           "type": "string",
           "minLength": 1
         }

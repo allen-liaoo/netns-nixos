@@ -1,16 +1,25 @@
 # Adjustments: the only changes the harness (default.nix) makes to upstream
 # test nodes, beyond running their networking in a namespace. An adjustment
 # leaves a test's subject (its assertions, and the options they check)
-# unchanged: it's a workaround users are told about, or infrastructure around
-# the subject. Test scripts are never changed. This file defines them: the
+# unchanged. Test scripts are never changed. This file defines them: the
 # kinds, their plumbing, and every adjustment. Which cases run with which is
 # in cases.nix.
+#
+# Adjustments come in two sections:
+#   user-facing: what a user of this module has to write too, for the same
+#     configuration. docs/testing/upstream.md sends users here.
+#   internal: needed only because of how the harness runs the test: the
+#     test script drives the machine from a shell attached to the namespace,
+#     and the harness splits each node into host and namespace by its own
+#     rules. A user writing the same configuration doesn't need them.
+# The section sets `internal`, which catalog.json and the results page carry.
 #
 # Each adjustment has:
 #   kind: its mechanism, one of `kinds` below, which decides where the action
 #     applies and which arguments it gets.
-#   description: shown to users with the coverage of every case that runs
-#     with it, so it says what a user has to do.
+#   description: shown with the coverage of every case that runs with it.
+#     A user-facing one says what a user has to do; an internal one, why the
+#     test needs it and what (if anything) that means for users.
 #   the kind's own fields: `action`, a NixOS module; `nics`, a list of
 #     interface names; or `options`, networking.namespaces.<name> settings.
 #
@@ -27,24 +36,23 @@ let
   harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
 
   kinds = {
-    # Host config the namespace's networking needs, which users must provide
-    # on the host themselves: non-networking config the module doesn't
-    # change (users, kernel modules), or settings that only work on the host
-    # (a moved NIC's MTU). The action is added to the host side of every node
+    # Host config: non-networking config the module doesn't change (users,
+    # kernel modules, packages), or settings that only work on the host (a
+    # moved NIC's MTU). The action is added to the host side of every node
     # in a namespace.
     host-requirement = adj: { host = adj.action; };
 
-    # NICs the namespace's configuration uses beyond the test network, which
-    # users list in networking.namespaces.<name>.interfaces like any NIC. The
+    # NICs the namespace's configuration uses beyond the test network. The
     # harness moves them into the namespace with the test NICs.
     namespace-nics = adj: { inherit (adj) nics; };
 
-    # Settings of the namespace itself (networking.namespaces.<name>) that
-    # users choose, where the default doesn't fit what the test does.
+    # Settings of the namespace itself (networking.namespaces.<name>), where
+    # the default doesn't fit what the test does.
     namespace-option = adj: { namespace = adj.options; };
   };
 
-  adjustments = lib.mapAttrs (name: a: a // { inherit name; }) {
+  # User-facing adjustments.
+  userFacing = {
     host-users = {
       kind = "host-requirement";
       # Without dhcpcd's user, the namespace's dhcpcd fails (217/USER), and the
@@ -81,15 +89,34 @@ let
         };
     };
 
+    host-nic-mtu = {
+      kind = "host-requirement";
+      # The test checks enp1s0's MTU, set only in the namespace's
+      # configuration, which the module reports unsupported.
+      description = ''
+        Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into
+        the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev
+        applies it before the move, and the kernel keeps it.
+      '';
+      action =
+        { ... }:
+        {
+          networking.interfaces.enp1s0.mtu = 1343;
+        };
+    };
+  };
+
+  # Internal adjustments.
+  internal = {
     host-tools = {
       kind = "host-requirement";
       # The test scripts run the namespace's networking tools: `dhcpcd -U`,
       # `iptables -P FORWARD DROP`.
       description = ''
         Adds the tools the namespace's networking comes with (dhcpcd, iptables, nft, ...) to the
-        host's environment.systemPackages, so commands run in the namespace from the host (services
-        attached with networkNamespace, ip netns exec) find them. Upstream's networking modules add
-        them only in the namespace's configuration; the module's warning lists the ones the host
+        host's environment.systemPackages. The test script runs them from its shell in the
+        namespace, which uses the host's packages. Users who run them by hand (ip netns exec) need
+        them on the host too, as for any command; the module's warning lists the ones the host
         lacks.
       '';
       action =
@@ -108,12 +135,12 @@ let
       # drives the wrong one and fails.
       description = ''
         Runs a firewall on the host with the namespace's backend (networking.firewall.enable, and
-        networking.nftables.enable as in the namespace). The test uses nixos-firewall-tool, a
-        command that opens firewall ports temporarily (nixos-firewall-tool open tcp 80). It's
-        installed by the host's firewall, and picks iptables or nftables from the host's systemd
-        units (firewall.service or nftables.service), so run in the namespace, it only works when
-        the host's firewall uses the namespace's backend. The namespace's firewall itself works
-        with any host firewall, or none.
+        networking.nftables.enable as in the namespace), so the test script's nixos-firewall-tool
+        is installed and picks the namespace's backend. The tool picks it from the systemd units
+        named firewall.service or nftables.service, which in the test are the namespace's
+        firewall's, under its upstream name. On a user's host they're the host's own, so the tool
+        doesn't drive the namespace's firewall reliably. The namespace's firewall itself works with
+        any host firewall, or none.
       '';
       action =
         { config, lib, ... }:
@@ -130,10 +157,11 @@ let
       # Without it, the host's configuration fails firewalld's assertion, so
       # the test can't be built and never runs.
       description = ''
-        Enables nftables on the host (networking.nftables.enable). The test enables firewalld
-        (services.firewalld), a service, so it stays on the host, and firewalld requires nftables
-        there. The test's nftables setting is networking, so it's the namespace's. This only lets
-        the configuration build: the namespace's firewall settings still don't configure firewalld.
+        Enables nftables on the host (networking.nftables.enable), so the configuration builds. The
+        harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its
+        nftables setting (networking) in the namespace, but firewalld requires nftables where it
+        runs. A user wouldn't split them so. The namespace's firewall settings still don't
+        configure firewalld.
       '';
       action =
         { ... }:
@@ -150,8 +178,10 @@ let
       # with the firewall required, it stops too, and the test hangs.
       description = ''
         Lets services attached to the namespace keep running when its firewall stops
-        (networking.namespaces.<name>.requireFirewall = false), as services on a host do. The test
-        stops the firewall and goes on using the machine.
+        (networking.namespaces.<name>.requireFirewall = false). The test stops the firewall and goes
+        on using the machine through its shell, which the harness runs as a service attached to the
+        namespace. A user's shell (ip netns exec) isn't bound to the firewall, so users don't need
+        this.
       '';
       options = {
         requireFirewall = false;
@@ -166,32 +196,29 @@ let
       # the namespace's, where nothing creates eth0 without this, so the module
       # reports it unsupported.
       description = ''
-        Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces), as a user lists
-        every NIC the namespace's configuration uses. eth0 is the VM's own uplink (QEMU's user-mode
-        NAT), not part of the test network, so the harness leaves it on the host; this test's nodes
-        use it in their networking configuration (networking.vlans, networking.interfaces).
+        Moves eth0 into the namespace too (networking.namespaces.<name>.interfaces). The harness
+        moves only the test network's NICs, and eth0 is the VM's own uplink (QEMU's user-mode NAT),
+        but this test's nodes use it in their networking configuration (networking.vlans,
+        networking.interfaces). Users list every NIC their namespace uses anyway.
       '';
       nics = [ "eth0" ];
     };
-
-    host-nic-mtu = {
-      kind = "host-requirement";
-      # The test checks enp1s0's MTU, set only in the namespace's
-      # configuration, which the module reports unsupported.
-      description = ''
-        Sets enp1s0's MTU on the host too (networking.interfaces.enp1s0.mtu). enp1s0 is moved into
-        the namespace, where the .link files that apply MTUs are dropped. On the host, root's udev
-        applies it before the move, and the kernel keeps it.
-      '';
-      action =
-        { ... }:
-        {
-          networking.interfaces.enp1s0.mtu = 1343;
-        };
-    };
   };
+
+  withName =
+    isInternal:
+    lib.mapAttrs (
+      name: a:
+      a
+      // {
+        inherit name;
+        internal = isInternal;
+      }
+    );
+  both = lib.intersectLists (lib.attrNames userFacing) (lib.attrNames internal);
 in
+assert lib.assertMsg (both == [ ]) "adjustments both user-facing and internal: ${toString both}";
 {
-  inherit adjustments;
+  adjustments = withName false userFacing // withName true internal;
   place = adj: kinds.${adj.kind} adj;
 }
