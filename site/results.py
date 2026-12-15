@@ -1,7 +1,7 @@
 """The results page (testing/results.md), from a coverage.json
 (tests/schemas/coverage.schema.json): each suite's latest run, the coverage
-of every option, and every case with its expectation and result. The
-expectations are those docs/testing/index.md explains.
+of every option, and every case with its result: its expectation (as
+docs/testing/index.md explains them) against what its test did.
 
 Usage: results.py <coverage.json> > results.md
 """
@@ -15,21 +15,13 @@ from collections import Counter, defaultdict
 GITHUB = "https://github.com/allen-liaoo/netns-nixos"
 NIXPKGS = "https://github.com/NixOS/nixpkgs"
 
-# What a case is expected to do (catalog.schema.json), in the order the
-# summary lists them.
-EXPECTATIONS = ("works", "works-anyway", "unsupported", "known-issue", "untriaged")
+# The expectations (catalog.schema.json) of a case expected to work.
 WORKING = ("works", "works-anyway")
 
-# A case's result: its expectation against what its test did.
-RESULTS = (
-    "expected (pass)",
-    "expected (fail)",
-    "unexpected (pass)",
-    "unexpected (fail)",
-    "unexpected (errors)",
-    "unexpected (didn't run)",
-    "untriaged",
-)
+# A case's result is its expectation against what its test did:
+# "expected (pass)", "unexpected (errors)", ... or "untriaged". The summary
+# counts them by what the test did, in this order.
+OUTCOMES = ("pass", "fail", "errors", "didn't run", "untriaged")
 
 # What the options' coverage can be, in the order the summary lists them.
 SUPPORTED = "✅ supported"
@@ -118,6 +110,8 @@ def case_link(case_id):
 
 def result_cell(case):
     text = result(case)
+    if text.startswith("unexpected"):
+        text = "❗ " + text
     attempts = len(case.get("attempts", []))
     if attempts > 1:
         text += ", retried {}×".format(attempts)
@@ -167,21 +161,15 @@ def main(path):
     w("# Results")
     w("")
     w(
-        "Every test case with its expectation and its result, and the [coverage](coverage.md) of "
+        "Every test case with its result, and the [coverage](coverage.md) of "
         "every option. Generated from the coverage data of commit "
         "[`{0:.12}`]({1}/commit/{0}).".format(REVISIONS["netns-nixos"], GITHUB)
     )
     w("")
     w(
-        "A case's **expectation** is what it should do: works, works-anyway, unsupported, "
-        "known-issue or untriaged ([Testing](index.md#expectations) explains each). Its "
-        "**result** says whether its test, the last time it ran, did what its expectation says."
-    )
-    w("")
-    w(
         "A case expected not to work only has to fail, so its test is stopped after 5 minutes "
         "instead of the usual hour. A test that would pass, but takes longer than that, counts "
-        "as failed. A VM test that doesn't do what its case's expectation says is run again, so "
+        "as failed. A VM test that doesn't do what's expected is run again, so "
         "that a flaky test doesn't fail the run: its result then says how many attempts it took, "
         "as in *expected (pass), retried 2×*."
     )
@@ -209,17 +197,25 @@ def main(path):
     # Summary.
     w("## Summary")
     w("")
-    expectations = Counter(c["expectation"] for c in cases.values())
-    w("| Expectation | Cases |")
-    w("|---|---|")
-    for e in EXPECTATIONS:
-        w("| {} | {} |".format(e, expectations.get(e, 0)))
+    w("### By case")
     w("")
     results = Counter(result(c) for c in cases.values())
-    w("| Result | Cases |")
-    w("|---|---|")
-    for r in RESULTS:
-        w("| {} | {} |".format(r, results.get(r, 0)))
+
+    def count(row, outcome):
+        if outcome == "untriaged":
+            # Untriaged cases aren't run, as expected.
+            key = "untriaged" if row == "expected" else None
+        elif row == "expected" and outcome in ("errors", "didn't run"):
+            # A case that's run is never expected to error or not run.
+            key = None
+        else:
+            key = "{} ({})".format(row, outcome)
+        return "-" if key is None else str(results.get(key, 0))
+
+    w("| | " + " | ".join(OUTCOMES) + " |")
+    w("|---|" + "---|" * len(OUTCOMES))
+    for row, label in (("expected", "expected"), ("unexpected", "❗ unexpected")):
+        w("| {} | ".format(label) + " | ".join(count(row, o) for o in OUTCOMES) + " |")
     w("")
     for label, ids in (
         ("Unexpected", [i for i, c in cases.items() if result(c).startswith("unexpected")]),
@@ -229,10 +225,12 @@ def main(path):
             w("{}: {}.".format(label, ", ".join(case_link(i) for i in sorted(ids))))
             w("")
 
+    w("### By option")
+    w("")
     covs = {}
     for scope, index in data["options"].items():
         covs[scope] = {o: coverage([cases[c] for c in v["cases"]]) for o, v in index.items()}
-    w("| Options | " + " | ".join(SCOPES[s][0] for s in data["options"]) + " |")
+    w("| Coverage | " + " | ".join(SCOPES[s][0] for s in data["options"]) + " |")
     w("|---|" + "---|" * len(data["options"]))
     for kind in (SUPPORTED, BROKEN, UNSUPPORTED, UNTESTED):
         w("| {} | ".format(kind) + " | ".join(str(Counter(covs[s].values()).get(kind, 0)) for s in data["options"]) + " |")
@@ -273,7 +271,7 @@ def main(path):
                 shown = ", ".join(case_link(i) for i in proving[:5])
                 if len(proving) > 5:
                     shown += ", and {} more".format(len(proving) - 5)
-                others = Counter(cases[i]["expectation"] for i in ids if not expected_to_work(cases[i]))
+                others = Counter(result(cases[i]) for i in ids if not expected_to_work(cases[i]))
                 other = ", ".join("{} {}".format(n, s) for s, n in sorted(others.items()))
                 w(indent + "| `{}` | {} | {} | {} |".format(cell(o), covs[scope][o], shown, other))
             w("")
@@ -282,13 +280,13 @@ def main(path):
     w("## Cases")
     w("")
     def case_table(ids):
-        w("| Case | Expectation | Result | Notes |")
-        w("|---|---|---|---|")
+        w("| Case | Result | Notes |")
+        w("|---|---|---|")
         for i in sorted(ids):
             c = cases[i]
             w(
-                '| <a id="{}"></a>[`{}`]({}) | {} | {} | {} |'.format(
-                    anchor(i), i, source(c), c["expectation"], result_cell(c), notes(c)
+                '| <a id="{}"></a>[`{}`]({}) | {} | {} |'.format(
+                    anchor(i), i, source(c), result_cell(c), notes(c)
                 )
             )
         w("")
