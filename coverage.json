@@ -1841,7 +1841,9 @@
         ]
       },
       "networking.namespaces.<name>.portForwards.*.hostAddress": {
-        "cases": [],
+        "cases": [
+          "vm/netns-extras-port-forwards"
+        ],
         "declaredIn": [
           "modules/extras/port-forwards.nix"
         ],
@@ -1855,7 +1857,9 @@
         ]
       },
       "networking.namespaces.<name>.portForwards.*.hostInterface": {
-        "cases": [],
+        "cases": [
+          "vm/netns-extras-port-forwards"
+        ],
         "declaredIn": [
           "modules/extras/port-forwards.nix"
         ],
@@ -8310,7 +8314,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "0c7afaaec36b2dfb5a613f4b2c936bda9df10047",
+    "netns-nixos": "09cf65febbfadb9a56bee6fa35c1d660da97873a",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
