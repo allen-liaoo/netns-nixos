@@ -64,16 +64,15 @@ let
 in
 pkgs.runCommand "netns-options.md" { } ''
   {
-    echo '# Options'
-    echo
-    echo 'The options this module adds to NixOS. `nixosModules.netns`, the default, declares the'
-    echo 'first section. `nixosModules.netns-extras` includes it, and declares the second.'
+    echo '# Options Reference'
     echo
     echo '## netns'
+    echo 'The options of `nixosModules.netns` module.'
     echo
     sed 's/^## /### /' ${(doc inBase).optionsCommonMark}
     echo
     echo '## netns-extras'
+    echo 'The options of `nixosModules.netns-extras` module.'
     echo
     sed 's/^## /### /' ${(doc (decls: !inBase decls)).optionsCommonMark}
   } > $out

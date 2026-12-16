@@ -84,9 +84,9 @@ nav:
   - How it works:
       - how-it-works.md
       - Limitations: limitations.md
-  - Options: reference/options.md
   - Testing:
       - testing/index.md
       - Upstream tests: testing/upstream.md
       - Coverage: testing/coverage.md
       - Results: testing/results.md
+  - Reference: reference/options.md
