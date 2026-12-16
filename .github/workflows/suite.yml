@@ -107,6 +107,8 @@ jobs:
         run: echo "Nothing ${{ inputs.suite }} depends on changed, so it didn't run." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
         if: needs.plan.outputs.run == 'true'
+      - uses: cachix/install-nix-action@v32
+        if: needs.plan.outputs.run == 'true'
       - uses: actions/download-artifact@v8
         if: needs.plan.outputs.run == 'true'
         # No set ran if one of them couldn't start; the last step reports that.
