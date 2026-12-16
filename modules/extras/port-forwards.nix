@@ -39,7 +39,26 @@ let
           type = types.port;
           default = config.port;
           defaultText = lib.literalExpression "port";
-          description = "Port on the host's `networking.nat.externalInterface`.";
+          description = "Port on the host that's forwarded, on `hostInterface`.";
+        };
+        hostInterface = mkOption {
+          type = types.nullOr types.str;
+          default = nat.externalInterface;
+          defaultText = lib.literalExpression "config.networking.nat.externalInterface";
+          description = ''
+            Host interface the port is forwarded from. To forward a port from several
+            interfaces, add a forward for each. A value other than the default needs
+            `networking.nftables.enable` on the host.
+          '';
+        };
+        hostAddress = mkOption {
+          type = types.nullOr types.str;
+          default = if config.hostInterface == nat.externalInterface then nat.externalIP else null;
+          defaultText = lib.literalMD "`networking.nat.externalIP` on `networking.nat.externalInterface`, otherwise `null`";
+          description = ''
+            Host IPv4 address the port is forwarded from, on `hostInterface`. `null`: any.
+            A value other than the default needs `networking.nftables.enable` on the host.
+          '';
         };
         veth = mkOption {
           type = types.nullOr types.str;
@@ -116,8 +135,10 @@ let
           "${at}: ${v}'s peer is in namespace ${peer.namespace}, not on the host."
         else if addr == null then
           "${at}: ${v} needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.${v}, the DNAT target."
-        else if nat.externalInterface == null then
-          "${at}: set networking.nat.externalInterface, the host's interface the port is forwarded from."
+        else if f.hostInterface == null then
+          "${at}: set `hostInterface`, or set networking.nat.externalInterface on the host."
+        else if !nft && (f.hostInterface != nat.externalInterface || f.hostAddress != nat.externalIP) then
+          "${at}: a `hostInterface` or `hostAddress` other than networking.nat.externalInterface and networking.nat.externalIP needs networking.nftables.enable on the host."
         else if f.masquerade && !nft then
           "${at}: `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
         else
@@ -127,7 +148,13 @@ let
   forwards = lib.concatLists (lib.mapAttrsToList (n: ns: map (resolve n ns) ns.portForwards) enabled);
   working = lib.filter (x: x.problem == null) forwards;
   masqueraded = lib.filter (x: x.f.masquerade) working;
-  hostPortOf = x: "${x.f.proto} ${toString x.f.hostPort}";
+  # Forwards with the same key can't all have the port unless each has its
+  # own hostAddress.
+  hostPortOf = x: "${x.f.proto} ${toString x.f.hostPort} on ${x.f.hostInterface}";
+  withInterface = lib.filter (x: x.f.hostInterface != null) forwards;
+  # `daddr` is `ip daddr` before DNAT, `ct original ip daddr` after.
+  hostAddressMatch =
+    daddr: x: lib.optionalString (x.f.hostAddress != null) "${daddr} ${x.f.hostAddress} ";
 
   nsOpts =
     { config, ... }:
@@ -145,11 +172,10 @@ let
       options.portForwards = mkOption {
         default = [ ];
         description = ''
-          Ports on the host's `networking.nat.externalInterface` forwarded to a service in
-          this namespace (IPv4): DNAT to this namespace's veth address, an opening for the
-          port on that veth in this namespace's firewall, and, unless `masquerade = false`,
-          masquerading so replies come back over the veth. Turns on the host's
-          `networking.nat`, for forwarding.
+          Ports on the host forwarded to a service in this namespace (IPv4): DNAT to this
+          namespace's veth address, an opening for the port on that veth in this
+          namespace's firewall, and, unless `masquerade = false`, masquerading so replies
+          come back over the veth. Turns on the host's `networking.nat`, for forwarding.
         '';
         example = lib.literalExpression ''
           [ { port = 8080; } ]
@@ -197,11 +223,11 @@ in
       );
     };
 
-    # DNAT matches what forwardPorts does: the host port, coming in by the
-    # external interface, and to networking.nat.externalIP if it's set.
-    # Masquerading matches the connection's original host port, so the rule
-    # is this forward's alone, and `ct status dnat`, so the host's own
-    # connections to the namespace aren't masqueraded.
+    # DNAT matches the host port coming in by hostInterface, to hostAddress if
+    # it's set. Masquerading matches the same on the connection's original
+    # direction, so the rule is this forward's alone (a forward of the same
+    # service on another interface may not be masqueraded), and `ct status
+    # dnat`, so the host's own connections to the namespace aren't.
     networking.nftables.tables.netns-port-forwards = lib.mkIf (nft && working != [ ]) {
       family = "ip";
       content = ''
@@ -209,9 +235,7 @@ in
           type nat hook prerouting priority dstnat; policy accept;
           ${lib.concatMapStringsSep "\n    " (
             x:
-            ''iifname "${nat.externalInterface}" ${
-              lib.optionalString (nat.externalIP != null) "ip daddr ${nat.externalIP} "
-            }${x.f.proto} dport ${toString x.f.hostPort} dnat to ${x.addr}:${toString x.f.port} comment "netns ${x.n}"''
+            ''iifname "${x.f.hostInterface}" ${hostAddressMatch "ip daddr" x}${x.f.proto} dport ${toString x.f.hostPort} dnat to ${x.addr}:${toString x.f.port} comment "netns ${x.n}"''
           ) working}
         }
         ${lib.optionalString (masqueraded != [ ]) ''
@@ -219,7 +243,7 @@ in
             type nat hook postrouting priority srcnat; policy accept;
             ${lib.concatMapStringsSep "\n    " (
               x:
-              ''oifname "${x.peer.name}" ip daddr ${x.addr} ${x.f.proto} dport ${toString x.f.port} ct status dnat ct original proto-dst ${toString x.f.hostPort} masquerade comment "netns ${x.n}"''
+              ''iifname "${x.f.hostInterface}" oifname "${x.peer.name}" ip daddr ${x.addr} ${x.f.proto} dport ${toString x.f.port} ct status dnat ${hostAddressMatch "ct original ip daddr" x}ct original proto-dst ${toString x.f.hostPort} masquerade comment "netns ${x.n}"''
             ) masqueraded}
           }
         ''}
@@ -234,14 +258,15 @@ in
       ++ map (
         k:
         let
-          same = lib.filter (x: hostPortOf x == k) forwards;
+          same = lib.filter (x: hostPortOf x == k) withInterface;
+          addresses = map (x: x.f.hostAddress) same;
         in
         {
-          assertion = lib.length same == 1;
+          assertion = lib.length same == 1 || (!lib.elem null addresses && lib.allUnique addresses);
           message = "Host port ${k} is forwarded more than once, in the portForwards of namespaces ${
             lib.concatStringsSep ", " (lib.unique (map (x: x.n) same))
-          }.";
+          }. Give each a different `hostAddress`, or use different ports.";
         }
-      ) (lib.unique (map hostPortOf forwards));
+      ) (lib.unique (map hostPortOf withInterface));
   };
 }

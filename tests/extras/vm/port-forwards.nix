@@ -1,7 +1,10 @@
 # VM test of networking.namespaces.<name>.portForwards. A client on the LAN
-# connects to the host, which forwards into the namespaces vpn and bare:
+# connects to the host, which forwards into the namespaces vpn and bare.
+# eth1 is the external interface; bare also has forwards on eth2, a second
+# network to the client, where the host has two addresses of its own:
 #
 #   client ── eth1 [machine] ve-vpn-host ── ve-vpn   [vpn]  ve-tun ── ve-tun-in  [sink]
+#          ── eth2 192.168.2.10, .11
 #                            10.250.0.1     10.250.0.2      10.252.0.1  10.252.0.2
 #                            ve-bare-host ── ve-bare [bare]
 #                            10.253.0.1      10.253.0.2
@@ -23,6 +26,10 @@ pkgs.testers.runNixOSTest {
   nodes.client =
     { pkgs, ... }:
     {
+      virtualisation.vlans = [
+        1
+        2
+      ];
       environment.systemPackages = [ pkgs.socat ];
     };
 
@@ -57,6 +64,20 @@ pkgs.testers.runNixOSTest {
       environment.systemPackages = [ pkgs.socat ];
       networking.nftables.enable = true;
       networking.nat.externalInterface = "eth1";
+      virtualisation.vlans = [
+        1
+        2
+      ];
+      networking.interfaces.eth2.ipv4.addresses =
+        map
+          (address: {
+            inherit address;
+            prefixLength = 24;
+          })
+          [
+            "192.168.2.10"
+            "192.168.2.11"
+          ];
       networking.interfaces.ve-vpn-host = addr "10.250.0.1";
       networking.interfaces.ve-bare-host = addr "10.253.0.1";
       networking.interfaces.ve-peer-host = addr "10.254.0.1";
@@ -110,7 +131,7 @@ pkgs.testers.runNixOSTest {
         };
       };
 
-      # Two forwards to the same service, one masqueraded.
+      # Forwards to the same service, from eth1 and eth2, some masqueraded.
       networking.namespaces.bare = {
         veths.ve-bare.peer.name = "ve-bare-host";
         portForwards = [
@@ -122,6 +143,23 @@ pkgs.testers.runNixOSTest {
           {
             port = 8082;
             hostPort = 9083;
+            masquerade = true;
+          }
+          # The same host port as the first, on another interface, and
+          # masqueraded.
+          {
+            port = 8082;
+            hostPort = 9082;
+            hostInterface = "eth2";
+            masquerade = true;
+          }
+          # On one of eth2's addresses only.
+          {
+            port = 8082;
+            hostPort = 9085;
+            hostInterface = "eth2";
+            hostAddress = "192.168.2.10";
+            masquerade = true;
           }
         ];
         config.networking.interfaces.ve-bare = addr "10.253.0.2";
@@ -190,6 +228,17 @@ pkgs.testers.runNixOSTest {
       with subtest("masquerading is per forward: the same service works through the other one"):
           peer = client.succeed(connect(host_ip, 9083)).strip()
           assert peer == "10.253.0.1", f"the service saw {peer}, not 10.253.0.1"
+
+      with subtest("a host port is forwarded per interface, and masqueraded per interface"):
+          # On eth1, 9082 isn't masqueraded and fails (above). On eth2 it is.
+          peer = client.succeed(connect("192.168.2.11", 9082)).strip()
+          assert peer == "10.253.0.1", f"the service saw {peer}, not 10.253.0.1"
+
+      with subtest("a forward with a host address answers on that address only"):
+          peer = client.succeed(connect("192.168.2.10", 9085)).strip()
+          assert peer == "10.253.0.1", f"the service saw {peer}, not 10.253.0.1"
+          client.fail(connect("192.168.2.11", 9085))
+          client.fail(connect(host_ip, 9085))
 
       with subtest("the ports are open on the veth only, not on the default route's interface"):
           machine.succeed("ip netns exec sink ping -c 1 -W 3 10.252.0.1")
