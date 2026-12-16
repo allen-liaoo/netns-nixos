@@ -67,7 +67,7 @@ Each `networking.namespaces.<name>` declares one namespace. Its options (see the
 | `interfaces` | Host interfaces to move into the namespace (see [Interfaces](#interfaces)) |
 | `requireFirewall` | Whether attached services are bound to the namespace's firewall, so they don't run without it. On by default |
 | `sysctl` | Extra `net.*` sysctls for the namespace, on top of those from `config.boot.kernel.sysctl` |
-| `portForwards` | With `nixosModules.netns-extras`: host ports forwarded to the namespace over a veth |
+| `portForwards` | With `nixosModules.netns-extras`: forward ports from the host to the namespace |
 
 ### Running services in a namespace
 
