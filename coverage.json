@@ -46,7 +46,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 16
+          "seconds": 21
         }
       ],
       "expectation": "works",
@@ -1573,7 +1573,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 69
+          "seconds": 54
         }
       ],
       "expectation": "works",
@@ -1589,7 +1589,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 54
+          "seconds": 42
         }
       ],
       "expectation": "works",
@@ -1621,7 +1621,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 45
+          "seconds": 38
         }
       ],
       "expectation": "works",
@@ -1637,7 +1637,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 67
+          "seconds": 58
         }
       ],
       "expectation": "works",
@@ -1653,7 +1653,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 38
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1669,7 +1669,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 37
+          "seconds": 32
         }
       ],
       "expectation": "works",
@@ -1685,7 +1685,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 39
+          "seconds": 34
         }
       ],
       "expectation": "works",
@@ -1701,7 +1701,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 61
         }
       ],
       "expectation": "works",
@@ -8319,9 +8319,9 @@
   },
   "suites": {
     "netns": {
-      "finished": "2026-12-15T19:40:17Z",
+      "finished": "2026-12-16T19:59:23Z",
       "revisions": {
-        "netns-nixos": "22df4b3b7da301993297ff10d068bbf5752e8a52",
+        "netns-nixos": "3f6c0fcf6dad2f1ee888bb7f2aab765c72c1a467",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
