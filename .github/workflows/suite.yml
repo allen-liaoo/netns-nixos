@@ -4,7 +4,7 @@
 #
 # On a push or pull request, a suite whose paths didn't change is skipped
 # (manual and scheduled runs run every suite), but its last job (named
-# after the suite) still reports, so it can be a required check.
+# results-<suite>) still reports, so it can be a required check.
 name: suite
 
 on:
@@ -97,7 +97,7 @@ jobs:
 
   # The suite's status, and its results merged into one file.
   results:
-    name: ${{ inputs.suite }}
+    name: results-${{ inputs.suite }}
     needs: [plan, set]
     if: always()
     runs-on: ubuntu-latest

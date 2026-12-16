@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 jobs:
-  upstream:
+  suite:
     uses: ./.github/workflows/suite.yml
     with:
       suite: upstream
