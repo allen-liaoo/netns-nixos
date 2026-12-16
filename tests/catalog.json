@@ -3155,6 +3155,8 @@
           "networking.namespaces",
           "networking.namespaces.<name>.config",
           "networking.namespaces.<name>.portForwards",
+          "networking.namespaces.<name>.portForwards.*.hostAddress",
+          "networking.namespaces.<name>.portForwards.*.hostInterface",
           "networking.namespaces.<name>.portForwards.*.hostPort",
           "networking.namespaces.<name>.portForwards.*.masquerade",
           "networking.namespaces.<name>.portForwards.*.port",
