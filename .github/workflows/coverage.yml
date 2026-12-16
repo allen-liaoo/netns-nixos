@@ -60,7 +60,7 @@ jobs:
       - name: Generate coverage.json
         run: |
           shopt -s nullglob
-          tests/coverage/generate.sh coverage.json results/*/*.json
+          nix run .#generate-coverage -- coverage.json results/*/*.json
           nix run --inputs-from . nixpkgs#jq -- -r '
             "| Suite | Commit | Finished |", "|---|---|---|",
             (.suites | to_entries[] | "| \(.key) | \(.value.revisions["netns-nixos"][:12]) | \(.value.finished // "") |")

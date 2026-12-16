@@ -76,7 +76,7 @@ To run them yourself (VM tests need KVM):
 ```console
 $ nix flake check                                              # this repository's tests and the passing upstream cases
 $ nix build -L .#upstreamTests.cases.networking.scripted.ipip  # one upstream case
-$ tests/lib/run-set.sh upstream nat                            # a set of cases, compared with their expectations
+$ nix run .#run-set -- upstream nat                            # a set of cases, compared with their expectations
 ```
 
 To look into a test without running it, or to drive one by hand:
@@ -86,7 +86,7 @@ $ nix eval --json .#upstreamTests.explain.networking.scripted.ipip              
 $ nix eval --json .#upstreamTests.adjustments.firewall                          # the adjustments a case runs with
 $ nix eval --json '.#upstreamTests.triaged."networking.scripted.link".reasons'  # why a case is expected not to work
 $ nix eval --json .#checks.x86_64-linux.netns-eval.steps                        # each evaluation check, and whether it passes
-$ nix eval --json .#testSuites.upstream --apply builtins.attrNames              # the sets run-set.sh takes
+$ nix eval --json .#testSuites.upstream --apply builtins.attrNames              # the sets run-set takes
 $ nix run .#upstreamTests.cases.networking.scripted.ipip.driverInteractive      # start a test's VMs and drive them from a Python shell
 ```
 

@@ -1,7 +1,8 @@
 # Which options each test case sets, read from the case's own modules without
 # evaluating NixOS: the walker below calls each module itself and walks the
 # attribute set it returns against the options tree. Called by
-# generate.sh, through default.nix; see docs/internals.md, "Coverage".
+# scripts/generate-catalog.sh, through default.nix; see docs/internals.md,
+# "Coverage".
 #
 # Scopes (catalog.schema.json, `options`):
 #   namespace  networking.* options in a namespace's configuration: an

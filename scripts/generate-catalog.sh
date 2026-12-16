@@ -3,30 +3,30 @@
 # (catalog.schema.json), and validates it. Rerun it when the nixpkgs pin,
 # tests/upstream/cases.nix, tests/upstream/adjustments.nix, the reasons cases
 # don't work (the module's unsupported checks, the harness) or this repo's checks
-# change; CI fails if the committed file differs, and run-set.sh if a case's
+# change; CI fails if the committed file differs, and run-set if a case's
 # expectation does.
 #
-# Usage: tests/catalog/generate.sh [jobs]    (default: nproc)
+# Usage: nix run .#generate-catalog [-- jobs]    (default: nproc)
+#
+# Packaged as a flake app (default.nix); it works on the working tree it's run in.
 #
 # The upstream cases are the tests below the pkgs.nixosTests attributes
 # tests/upstream/cases.nix lists at its top level, each evaluated at the test
 # level (not NixOS). A test that fails in a way nix can't catch ends the
-# process, so each attribute gets its own (scan.nix `upstream`). Then each
-# triaged case's reasons not to work are evaluated, also one process each
-# (about 0.7 GB), and default.nix assembles the file.
+# process, so each attribute gets its own (tests/catalog/scan.nix `upstream`).
+# Then each triaged case's reasons not to work are evaluated, also one
+# process each (about 0.7 GB), and tests/catalog/default.nix assembles the
+# file.
 set -euo pipefail
 
-here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
+repo=$(git rev-parse --show-toplevel)
+here=$repo/tests/catalog
 jobs=${1:-$(nproc)}
-out=$(cd "$here/.." && pwd)/catalog.json
-schemas=$(cd "$here/../schemas" && pwd)
+out=$repo/tests/catalog.json
+schemas=$repo/tests/schemas
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/upstream" "$tmp/reasons"
-
-# Tools from the flake's own nixpkgs pin.
-tool() { nix run --inputs-from "$repo" "nixpkgs#$1" -- "${@:2}"; }
 
 nix eval --raw --impure --expr "builtins.concatStringsSep \"\n\" (import $here/scan.nix { }).upstreamTops" \
   > "$tmp/tops"
@@ -44,7 +44,7 @@ xargs -P "$jobs" -I{} sh -c '
 
 # Each attribute holds cases, which a failure would hide.
 if [ -s "$tmp/failed" ]; then
-  for top in $(sort "$tmp/failed"); do
+  sort "$tmp/failed" | while IFS= read -r top; do
     echo "error: couldn't scan nixosTests.$top:" >&2
     tail -n 20 "$tmp/upstream/$top.err" >&2
   done
@@ -55,7 +55,7 @@ fi
 # the reasons checks each case's expectation (tests/upstream/default.nix).
 system=$(nix eval --raw --impure --expr builtins.currentSystem)
 export flake="path:$repo#legacyPackages.$system.upstreamTests.triaged"
-nix eval --json "$flake" --apply builtins.attrNames | tool jq -r '.[]' > "$tmp/triaged"
+nix eval --json "$flake" --apply builtins.attrNames | jq -r '.[]' > "$tmp/triaged"
 echo "Evaluating $(wc -l < "$tmp/triaged") triaged upstream cases' reasons not to work..." >&2
 # shellcheck disable=SC2016
 xargs -P "$jobs" -I{} sh -c '
@@ -72,8 +72,8 @@ assemble() {
 # shellcheck disable=SC2016 # Nix interpolation
 assemble --raw --apply 'r: builtins.concatStringsSep "\n" (map (w: "warning: ${w}") r.warnings)' >&2
 echo >&2
-assemble --json --apply 'r: r.tests' | tool jq --sort-keys . > "$tmp/catalog.json"
+assemble --json --apply 'r: r.tests' | jq --sort-keys . > "$tmp/catalog.json"
 
-tool check-jsonschema --base-uri "file://$schemas/" --schemafile "$schemas/catalog.schema.json" "$tmp/catalog.json"
+check-jsonschema --base-uri "file://$schemas/" --schemafile "$schemas/catalog.schema.json" "$tmp/catalog.json"
 mv "$tmp/catalog.json" "$out"
 echo "Wrote $out: $(grep -c '"type":' "$out") cases." >&2

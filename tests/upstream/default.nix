@@ -120,7 +120,7 @@ in
   explain = nest (r: r.explain) all;
   # Every triaged case by id: its `expectation` (cases.nix), `reasons` not
   # to work ([ ] when it's expected to work), and its `test`, which the
-  # runner (../lib/run-set.sh) builds whatever the case is expected to do.
+  # runner (scripts/run-set.sh) builds whatever the case is expected to do.
   triaged = lib.mapAttrs (_: r: {
     inherit (r) expectation reasons;
     test = test r;

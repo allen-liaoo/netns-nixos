@@ -1,5 +1,5 @@
 # The test suites, each split into sets of cases, for the runner
-# (lib/run-set.sh) and CI: `<suite>.<set>` is a list of cases.
+# (scripts/run-set.sh) and CI: `<suite>.<set>` is a list of cases.
 #
 #   suite         set                              cases
 #   netns         eval, vm                         this repo's checks of
@@ -14,7 +14,7 @@
 # what to build, relative to the flake; `expectation` is cases.nix's (works
 # for this repo's), with `reasons` when it's expected not to work. That's
 # evaluated here, and catalog.json records it too: `stale` if the two differ,
-# so catalog.json needs regenerating (catalog/generate.sh).
+# so catalog.json needs regenerating (nix run .#generate-catalog).
 {
   lib,
   system,

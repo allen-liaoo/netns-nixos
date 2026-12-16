@@ -1,6 +1,6 @@
 # coverage.json (../schemas/coverage.schema.json): ../catalog.json joined
 # with each suite's latest results (../schemas/results.schema.json),
-# indexed by option. Called by generate.sh.
+# indexed by option. Called by scripts/generate-coverage.sh.
 #
 #   results    paths of results files, at most one per suite; each may come
 #              from a different commit

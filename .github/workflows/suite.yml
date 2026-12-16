@@ -1,5 +1,5 @@
 # Runs one test suite (tests/sets.nix): a job per set, each case a
-# collapsible group in its log (tests/lib/run-set.sh). Called by the suites'
+# collapsible group in its log (scripts/run-set.sh). Called by the suites'
 # own workflows (netns.yml, ...), which say which paths the suite depends on.
 #
 # On a push or pull request, a suite whose paths didn't change is skipped
@@ -87,7 +87,7 @@ jobs:
         env:
           FLAKE: .
           JOBS: ${{ inputs.jobs }}
-        run: tests/lib/run-set.sh '${{ inputs.suite }}' '${{ matrix.set }}' '${{ steps.name.outputs.results }}.json'
+        run: nix run .#run-set -- '${{ inputs.suite }}' '${{ matrix.set }}' '${{ steps.name.outputs.results }}.json'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -121,7 +121,7 @@ jobs:
           shopt -s nullglob
           files=(results/*.json)
           if [ ${#files[@]} -gt 0 ]; then
-            tests/lib/merge-results.sh 'results-${{ inputs.suite }}.json' "${files[@]}"
+            nix run .#merge-results -- 'results-${{ inputs.suite }}.json' "${files[@]}"
           fi
       - uses: actions/upload-artifact@v7
         if: needs.plan.outputs.run == 'true'

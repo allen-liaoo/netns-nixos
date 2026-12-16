@@ -1,9 +1,9 @@
-# catalog.json (catalog.schema.json), from the upstream scans generate.sh
-# wrote to `upstreamDir` (one JSON file per top-level pkgs.nixosTests
-# attribute tests/upstream/cases.nix lists, from scan.nix's `upstream`),
-# this repo's checks, tests/upstream/cases.nix and
+# catalog.json (catalog.schema.json), from the upstream scans
+# scripts/generate-catalog.sh wrote to `upstreamDir` (one JSON file per
+# top-level pkgs.nixosTests attribute tests/upstream/cases.nix lists, from
+# scan.nix's `upstream`), this repo's checks, tests/upstream/cases.nix and
 # tests/upstream/adjustments.nix, and each triaged upstream case's reasons
-# not to work, which generate.sh wrote to `reasonsDir` (<id>.json, from
+# not to work, which it wrote to `reasonsDir` (<id>.json, from
 # upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a

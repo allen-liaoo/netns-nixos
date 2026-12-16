@@ -9,6 +9,7 @@ on:
       - "**.nix"
       - flake.lock
       - tests/catalog/**
+      - scripts/generate-catalog.sh
       - tests/catalog.json
       - tests/schemas/catalog.schema.json
       - .github/workflows/catalog.yml
@@ -17,6 +18,7 @@ on:
       - "**.nix"
       - flake.lock
       - tests/catalog/**
+      - scripts/generate-catalog.sh
       - tests/catalog.json
       - tests/schemas/catalog.schema.json
       - .github/workflows/catalog.yml
@@ -32,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: tests/catalog/generate.sh
+      - run: nix run .#generate-catalog
       - run: |
           git diff --exit-code tests/catalog.json \
-            || { echo "::error::tests/catalog.json is stale: run tests/catalog/generate.sh"; exit 1; }
+            || { echo "::error::tests/catalog.json is stale: regenerate it with nix run .#generate-catalog"; exit 1; }

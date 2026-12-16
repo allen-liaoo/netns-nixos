@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "coverage.schema.json",
   "title": "Option coverage",
-  "description": "catalog.json joined with each suite's latest results, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Suites run at different commits (a suite whose files didn't change isn't rerun), so each suite records its own. Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI (tests/coverage/generate.sh), not committed.",
+  "description": "catalog.json joined with each suite's latest results, indexed by option. Every option in scope is listed, including those no case sets (0% coverage). Suites run at different commits (a suite whose files didn't change isn't rerun), so each suite records its own. Cases are stored once and referenced by id; scores are left to the reader, which can weigh test types as it likes. Produced by CI (scripts/generate-coverage.sh), not committed.",
   "type": "object",
   "required": [
     "version",

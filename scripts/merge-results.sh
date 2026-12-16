@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Merges results files (../schemas/results.schema.json) of one suite, from
+# Merges results files (tests/schemas/results.schema.json) of one suite, from
 # the same revisions and system, such as run-set.sh's per set, into one.
 #
-# Usage: tests/lib/merge-results.sh <out.json> <results.json>...
+# Usage: nix run .#merge-results -- <out.json> <results.json>...
+#
+# Packaged as a flake app (default.nix).
 set -euo pipefail
 
 if [ $# -lt 2 ]; then
-  sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'
+  echo "Usage: merge-results <out.json> <results.json>..." >&2
   exit 2
 fi
-repo=$(cd "$(dirname "$0")/../.." && pwd)
-command -v jq >/dev/null || exec nix shell --inputs-from "$repo" nixpkgs#jq -c "$0" "$@"
 
 out=$1
 shift

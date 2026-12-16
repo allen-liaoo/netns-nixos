@@ -75,6 +75,18 @@
         };
       });
 
+      # The repository's scripts (scripts/), e.g.
+      #   nix run .#generate-catalog
+      #   nix run .#run-set -- upstream nat
+      apps = forAllSystems (
+        system:
+        lib.mapAttrs (_: drv: {
+          type = "app";
+          program = lib.getExe drv;
+          inherit (drv) meta;
+        }) (import ./scripts { pkgs = nixpkgs.legacyPackages.${system}; })
+      );
+
       # Upstream NixOS VM tests run inside a namespace, including the cases
       # expected not to work (which can take hours), e.g.
       #   nix build .#upstreamTests.works.networking.scripted.loopback
@@ -85,7 +97,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
           netnsModule = self.nixosModules.netns;
         };
-        # The suites' sets of cases, for tests/lib/run-set.sh and CI.
+        # The suites' sets of cases, for scripts/run-set.sh and CI.
         testSuites = import ./tests/sets.nix {
           inherit lib system;
           checks = self.checks.${system};

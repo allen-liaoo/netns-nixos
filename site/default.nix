@@ -9,8 +9,8 @@
   self,
   # The commit links to the repo point at.
   rev ? self.rev or "main",
-  # A coverage.json (tests/coverage/generate.sh) for the results page, or
-  # null for a page that says there's none. site/build.sh passes one.
+  # A coverage.json (scripts/generate-coverage.sh) for the results page, or
+  # null for a page that says there's none. scripts/build-site.sh passes one.
   coverage ? null,
 }:
 let
@@ -48,7 +48,7 @@ pkgs.stdenvNoCC.mkDerivation {
           cat > docs/testing/results.md <<'MD'
           # Results
 
-          This build of the site has no coverage data. `site/build.sh` builds it with some.
+          This build of the site has no coverage data. `nix run .#build-site` builds it with some.
           MD
         ''
       else

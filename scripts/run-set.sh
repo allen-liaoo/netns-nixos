@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Runs one set of a test suite (../sets.nix): builds each case, compares what
+# Runs one set of a test suite (tests/sets.nix): builds each case, compares what
 # it did with what it was expected to do, and reports. Exits non-zero if any
 # case did something else.
 #
-# Usage: tests/lib/run-set.sh <suite> <set> [results.json]
-#   e.g. tests/lib/run-set.sh upstream nat
+# Usage: nix run .#run-set -- <suite> <set> [results.json]
+#   e.g. nix run .#run-set -- upstream nat
+#
+# Packaged as a flake app (default.nix); it works on the working tree it's run in.
 #
 # Environment:
 #   SYSTEM  the system to run for (default: x86_64-linux)
@@ -14,10 +16,10 @@
 #           was expected (default: 1), so a flaky test doesn't fail the run.
 #           The result counts the attempts and keeps the last one's outcome.
 #           An eval case isn't retried: evaluation is deterministic.
-#   FLAKE   the flake (default: this repo as a path: flake, so files git
+#   FLAKE   the flake (default: the working tree as a path: flake, so files git
 #           doesn't track yet count)
 #
-# Writes the set's results (../schemas/results.schema.json) to
+# Writes the set's results (tests/schemas/results.schema.json) to
 # results.json (default: results-<suite>-<set>.json, / in <set> as -). On
 # GitHub Actions, each case's log is a collapsible group and the step
 # summary gets the set, with its cases collapsible under it.
@@ -34,19 +36,18 @@
 # A case did what was expected when it's expected to work and passed, or is
 # expected not to work and failed. Anything else fails the run.
 #
-# What a case is expected to do is evaluated (../sets.nix), and the results
+# What a case is expected to do is evaluated (tests/sets.nix), and the results
 # don't repeat it: the coverage data takes it from catalog.json. So a case
 # whose expectation catalog.json records differently fails too, whatever it
-# did, until catalog.json is regenerated (catalog/generate.sh).
+# did, until catalog.json is regenerated (nix run .#generate-catalog).
 set -uo pipefail
 
 if [ $# -lt 2 ]; then
-  sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'
+  echo "Usage: run-set <suite> <set> [results.json] (see scripts/run-set.sh)" >&2
   exit 2
 fi
 
-repo=$(cd "$(dirname "$0")/../.." && pwd)
-command -v jq >/dev/null || exec nix shell --inputs-from "$repo" nixpkgs#jq -c "$0" "$@"
+repo=$(git rev-parse --show-toplevel)
 
 suite=$1
 set=$2
@@ -76,7 +77,7 @@ export -f step_list
 attempt() {
   local inst=$1 type=$2 log=$3
   if [ "$type" = eval ]; then
-    # An eval check's steps evaluate even when its tests fail (lib/eval.nix),
+    # An eval check's steps evaluate even when its tests fail (tests/lib/eval.nix),
     # and building it fails if any did.
     nix eval --json "$FLAKE#$inst.steps" >"$log.steps" 2>"$log" || { echo error; return; }
     nix build -L --no-link "$FLAKE#$inst" >>"$log" 2>&1 && { echo passed; return; }
@@ -100,7 +101,7 @@ run_case() {
   id=$(jq -r .id <<<"$c")
   inst=$(jq -r .installable <<<"$c")
   expectation=$(jq -r .expectation <<<"$c")
-  # Whether the test should pass: works and works-anyway (../sets.nix).
+  # Whether the test should pass: works and works-anyway (tests/sets.nix).
   case "$expectation" in
     works | works-anyway) expected=pass ;;
     *) expected=fail ;;
@@ -134,7 +135,7 @@ run_case() {
   seconds=$(awk -F"\t" "{ s += \$2 } END { print s + 0 }" "$tries")
 
   # The case's steps, one "passed|failed<TAB>name" per line: an eval check's
-  # tests (lib/eval.nix), or a VM test's subtests, from the driver's log
+  # tests (tests/lib/eval.nix), or a VM test's subtests, from the driver's log
   # ("[1.2s] subtest: <name>", then "[3.4s] (finished: subtest: <name>, in
   # 2.2 seconds)" unless it failed). A cached build prints no log, so that
   # comes from the store.
@@ -158,7 +159,7 @@ run_case() {
       END { for (i = 1; i <= n; i++) print (done[order[i]] ? "passed" : "failed") "\t" order[i] }
     ' "$src" >"$steps" 2>/dev/null
   fi
-  # A case whose expectation catalog.json records differently (../sets.nix)
+  # A case whose expectation catalog.json records differently (tests/sets.nix)
   # fails too, whatever it did: the coverage data would be wrong.
   local stale
   stale=$(jq -r .stale <<<"$c")
@@ -184,7 +185,7 @@ run_case() {
   [ $attempts -gt 1 ] && title="$title, $attempts attempts"
   title="$title)"
   [ "$expectation" != works ] && title="$title, $expectation"
-  local stale_msg="catalog.json records a different expectation: run tests/catalog/generate.sh"
+  local stale_msg="catalog.json records a different expectation: regenerate it with nix run .#generate-catalog"
   {
     flock 9
     if [ -n "$GHA" ]; then
@@ -244,7 +245,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       jq -r '
         "<details><summary>\(.icon) <code>\(.id)</code>: \(.result.outcome) (\([(.result.attempts // [])[].seconds] | add // 0)s\(.result.attempts // [] | if length > 1 then ", \(length) attempts" else "" end))</summary>\n",
         "Expectation: \(.expectation).",
-        (if .stale then "**catalog.json records a different expectation: run tests/catalog/generate.sh.**" else empty end),
+        (if .stale then "**catalog.json records a different expectation: regenerate it with nix run .#generate-catalog.**" else empty end),
         (.result.attempts // [] | if length > 1 then "Attempts: " + (map("\(.outcome) (\(.seconds)s)") | join(", ")) + "." else empty end),
         (.reasons | map("- " + .) | if length > 0 then "\nReasons:\n" + join("\n") else empty end)' "$f"
       if [ -s "$tmp/$i.steps" ]; then

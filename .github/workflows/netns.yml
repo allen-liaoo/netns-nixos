@@ -34,6 +34,9 @@ jobs:
         flake.nix
         flake.lock
         tests/lib/**
+        scripts/run-set.sh
+        scripts/merge-results.sh
+        scripts/default.nix
         tests/sets.nix
         tests/catalog.json
         tests/suites.nix

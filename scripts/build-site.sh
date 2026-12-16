@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Builds the site (default.nix) with a coverage.json for its results page,
+# Builds the site (site/default.nix) with a coverage.json for its results page,
 # to ./result. Without one, it generates one from tests/catalog.json with no
-# results (tests/coverage/generate.sh), so the page shows only statuses.
+# results (generate-coverage), so the page shows only statuses.
 #
-# Usage: site/build.sh [coverage.json]
+# Usage: nix run .#build-site [-- coverage.json]
+#
+# Packaged as a flake app (default.nix); it works on the working tree it's run in.
 #
 # `nix build .#site` builds the site without a results page.
 set -euo pipefail
 
-repo=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 if [ $# -ge 1 ]; then
   coverage=$(realpath "$1")
 else
-  "$repo/tests/coverage/generate.sh" "$tmp/coverage.json"
+  generate-coverage "$tmp/coverage.json"
   coverage=$tmp/coverage.json
 fi
 

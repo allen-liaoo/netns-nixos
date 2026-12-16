@@ -16,6 +16,9 @@ on:
       # Not on the site (site/mkdocs.yml, exclude_docs)
       - "!docs/internals.md"
       - site/**
+      - scripts/build-site.sh
+      - scripts/generate-coverage.sh
+      - scripts/default.nix
       # The options page
       - modules/**
       - flake.nix
@@ -57,7 +60,7 @@ jobs:
       - name: Build the site
         run: |
           if [ -f coverage.json ]; then
-            site/build.sh coverage.json
+            nix run .#build-site -- coverage.json
           else
             nix build -L .#site
           fi
