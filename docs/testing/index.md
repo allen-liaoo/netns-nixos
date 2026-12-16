@@ -34,7 +34,7 @@ These tests boot virtual machines and check what this module adds to NixOS: the 
 | [`containers`](../../tests/netns/vm/containers.nix) | A NixOS container with `networkNamespaceName` runs in the namespace with its interfaces and DNS, stops with it, and comes back in the new one. |
 | [`sockets`](../../tests/netns/vm/sockets.nix) | A socket unit listens in the namespace and not on the host, the service it starts runs there, and it stops with the namespace's firewall and with the namespace. |
 | [`tuntap`](../../tests/netns/vm/tuntap.nix) | tun and tap interfaces are created in the namespace with their type, owner and address, and a host interface with the same name doesn't start the namespace again. |
-| [`port-forwards`](../../tests/extras/vm/port-forwards.nix) (extras) | A client on the LAN reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one the namespace routes back. A forward with neither fails. Masquerading applies to one forward only, and the ports are open on the veth only. |
+| [`port-forwards`](../../tests/extras/vm/port-forwards.nix) (extras) | A client on the LAN reaches services in namespaces whose default route isn't the veth, through a masqueraded forward and through one the namespace routes back. A forward with neither fails. Masquerading applies to one forward only, a connection from another namespace to the forwarded service keeps its address, and the ports are open on the veth only. |
 
 ### NixOS's own tests, in a namespace
 

@@ -5,11 +5,14 @@
 #                            10.250.0.1     10.250.0.2      10.252.0.1  10.252.0.2
 #                            ve-bare-host ── ve-bare [bare]
 #                            10.253.0.1      10.253.0.2
+#                            ve-peer-host ── ve-peer [peer]
+#                            10.254.0.1      10.254.0.2
 #
 # vpn's default route goes to sink, which drops everything it doesn't answer
-# itself: a stand-in for a VPN tunnel. vpn routes the LAN back over ve-vpn
-# in its config. bare has no route to the LAN at all. Each listener answers
-# with the address the connection came from.
+# itself: a stand-in for a VPN tunnel. vpn routes the LAN and peer back over
+# ve-vpn in its config. bare has no route to the LAN at all. peer's default
+# route is the host, so it reaches vpn's address directly, without a
+# forward. Each listener answers with the address the connection came from.
 {
   pkgs,
   module,
@@ -56,6 +59,7 @@ pkgs.testers.runNixOSTest {
       networking.nat.externalInterface = "eth1";
       networking.interfaces.ve-vpn-host = addr "10.250.0.1";
       networking.interfaces.ve-bare-host = addr "10.253.0.1";
+      networking.interfaces.ve-peer-host = addr "10.254.0.1";
 
       networking.namespaces.vpn = {
         veths.ve-vpn.peer.name = "ve-vpn-host";
@@ -91,6 +95,11 @@ pkgs.testers.runNixOSTest {
                 prefixLength = 24;
                 via = "10.250.0.1";
               }
+              {
+                address = "10.254.0.0";
+                prefixLength = 30;
+                via = "10.250.0.1";
+              }
             ];
           };
           networking.interfaces.ve-tun = addr "10.252.0.1";
@@ -120,6 +129,17 @@ pkgs.testers.runNixOSTest {
 
       networking.namespaces.sink.config.networking.interfaces.ve-tun-in = addr "10.252.0.2";
 
+      networking.namespaces.peer = {
+        veths.ve-peer.peer.name = "ve-peer-host";
+        config = {
+          networking.interfaces.ve-peer = addr "10.254.0.2";
+          networking.defaultGateway = {
+            address = "10.254.0.1";
+            interface = "ve-peer";
+          };
+        };
+      };
+
       systemd.services.whoami-8080 = whoami "vpn" 8080;
       systemd.services.whoami-8081 = whoami "vpn" 8081;
       systemd.services.whoami-8082 = whoami "bare" 8082;
@@ -139,13 +159,18 @@ pkgs.testers.runNixOSTest {
 
 
       start_all()
-      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service", "whoami-udp-5353.service"]:
+      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "netns-peer.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service", "whoami-udp-5353.service"]:
           machine.wait_for_unit(unit)
       client.wait_for_unit("multi-user.target")
 
       with subtest("a forward that isn't masqueraded, routed back by the namespace, shows the client's address"):
           peer = client.wait_until_succeeds(connect(host_ip, 8080)).strip()
           assert peer == client_ip, f"the service saw {peer}, not the client ({client_ip})"
+
+      with subtest("a connection to the forward's target that doesn't come in by the external interface keeps its address"):
+          # peer reaches vpn's service through the host, without the forward.
+          peer = machine.succeed(connect("10.250.0.2", 8080, "peer")).strip()
+          assert peer == "10.254.0.2", f"the service saw {peer}, not peer (10.254.0.2)"
 
       with subtest("a masqueraded forward comes back over the veth despite the default route"):
           peer = client.succeed(connect(host_ip, 9081)).strip()

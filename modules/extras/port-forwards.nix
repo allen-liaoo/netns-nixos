@@ -1,10 +1,12 @@
 # networking.namespaces.<name>.portForwards: ports on the host forwarded to a
-# service in a namespace with DNAT. Shorthand for upstream options only:
-#   - host networking.nat.forwardPorts, to the namespace's address on a veth,
+# service in a namespace with DNAT. It adds:
+#   - on the host, DNAT to the namespace's address on a veth: an nftables
+#     table, or networking.nat.forwardPorts on a host with the iptables
+#     firewall,
 #   - an opening for the port on that veth in the namespace's firewall (not on
 #     every interface: in a VPN namespace that would expose it on the tunnel),
-#   - masquerading on the host (an nftables table), so replies come back over
-#     the veth instead of taking the namespace's default route.
+#   - masquerading on the host (in the same nftables table), so replies come
+#     back over the veth instead of taking the namespace's default route.
 # Routing replies to the clients instead (masquerade = false) is left to the
 # namespace's own config: a route applies to all of the namespace's traffic,
 # not to one forward.
@@ -13,7 +15,8 @@ let
   inherit (lib) mkOption types;
   units = import ../netns/lib/units.nix { inherit lib; };
 
-  hostConfig = config;
+  nat = config.networking.nat;
+  nft = config.networking.nftables.enable;
   enabled = units.enabledNamespaces config.networking.namespaces;
 
   forwardOpts =
@@ -113,7 +116,9 @@ let
           "${at}: ${v}'s peer is in namespace ${peer.namespace}, not on the host."
         else if addr == null then
           "${at}: ${v} needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.${v}, the DNAT target."
-        else if f.masquerade && !hostConfig.networking.nftables.enable then
+        else if nat.externalInterface == null then
+          "${at}: set networking.nat.externalInterface, the host's interface the port is forwarded from."
+        else if f.masquerade && !nft then
           "${at}: `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
         else
           null;
@@ -140,11 +145,11 @@ let
       options.portForwards = mkOption {
         default = [ ];
         description = ''
-          Ports on the host forwarded to a service in this namespace (IPv4). Shorthand for
-          a host `networking.nat.forwardPorts` entry to this namespace's veth address, an
-          opening for the port on that veth in this namespace's firewall, and, unless
-          `masquerade = false`, masquerading so replies come back over the veth. Turns on
-          the host's `networking.nat`, which needs `networking.nat.externalInterface`.
+          Ports on the host's `networking.nat.externalInterface` forwarded to a service in
+          this namespace (IPv4): DNAT to this namespace's veth address, an opening for the
+          port on that veth in this namespace's firewall, and, unless `masquerade = false`,
+          masquerading so replies come back over the veth. Turns on the host's
+          `networking.nat`, for forwarding.
         '';
         example = lib.literalExpression ''
           [ { port = 8080; } ]
@@ -166,28 +171,58 @@ in
   };
 
   config = lib.mkIf (forwards != [ ]) {
+    # `nat,forwardPorts` only with
+    # iptables: with nftables, NixOS's NAT (nat-nftables.nix) also adds, for
+    # every forwardPorts entry, a masquerade rule we can't turn off:
+    #
+    #   iifname != "<externalInterface>" ip daddr . meta l4proto . th dport
+    #     { <destination>, … } masquerade comment "port forward loopback snat"
+    #
+    # It's for LAN hosts reaching a forward through the host's address, and
+    # it assumes the destination is only reached through the forward. A
+    # namespace's service is also reached directly, from other namespaces
+    # (a reverse proxy in its own namespace, say). Those connections would be
+    # masqueraded too, so the service would see the host's end of its veth
+    # instead of the client, whatever `masquerade` says. The nftables table
+    # below does the DNAT instead. The iptables backend adds such a rule only
+    # for `loopbackIPs`, which we don't set.
     networking.nat = {
       enable = true;
-      forwardPorts = map (x: {
-        inherit (x.f) proto;
-        sourcePort = x.f.hostPort;
-        destination = "${x.addr}:${toString x.f.port}";
-      }) working;
+      forwardPorts = lib.mkIf (!nft) (
+        map (x: {
+          inherit (x.f) proto;
+          sourcePort = x.f.hostPort;
+          destination = "${x.addr}:${toString x.f.port}";
+        }) working
+      );
     };
 
-    # Matched on the connection's original host port, so the rule is this
-    # forward's alone, and on `ct status dnat`, so the host's own connections
-    # to the namespace aren't masqueraded.
-    networking.nftables.tables.netns-port-forwards = lib.mkIf (masqueraded != [ ]) {
+    # DNAT matches what forwardPorts does: the host port, coming in by the
+    # external interface, and to networking.nat.externalIP if it's set.
+    # Masquerading matches the connection's original host port, so the rule
+    # is this forward's alone, and `ct status dnat`, so the host's own
+    # connections to the namespace aren't masqueraded.
+    networking.nftables.tables.netns-port-forwards = lib.mkIf (nft && working != [ ]) {
       family = "ip";
       content = ''
-        chain post {
-          type nat hook postrouting priority srcnat; policy accept;
+        chain pre {
+          type nat hook prerouting priority dstnat; policy accept;
           ${lib.concatMapStringsSep "\n    " (
             x:
-            ''oifname "${x.peer.name}" ip daddr ${x.addr} ${x.f.proto} dport ${toString x.f.port} ct status dnat ct original proto-dst ${toString x.f.hostPort} masquerade comment "netns ${x.n}"''
-          ) masqueraded}
+            ''iifname "${nat.externalInterface}" ${
+              lib.optionalString (nat.externalIP != null) "ip daddr ${nat.externalIP} "
+            }${x.f.proto} dport ${toString x.f.hostPort} dnat to ${x.addr}:${toString x.f.port} comment "netns ${x.n}"''
+          ) working}
         }
+        ${lib.optionalString (masqueraded != [ ]) ''
+          chain post {
+            type nat hook postrouting priority srcnat; policy accept;
+            ${lib.concatMapStringsSep "\n    " (
+              x:
+              ''oifname "${x.peer.name}" ip daddr ${x.addr} ${x.f.proto} dport ${toString x.f.port} ct status dnat ct original proto-dst ${toString x.f.hostPort} masquerade comment "netns ${x.n}"''
+            ) masqueraded}
+          }
+        ''}
       '';
     };
 
