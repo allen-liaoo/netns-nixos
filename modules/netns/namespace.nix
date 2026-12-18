@@ -41,7 +41,17 @@ in
     # Nested-evaluation assertions and warnings surface on the host.
     assertions = lib.concatLists (
       lib.mapAttrsToList (
-        n: ns: map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.eval.config.assertions
+        n: ns:
+        map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.eval.config.assertions
+        ++ [
+          # The networkd backend generates no services to harvest, only
+          # config for a systemd-networkd that can't run in the namespace,
+          # so none of the namespace's interfaces would be configured.
+          {
+            assertion = !ns.eval.config.networking.useNetworkd;
+            message = "networking.namespaces.${n}.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false.";
+          }
+        ]
       ) enabled
     );
     warnings = lib.concatLists (

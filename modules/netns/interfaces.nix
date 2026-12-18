@@ -18,11 +18,15 @@ let
   ip = "${pkgs.iproute2}/bin/ip";
   # Interfaces appear after the namespace's pre-network units (i.e. the firewall).
   nsPreNetwork = m: units.preNetworkUnits m enabled.${m};
+  # The namespace a veth's peer end is created in, or null for the host.
+  peerNsOf =
+    veth:
+    if veth.peer.namespace != null && enabled ? ${veth.peer.namespace} then veth.peer.namespace else null;
 
   veth =
     n: v: veth:
     let
-      peerNs = if veth.peer.namespace != null && enabled ? ${veth.peer.namespace} then veth.peer.namespace else null;
+      peerNs = peerNsOf veth;
       peerIp = if peerNs == null then ip else "${ip} -n ${peerNs}";
     in
     lib.nameValuePair "netns-${n}-veth-${v}" {
@@ -98,6 +102,31 @@ let
 
   moves = lib.concatLists (lib.mapAttrsToList (n: ns: map (nic: { inherit n nic; }) ns.interfaces) enabled);
   moved = map (m: m.nic) moves;
+
+  # Every veth end, by the namespace it's created in (null: the host). Each
+  # end's unit deletes an interface of that name before creating the pair,
+  # so two declarations of one end, such as a pair declared from both of its
+  # namespaces, tear down each other's pair.
+  vethEnds = lib.concatLists (
+    lib.mapAttrsToList (
+      n: ns:
+      lib.concatLists (
+        lib.mapAttrsToList (v: veth: [
+          {
+            ns = n;
+            name = v;
+            opt = "networking.namespaces.${n}.veths.${v}";
+          }
+          {
+            ns = peerNsOf veth;
+            name = veth.peer.name;
+            opt = "networking.namespaces.${n}.veths.${v}.peer.name";
+          }
+        ]) ns.veths
+      )
+    ) enabled
+  );
+  vethEndClaims = lib.groupBy (e: builtins.toJSON [ e.ns e.name ]) vethEnds;
 in
 {
   config = lib.mkIf (enabled != { }) {
@@ -137,6 +166,20 @@ in
           )
         ) enabled
       )
+      ++ lib.mapAttrsToList (
+        _: es:
+        let
+          e = lib.head es;
+        in
+        {
+          assertion = lib.length es == 1;
+          message = "${e.name} ${
+            if e.ns == null then "on the host" else "in namespace ${e.ns}"
+          } is declared as a veth end more than once: ${
+            lib.concatMapStringsSep ", " (x: x.opt) es
+          }. Declare each veth pair only once, in one of its namespaces, and configure each end's addresses where the veth is declareed.";
+        }
+      ) vethEndClaims
       ++ map (nic: {
         assertion = lib.count (x: x == nic) moved == 1;
         message = "${nic} is moved into more than one namespace: ${

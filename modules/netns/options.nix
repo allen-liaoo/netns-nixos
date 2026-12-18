@@ -227,7 +227,7 @@ in
       - keep NixOS's default name service cache, nsncd, on the host
         (`services.nscd.enableNsncd`, on by default).
 
-      A few lookups still reach the host's resolvers, whatever the configuration: see
+      A few lookups still reach the host's resolvers, no matter the configuration: see
       `systemd.services.<name>.networkNamespace`.
     '';
   };

@@ -5,7 +5,7 @@
 # ignored: options that have no effect in a namespace.
 # req: needs host config the host lacks: a user and groups to run a service
 # as, kernel modules (fou, wireguard) and tools (wireguard-tools).
-{ lib, ... }:
+{ lib, h }:
 {
   module = {
     networking.proxy.default = "http://proxy.example:3128";
@@ -63,8 +63,12 @@
     };
   };
 
+  # The networkd backend in a namespace: it generates no services to
+  # harvest, so none of the namespace's interfaces would be configured.
+  badModule.networking.namespaces.nd.config.networking.useNetworkd = true;
+
   tests =
-    { cfg, ... }:
+    { cfg, bad }:
     let
       # Namespaces whose config got a warning starting with `prefix`.
       warnedNamespaces =
@@ -164,6 +168,16 @@
           "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
           "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.nope0, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
           "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
+        ];
+      };
+
+      # A warning would let the namespace start with no interface
+      # configured; nothing in it could work. (useNetworkd also enables
+      # systemd-resolved there, whose own upstream assertion fails too.)
+      testNetworkdInNamespaceIsRejected = {
+        expr = lib.filter (lib.hasInfix "useNetworkd") (h.failedWith "networking.namespaces.nd." bad);
+        expected = [
+          "networking.namespaces.nd.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
         ];
       };
     };

@@ -35,10 +35,29 @@
     };
   };
 
-  # Veth names the kernel rejects.
-  badModule.networking.namespaces.names.veths = {
-    ve-name-too-long.peer.name = "ve-ok-host";
-    ve-exactly-15ch.peer.name = "ve:colon";
+  badModule.networking.namespaces = {
+    # Veth names the kernel rejects.
+    names.veths = {
+      ve-name-too-long.peer.name = "ve-ok-host";
+      ve-exactly-15ch.peer.name = "ve:colon";
+    };
+    # One pair, declared from both of its namespaces.
+    mira.veths.ve-mira.peer = {
+      name = "ve-mirb";
+      namespace = "mirb";
+    };
+    mirb.veths.ve-mirb.peer = {
+      name = "ve-mira";
+      namespace = "mira";
+    };
+    # Two pairs whose host ends share a name.
+    dupa.veths.ve-dupa.peer.name = "ve-dup-host";
+    dupb.veths.ve-dupb.peer.name = "ve-dup-host";
+    # A pair whose two ends have the same name in the same namespace.
+    loop.veths.ve-loop.peer = {
+      name = "ve-loop";
+      namespace = "loop";
+    };
   };
 
   tests =
@@ -100,6 +119,24 @@
           "networking.namespaces.names.veths.ve-name-too-long: \"ve-name-too-long\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
           "networking.namespaces.names.veths.ve-exactly-15ch.peer.name: \"ve:colon\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
         ];
+      };
+
+      # Each veth end's unit deletes an interface of its name before
+      # creating its pair, so two declarations of one end would evaluate,
+      # then tear down each other's pair whenever either unit (re)starts.
+      testVethEndsDeclaredTwiceAreRejected = {
+        expr = lib.sort lib.lessThan (
+          lib.filter (lib.hasInfix "is declared as a veth end more than once") (h.failedAssertions bad)
+        );
+        expected = lib.sort lib.lessThan (map (
+          s:
+          "${s}. Declare each veth pair once, in one of its namespaces, and configure each end's addresses where it lives."
+        ) [
+          "ve-dup-host on the host is declared as a veth end more than once: networking.namespaces.dupa.veths.ve-dupa.peer.name, networking.namespaces.dupb.veths.ve-dupb.peer.name"
+          "ve-loop in namespace loop is declared as a veth end more than once: networking.namespaces.loop.veths.ve-loop, networking.namespaces.loop.veths.ve-loop.peer.name"
+          "ve-mira in namespace mira is declared as a veth end more than once: networking.namespaces.mira.veths.ve-mira, networking.namespaces.mirb.veths.ve-mirb.peer.name"
+          "ve-mirb in namespace mirb is declared as a veth end more than once: networking.namespaces.mira.veths.ve-mira.peer.name, networking.namespaces.mirb.veths.ve-mirb"
+        ]);
       };
     };
 }
