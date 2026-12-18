@@ -12,6 +12,7 @@ docs_dir: ../docs
 # replaced.
 exclude_docs: |
   internals.md
+  upstream-networking.md
   plans/
 
 hooks:
