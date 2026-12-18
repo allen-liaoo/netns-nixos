@@ -6,6 +6,7 @@
   lib,
   pkgs,
   modulesPath,
+  utils,
   ...
 }:
 let
@@ -13,10 +14,21 @@ let
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
+  veths = import ./lib/veths.nix { inherit lib; };
   inherit (units) anchor preTarget networkTarget onlineTarget;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
+
+  device = i: "sys-subsystem-net-devices-${utils.escapeSystemdPath i}.device";
+  # Namespace n's creator units, by the device unit of the interface each
+  # one creates there or moves there.
+  creators =
+    n:
+    lib.listToAttrs (
+      map (e: lib.nameValuePair (device e.name) "${units.vethUnit e.pair}.service") (veths.endsIn config n)
+      ++ map (nic: lib.nameValuePair (device nic) "${units.moveUnit n nic}.service") enabled.${n}.interfaces
+    );
 
   # The nested evaluation with no user modules. The base module only reads
   # host-wide values, so one baseline serves every namespace. It is only
@@ -109,7 +121,7 @@ in
       ]
       ++ lib.mapAttrsToList (
         n: ns:
-        units.harvestedServices (units.useNsncd config) n ns
+        units.harvestedServices (units.useNsncd config) (creators n) n ns
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";

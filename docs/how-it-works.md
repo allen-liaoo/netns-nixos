@@ -167,7 +167,7 @@ A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, â€
 
 2. **Harvested units get the `netns-vpn-` prefix.** `network-addresses-eth1.service` becomes `netns-vpn-network-addresses-eth1.service`, and `wireguard-wg0.target` becomes `netns-vpn-wireguard-wg0.target`.
 
-3. **Interface device units are replaced or dropped.** On the host, `sys-subsystem-net-devices-tun0.device` is the host's `tun0`. If a VPN client on the host had a `tun0`, a namespace `tun0-netdev` that's `wantedBy` it would start, along with the namespace, whenever that client connected. So a device unit in `wantedBy` becomes `netns-vpn-network.target`, as upstream does in a container, and a device unit in any other dependency is dropped. So is `dev-net-tun.device`, which tun/tap units wait for on a host.
+3. **Interface device units are replaced.** udev never sees the namespace's interfaces, so their device units never appear, and on the host a device unit's name refers to the host's interface of that name. The module creates `ve-vpn` with `veth-vpn` and moves `eth1` in with `netns-vpn-move-eth1` (see [Units the module adds](#units-the-module-adds)); we call these the interfaces' **creator units**. A creator unit takes the place of its interface's device unit (see [Units follow their interface](#services-ordering)). Any other device unit becomes `netns-vpn-network.target` in `wantedBy`, as upstream does in a container, and is dropped from the other dependencies. Otherwise, if a VPN client on the host had a `tun0`, a namespace `tun0-netdev` that's `wantedBy` `sys-subsystem-net-devices-tun0.device` would start, along with the namespace, whenever that client connected. `dev-net-tun.device`, which tun/tap units wait for on a host, is dropped too.
 
 4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's.
 
@@ -214,6 +214,7 @@ flowchart TD
   dev --> move
   veth & move --> pre
   pre --> addrVeth & addrEth & links
+  veth --> addrVeth
   move --> addrEth
   addrVeth & addrEth & links --> net
   net --> online
@@ -229,7 +230,9 @@ The renamed targets carry most of this, but two edges upstream gets from udev ha
 
 **Interfaces after the firewall.** On the host, `network-pre.target` separates the firewall (ordered before it) from the systemd units that configure interfaces (after it). Interfaces themselves aren't part of that ordering: a NIC appears when udev finds it. In a namespace, a unit creates each interface (`veth-vpn`) or moves it in (`netns-vpn-move-eth1`), and the address units have to wait for it, so these units are ordered before `netns-vpn-pre.target`. That puts them on the same side of the target as the firewall, and systemd ordering is pairwise: two units both before a target can start in either order. So they're also ordered after the namespace's **pre-network units**: the harvested services upstream orders before `network-pre.target`, which is `nftables`, or `firewall` with iptables. Because they're found by that ordering rather than by name, this holds whichever backend loads the rules, and the namespace never has an interface without its firewall.
 
-**Moved NICs.** On the host, `network-addresses-eth1` is bound to eth1's device unit, so its addresses come back whenever the NIC does. That dependency is gone in the namespace, so the harvested unit is bound to and ordered after `netns-vpn-move-eth1` instead. Moving `eth1` in again re-applies its addresses.
+**Units follow their interface.** On the host, `network-addresses-eth1` is bound to and wanted by eth1's device unit, so it stops when the NIC goes away and runs again when the NIC comes back. In the namespace, the creator unit takes the device unit's place. Every harvested unit built on `eth1` or `ve-vpn`, such as its address unit or a bridge or VLAN over it, is wanted by, ordered after and part of (`PartOf=`) `netns-vpn-move-eth1` or `veth-vpn`. It stops when the creator unit stops, and starts again when the creator unit starts and the interface is back. This matters most for veths: a veth between two namespaces is deleted and created again whenever either namespace restarts.
+
+These units are `Requisite=` the creator unit rather than bound to it, and also `Requisite=` `netns-vpn-pre.target`. So starting them never starts the creator unit, or through it another namespace, and they never come up in a namespace whose firewall isn't loaded. Address units also stay wanted by `netns-vpn-network.target`, so at boot the namespace's network target, and the attached services after it, wait for the addresses.
 
 `netns@vpn` itself is a template instance with `restartIfChanged = false`, and per-namespace settings only add a drop-in to it. Since nothing in `config` changes it, a configuration change never deletes and recreates the namespace.
 

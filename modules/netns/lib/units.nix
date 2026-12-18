@@ -63,8 +63,9 @@ rec {
   isTunDevice = u: u == "dev-net-tun.device";
 
   # A harvested unit's dependency list (after, bindsTo, …), mapped to host
-  # names. Device units are dropped. A moved NIC's address unit depends on
-  # its move unit instead (harvestedServices below).
+  # names. Device units are dropped: those of interfaces with a creator unit
+  # are handled before (harvestedServices), the others would name a host
+  # interface.
   mapDeps =
     n: ns: deps:
     map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
@@ -73,9 +74,9 @@ rec {
   # units are wanted by their interface's device, so that they run whenever
   # the interface appears; in a container, upstream has them wanted by
   # network.target instead. A device here is replaced by the namespace's
-  # network target, the container behaviour, so those units still start.
-  # For a netdev unit wanted by its own device, that's a target it's already
-  # wanted by.
+  # network target, the container behaviour, so those units still start and
+  # the target waits for them. For a netdev unit wanted by its own device,
+  # that's a target it's already wanted by.
   mapWantedBy =
     n: ns: deps:
     lib.unique (map (u: if isNetDevice u then networkTarget n else mapUnit n ns u) deps);
@@ -157,11 +158,24 @@ rec {
   ];
 
   # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
+  # `creators`: device unit -> creator unit, for the interfaces a unit of this
+  # module puts in the namespace (namespace.nix).
   harvestedServices =
-    nsncd: n: ns:
+    nsncd: creators: n: ns:
     lib.mapAttrs' (
       u: svc:
       let
+        # Device rule: a unit built on an interface with a creator unit
+        # follows the creator unit instead of the device.
+        hasCreator = d: creators ? ${d};
+        followed = lib.unique (
+          map (d: creators.${d}) (lib.filter hasCreator (lib.concatMap (o: svc.${o}) depOptions))
+        );
+        follow = lib.optionals (followed != [ ]) (followed ++ [ (preTarget n) ]);
+        # A dependency list without the devices that have a creator unit.
+        others = o: lib.filter (d: !hasCreator d) svc.${o};
+        deps = o: mapDeps n ns (others o);
+
         sc = svc.serviceConfig;
         runtimeDirs = asList (sc.RuntimeDirectory or [ ]);
         stateDirs = asList (sc.StateDirectory or [ ]);
@@ -222,7 +236,8 @@ rec {
             // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
             // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
         }
-        // lib.genAttrs depOptions (o: mapDeps n ns svc.${o})
+        # Every dependency list, mapped; those below also get additions.
+        // lib.genAttrs depOptions deps
         // (
           let
             # Moved NICs: the address unit is bound to the move unit, in place
@@ -231,9 +246,15 @@ rec {
             moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
           in
           {
-            after = mapDeps n ns svc.after ++ [ (anchor n) ] ++ moved;
-            bindsTo = mapDeps n ns svc.bindsTo ++ [ (anchor n) ] ++ moved;
-            wantedBy = mapWantedBy n ns svc.wantedBy;
+            after = lib.unique (deps "after" ++ [ (anchor n) ] ++ moved ++ follow);
+            bindsTo = deps "bindsTo" ++ [ (anchor n) ] ++ moved;
+            # Also starts again when the creator unit does.
+            wantedBy = mapWantedBy n ns svc.wantedBy ++ followed;
+            # Never starts the creator unit, nor a namespace that isn't
+            # being brought up.
+            requisite = deps "requisite" ++ follow;
+            # Stops and restarts with the creator unit.
+            partOf = deps "partOf" ++ followed;
           }
         )
       )

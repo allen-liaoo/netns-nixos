@@ -1,14 +1,15 @@
 # Interfaces created in or moved into a namespace.
 #
-# nic: a moved NIC (eth1) with a VLAN over it (vl7), and a veth to the host,
-# whose host end has an address (`interface`), with the nftables firewall.
+# nic: a moved NIC (eth1) with a VLAN over it (vl7), a bridge (br0) over
+# veth ends of `same` and `cross`, and a veth to the host, whose host end has
+# an address (`interface`), with the nftables firewall.
 # ipt: a veth to the host, whose namespace end has an address, with the
 # iptables firewall.
 # cross: a veth between nic and ipt, whose ends share a name (`name`).
 # same: a veth with both ends in nic.
 # off: a disabled namespace, with a veth to the host.
 # tt: a tun interface (virtual), whose upstream netdev unit names a device
-# unit.
+# unit, and an interface no unit creates (ext0), with an address.
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
@@ -16,9 +17,12 @@ let
 in
 {
   module = {
-    networking.namespaces.tt.config.networking.interfaces.tun0 = {
-      virtual = true;
-      virtualType = "tun";
+    networking.namespaces.tt.config.networking.interfaces = {
+      tun0 = {
+        virtual = true;
+        virtualType = "tun";
+      };
+      ext0 = addr "198.51.100.1" 24;
     };
     networking.namespaces.nic = {
       interfaces = [ "eth1" ];
@@ -28,6 +32,10 @@ in
           id = 7;
           interface = "eth1";
         };
+        bridges.br0.interfaces = [
+          "ve-s1"
+          "ve-cross"
+        ];
       };
     };
     networking.namespaces.ipt.config.networking.nftables.enable = false;
@@ -169,17 +177,17 @@ in
 
       # The nested evaluation isn't a container, so upstream ties units to the
       # devices of the interfaces they're built on: eth1's address unit is
-      # bound to and wanted by eth1's device, vl7 (a VLAN over eth1) is bound
-      # to it, and tun0's netdev unit to /dev/net/tun. On the host, a device
-      # in wantedBy becomes the namespace's network target, as upstream does
-      # in a container, so the address unit still starts; a device in any
-      # other list is dropped. (eth1's address unit is also bound to its move
-      # unit, and every unit to its anchor.)
+      # bound to and wanted by eth1's device, vl7 (a VLAN over eth1) and br0
+      # are bound to their members' devices, and tun0's netdev unit to
+      # /dev/net/tun. On the host, a device without a creator unit becomes
+      # the namespace's network target in wantedBy (ext0's address unit), as
+      # upstream does in a container, and is dropped from other lists.
       testDeviceDependenciesAreTranslated =
         let
           nested = ns: u: cfg.networking.namespaces.${ns}.eval.config.systemd.services.${u};
           host = ns: u: cfg.systemd.services."netns-${ns}-${u}";
           eth1 = "sys-subsystem-net-devices-eth1.device";
+          ext0 = "sys-subsystem-net-devices-ext0.device";
         in
         {
           expr = {
@@ -187,14 +195,14 @@ in
               addressWantedBy = lib.elem eth1 (nested "nic" "network-addresses-eth1").wantedBy;
               addressBindsTo = lib.elem eth1 (nested "nic" "network-addresses-eth1").bindsTo;
               vlanBindsTo = lib.elem eth1 (nested "nic" "vl7-netdev").bindsTo;
+              bridgeBindsTo = lib.elem "sys-subsystem-net-devices-ve\\x2dcross.device" (nested "nic" "br0-netdev").bindsTo;
               tunBindsTo = lib.elem "dev-net-tun.device" (nested "tt" "tun0-netdev").bindsTo;
+              externalWantedBy = lib.elem ext0 (nested "tt" "network-addresses-ext0").wantedBy;
             };
             host = {
-              addressWantedBy = (host "nic" "network-addresses-eth1").wantedBy;
-              addressBindsTo = (host "nic" "network-addresses-eth1").bindsTo;
-              vlanBindsTo = (host "nic" "vl7-netdev").bindsTo;
-              vlanWantedBy = (host "nic" "vl7-netdev").wantedBy;
               tunBindsTo = (host "tt" "tun0-netdev").bindsTo;
+              externalWantedBy = (host "tt" "network-addresses-ext0").wantedBy;
+              externalBindsTo = (host "tt" "network-addresses-ext0").bindsTo;
             };
           };
           expected = {
@@ -202,17 +210,144 @@ in
               addressWantedBy = true;
               addressBindsTo = true;
               vlanBindsTo = true;
+              bridgeBindsTo = true;
               tunBindsTo = true;
+              externalWantedBy = true;
             };
             host = {
-              addressWantedBy = [ "netns-nic-network.target" ];
-              addressBindsTo = [
-                "netns@nic.service"
-                "netns-nic-move-eth1.service"
-              ];
-              vlanBindsTo = [ "netns@nic.service" ];
-              vlanWantedBy = [ "netns-nic-network.target" ];
               tunBindsTo = [ "netns@tt.service" ];
+              externalWantedBy = [ "netns-tt-network.target" ];
+              externalBindsTo = [ "netns@tt.service" ];
+            };
+          };
+        };
+
+      # A unit built on an interface with a creator unit (eth1: its move
+      # unit; ve-s1, ve-s2, ve-cross: their veth units) follows the creator
+      # unit in place of the device: it starts again when the creator unit
+      # does (wantedBy), never starts it or a namespace that isn't being
+      # brought up (requisite + after, with the pre target), and stops with
+      # it (partOf). Not bindsTo: starting br0 would start the other end's
+      # namespace. Address units stay wanted by the network target too, so
+      # it waits for them at bring-up.
+      testUnitsFollowCreatorUnits =
+        let
+          pre = "netns-nic-pre.target";
+          move = "netns-nic-move-eth1.service";
+          sorted = lib.sort lib.lessThan;
+          # The unit's dependency lists, sorted; `after` only for the creator
+          # units and the pre target.
+          deps =
+            u: creators:
+            let
+              s = cfg.systemd.services."netns-nic-${u}";
+            in
+            lib.mapAttrs (_: sorted) {
+              inherit (s)
+                wantedBy
+                requisite
+                partOf
+                bindsTo
+                ;
+              after = lib.filter (x: lib.elem x (creators ++ [ pre ])) s.after;
+            };
+        in
+        {
+          expr = {
+            movedAddress = deps "network-addresses-eth1" [ move ];
+            vethAddress = deps "network-addresses-ve-s2" [ "veth-same.service" ];
+            vlan = deps "vl7-netdev" [ move ];
+            bridge = deps "br0-netdev" [
+              "veth-same.service"
+              "veth-cross.service"
+            ];
+          };
+          expected = lib.mapAttrs (_: lib.mapAttrs (_: sorted)) {
+            movedAddress = {
+              wantedBy = [
+                "netns-nic-network.target"
+                move
+              ];
+              requisite = [
+                move
+                pre
+              ];
+              partOf = [
+                "netns-nic-networking-scripted.target"
+                move
+              ];
+              # The moved special case, until it's removed.
+              bindsTo = [
+                "netns@nic.service"
+                move
+              ];
+              after = [
+                move
+                pre
+              ];
+            };
+            vethAddress = {
+              wantedBy = [
+                "netns-nic-network.target"
+                "veth-same.service"
+              ];
+              requisite = [
+                "veth-same.service"
+                pre
+              ];
+              partOf = [
+                "netns-nic-networking-scripted.target"
+                "veth-same.service"
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                "veth-same.service"
+                pre
+              ];
+            };
+            vlan = {
+              wantedBy = [
+                "netns-nic-network.target"
+                move
+              ];
+              requisite = [
+                move
+                pre
+              ];
+              partOf = [
+                "netns-nic-network.target"
+                "netns-nic-networking-scripted.target"
+                move
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                move
+                pre
+              ];
+            };
+            bridge = {
+              wantedBy = [
+                "netns-nic-network.target"
+                "veth-same.service"
+                "veth-cross.service"
+              ];
+              requisite = [
+                "veth-same.service"
+                "veth-cross.service"
+                pre
+              ];
+              partOf = [
+                "netns-nic-network.target"
+                "netns-nic-networking-scripted.target"
+                "veth-same.service"
+                "veth-cross.service"
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                "veth-same.service"
+                "veth-cross.service"
+                pre
+              ];
             };
           };
         };
