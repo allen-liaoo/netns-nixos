@@ -1,10 +1,19 @@
 # Interfaces created in or moved into a namespace.
 #
-# nic: a moved NIC (eth1) and a veth, with the nftables firewall.
-# ipt: a veth, with the iptables firewall.
+# nic: a moved NIC (eth1) and a veth to the host, whose host end has an
+# address (`interface`), with the nftables firewall.
+# ipt: a veth to the host, whose namespace end has an address, with the
+# iptables firewall.
+# cross: a veth between nic and ipt, whose ends share a name (`name`).
+# same: a veth with both ends in nic.
+# off: a disabled namespace, with a veth to the host.
 # tt: a tun interface (virtual), whose upstream netdev unit names a device
 # unit.
 { lib, h }:
+let
+  addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
+  invalidIfname = "isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
+in
 {
   module = {
     networking.namespaces.tt.config.networking.interfaces.tun0 = {
@@ -12,52 +21,93 @@
       virtualType = "tun";
     };
     networking.namespaces.nic = {
-      veths.ve-nic.peer.name = "ve-nic-host";
       interfaces = [ "eth1" ];
-      config.networking.interfaces.eth1.ipv4.addresses = [
-        {
-          address = "192.0.2.2";
-          prefixLength = 24;
-        }
-      ];
+      config.networking.interfaces.eth1 = addr "192.0.2.2" 24;
     };
-    networking.namespaces.ipt = {
-      veths.ve-ipt.peer.name = "ve-ipt-host";
-      config = {
-        networking.nftables.enable = false;
-        networking.interfaces.ve-ipt.ipv4.addresses = [
-          {
-            address = "10.251.0.2";
-            prefixLength = 30;
-          }
-        ];
+    networking.namespaces.ipt.config.networking.nftables.enable = false;
+    networking.namespaces.off.enable = false;
+    networking.veths = {
+      nic = {
+        ve-nic.namespace = "nic";
+        ve-nic-host.interface = addr "10.252.0.1" 30;
+      };
+      ipt = {
+        ve-ipt = {
+          namespace = "ipt";
+          interface = addr "10.251.0.2" 30;
+        };
+        ve-ipt-host = { };
+      };
+      cross = {
+        in-nic = {
+          namespace = "nic";
+          name = "ve-cross";
+        };
+        in-ipt = {
+          namespace = "ipt";
+          name = "ve-cross";
+        };
+      };
+      same = {
+        ve-s1.namespace = "nic";
+        ve-s2 = {
+          namespace = "nic";
+          interface = addr "10.248.0.2" 30;
+        };
+      };
+      off = {
+        ve-off.namespace = "off";
+        ve-off-host.interface = addr "10.249.0.1" 30;
       };
     };
   };
 
-  badModule.networking.namespaces = {
-    # Veth names the kernel rejects.
-    names.veths = {
-      ve-name-too-long.peer.name = "ve-ok-host";
-      ve-exactly-15ch.peer.name = "ve:colon";
-    };
-    # One pair, declared from both of its namespaces.
-    mira.veths.ve-mira.peer = {
-      name = "ve-mirb";
-      namespace = "mirb";
-    };
-    mirb.veths.ve-mirb.peer = {
-      name = "ve-mira";
-      namespace = "mira";
-    };
-    # Two pairs whose host ends share a name.
-    dupa.veths.ve-dupa.peer.name = "ve-dup-host";
-    dupb.veths.ve-dupb.peer.name = "ve-dup-host";
-    # A pair whose two ends have the same name in the same namespace.
-    loop.veths.ve-loop.peer = {
-      name = "ve-loop";
-      namespace = "loop";
-    };
+  badModule = {
+    networking.namespaces.vbad.interfaces = [ "eth7" ];
+    networking.veths =
+      let
+        # A pair with end `name` in vbad, and the ends in `others`.
+        inBad = name: others: { ${name}.namespace = "vbad"; } // others;
+      in
+      {
+        # Names the kernel rejects. Exactly 15 characters is allowed.
+        names = inBad "ve-name-too-long" { "ve:colon" = { }; };
+        ok15 = inBad "ve-exactly-15ch" { ve-ok15-host = { }; };
+        # A name that can't be part of a unit name.
+        "bad pair" = inBad "ve-bp" { ve-bp-host = { }; };
+        # Not two ends.
+        one = inBad "ve-one" { };
+        three = inBad "ve-t1" {
+          ve-t2 = { };
+          ve-t3 = { };
+        };
+        # No end in a namespace.
+        hosts = {
+          ve-h1 = { };
+          ve-h2 = { };
+        };
+        # An end in a namespace that isn't declared.
+        ghost = {
+          ve-gh.namespace = "nope";
+          ve-gh-host = { };
+        };
+        # Two pairs whose host ends share a name.
+        dupa = inBad "ve-dupa" { ve-dup-host = { }; };
+        dupb = inBad "ve-dupb" { ve-dup-host = { }; };
+        # A pair whose two ends have the same name in the same namespace.
+        loop = {
+          x = {
+            namespace = "vbad";
+            name = "ve-loop";
+          };
+          y = {
+            namespace = "vbad";
+            name = "ve-loop";
+          };
+        };
+        # An end named like a NIC moved into its namespace.
+        moved = inBad "eth7" { ve-mv-host = { }; };
+      };
   };
 
   tests =
@@ -97,46 +147,124 @@
 
       # They come up after the namespace's pre-network units (i.e. the
       # firewall), whichever backend loads it, so they never exist without
-      # its rules. A VM test can't reliably catch them coming up first.
+      # its rules. A pair between namespaces waits for both firewalls. A VM
+      # test can't reliably catch them coming up first.
       testInterfacesWaitForPreNetworkUnits = {
-        expr = lib.mapAttrs (u: fw: lib.elem fw cfg.systemd.services.${u}.after) {
-          netns-nic-veth-ve-nic = "netns-nic-nftables.service";
-          netns-nic-move-eth1 = "netns-nic-nftables.service";
-          netns-ipt-veth-ve-ipt = "netns-ipt-firewall.service";
+        expr = lib.mapAttrs (u: lib.all (fw: lib.elem fw cfg.systemd.services.${u}.after)) {
+          veth-nic = [ "netns-nic-nftables.service" ];
+          netns-nic-move-eth1 = [ "netns-nic-nftables.service" ];
+          veth-ipt = [ "netns-ipt-firewall.service" ];
+          veth-cross = [
+            "netns-nic-nftables.service"
+            "netns-ipt-firewall.service"
+          ];
         };
         expected = {
-          netns-nic-veth-ve-nic = true;
+          veth-nic = true;
           netns-nic-move-eth1 = true;
-          netns-ipt-veth-ve-ipt = true;
+          veth-ipt = true;
+          veth-cross = true;
         };
       };
 
-      # A name the kernel rejects would evaluate, and fail `ip link add` at
-      # boot. Exactly 15 characters is allowed.
-      testInvalidVethNamesAreRejected = {
-        expr = h.failedWith "networking.namespaces.names." bad;
+      # A pair between namespaces is part of both: each one's start creates
+      # it, and either one's stop deletes it.
+      testPairBetweenNamespacesBelongsToBoth = {
+        expr = {
+          inherit (cfg.systemd.services.veth-cross) description bindsTo wantedBy;
+        };
+        expected = {
+          description = "veth ve-cross (netns ipt) <-> ve-cross (netns nic)";
+          bindsTo = [
+            "netns@ipt.service"
+            "netns@nic.service"
+          ];
+          wantedBy = [
+            "netns-ipt-pre.target"
+            "netns-nic-pre.target"
+          ];
+        };
+      };
+
+      # A pair with both ends in one namespace: both are created there,
+      # count as in it (no warning), and the namespace is named once.
+      testPairWithinOneNamespace = {
+        expr = {
+          inherit (cfg.systemd.services.veth-same) bindsTo wantedBy;
+          creates = lib.hasInfix "link add name ve-s1 netns nic type veth peer name ve-s2 netns nic" cfg.systemd.services.veth-same.script;
+          warnings = lib.filter (lib.hasInfix "ve-s") cfg.warnings;
+        };
+        expected = {
+          bindsTo = [ "netns@nic.service" ];
+          wantedBy = [ "netns-nic-pre.target" ];
+          creates = true;
+          warnings = [ ];
+        };
+      };
+
+      # An end's `interface` lands in the networking.interfaces of where the
+      # end is, and an end without one adds nothing there.
+      testInterfaceGoesWhereTheEndIs = {
+        expr = {
+          host = map (a: a.address) cfg.networking.interfaces.ve-nic-host.ipv4.addresses;
+          ns = map (a: a.address) cfg.networking.namespaces.ipt.eval.config.networking.interfaces.ve-ipt.ipv4.addresses;
+          hostUnset = cfg.networking.interfaces ? ve-ipt-host;
+          nsUnset = cfg.networking.namespaces.nic.eval.config.networking.interfaces ? ve-nic;
+        };
+        expected = {
+          host = [ "10.252.0.1" ];
+          ns = [ "10.251.0.2" ];
+          hostUnset = false;
+          nsUnset = false;
+        };
+      };
+
+      # Like the rest of a disabled namespace, its veths aren't created, and
+      # their ends' `interface` isn't applied, not even on the host.
+      testPairsOfDisabledNamespacesAreLeftOut = {
+        expr = {
+          unit = cfg.systemd.services ? veth-off;
+          hostInterface = cfg.networking.interfaces ? ve-off-host;
+        };
+        expected = {
+          unit = false;
+          hostInterface = false;
+        };
+      };
+
+      testInvalidVethsAreRejected = {
+        expr = h.failedWith "networking.veths." bad;
         expected = lib.sort lib.lessThan [
-          "networking.namespaces.names.veths.ve-name-too-long: \"ve-name-too-long\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
-          "networking.namespaces.names.veths.ve-exactly-15ch.peer.name: \"ve:colon\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace."
+          "networking.veths.names.ve-name-too-long.name: \"ve-name-too-long\" ${invalidIfname}"
+          "networking.veths.names.ve:colon.name: \"ve:colon\" ${invalidIfname}"
+          "networking.veths.one: a veth has exactly two ends, but this one has 1: ve-one."
+          "networking.veths.three: a veth has exactly two ends, but this one has 3: ve-t1, ve-t2, ve-t3."
+          "networking.veths.bad pair: \"bad pair\" isn't a valid pair name: letters, digits, \"_\" and \"-\", starting with a letter or digit, at most 64 characters."
+          "networking.veths.hosts: both ends are on the host. Set `namespace` on one of them."
+          "networking.veths.ghost.ve-gh.namespace: \"nope\" isn't declared in networking.namespaces."
         ];
       };
 
-      # Each veth end's unit deletes an interface of its name before
-      # creating its pair, so two declarations of one end would evaluate,
-      # then tear down each other's pair whenever either unit (re)starts.
-      testVethEndsDeclaredTwiceAreRejected = {
+      # A pair's unit deletes an interface of each end's name before creating
+      # the pair, so two pairs with one end would evaluate, then tear down
+      # each other's pair whenever either unit (re)starts.
+      testVethEndsClaimedTwiceAreRejected = {
         expr = lib.sort lib.lessThan (
-          lib.filter (lib.hasInfix "is declared as a veth end more than once") (h.failedAssertions bad)
+          lib.filter (lib.hasInfix "is an end of more than one veth") (h.failedAssertions bad)
         );
-        expected = lib.sort lib.lessThan (map (
-          s:
-          "${s}. Declare each veth pair once, in one of its namespaces, and configure each end's addresses where it lives."
-        ) [
-          "ve-dup-host on the host is declared as a veth end more than once: networking.namespaces.dupa.veths.ve-dupa.peer.name, networking.namespaces.dupb.veths.ve-dupb.peer.name"
-          "ve-loop in namespace loop is declared as a veth end more than once: networking.namespaces.loop.veths.ve-loop, networking.namespaces.loop.veths.ve-loop.peer.name"
-          "ve-mira in namespace mira is declared as a veth end more than once: networking.namespaces.mira.veths.ve-mira, networking.namespaces.mirb.veths.ve-mirb.peer.name"
-          "ve-mirb in namespace mirb is declared as a veth end more than once: networking.namespaces.mira.veths.ve-mira.peer.name, networking.namespaces.mirb.veths.ve-mirb"
-        ]);
+        expected = [
+          "ve-dup-host on the host is an end of more than one veth: networking.veths.dupa.ve-dup-host, networking.veths.dupb.ve-dup-host."
+          "ve-loop in namespace vbad is an end of more than one veth: networking.veths.loop.x, networking.veths.loop.y."
+        ];
+      };
+
+      # The pair's unit would delete the NIC in the namespace; on the host,
+      # the move would take the veth end instead.
+      testMovedNicNamedLikeAVethEndIsRejected = {
+        expr = h.failedWith "networking.namespaces.vbad.interfaces" bad;
+        expected = [
+          "networking.namespaces.vbad.interfaces: eth7 is moved in, but it's also the name of a veth end in namespace vbad: networking.veths.moved.eth7.name."
+        ];
       };
     };
 }

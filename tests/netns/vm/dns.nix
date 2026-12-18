@@ -54,8 +54,11 @@ pkgs.testers.runNixOSTest {
           prefixLength = 30;
         }
       ];
+      networking.veths.dns = {
+        ve-dns.namespace = "dns";
+        ve-dns-host = { };
+      };
       networking.namespaces.dns = {
-        veths.ve-dns.peer.name = "ve-dns-host";
         config = {
           # A harvested unit that looks a name up through glibc on demand, once
           # the test asks it to: not at boot, before the namespace's resolver

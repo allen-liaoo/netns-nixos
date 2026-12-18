@@ -59,11 +59,14 @@
           "containers.<name>.networkNamespaceName",
           "networking.namespaces",
           "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.enable",
           "networking.namespaces.<name>.extraHarvest",
           "networking.namespaces.<name>.interfaces",
           "networking.namespaces.<name>.requireFirewall",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "networking.veths",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.name",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace",
           "systemd.sockets.<name>.networkNamespace"
         ],
@@ -1900,7 +1903,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.interfaces.usb0: usb0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.usb0, or set networking.interfaces.usb0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
+        "networking.namespaces.sut.config: networking.interfaces.usb0: usb0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.usb0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3103,8 +3106,8 @@
           "containers.<name>.networkNamespaceName",
           "networking.namespaces",
           "networking.namespaces.<name>.config",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name"
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace"
         ],
         "namespace": [
           "networking.interfaces",
@@ -3127,8 +3130,8 @@
         "module": [
           "networking.namespaces",
           "networking.namespaces.<name>.config",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace"
         ],
         "namespace": [
@@ -3161,9 +3164,9 @@
           "networking.namespaces.<name>.portForwards.*.masquerade",
           "networking.namespaces.<name>.portForwards.*.port",
           "networking.namespaces.<name>.portForwards.*.proto",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
-          "networking.namespaces.<name>.veths.<name>.peer.namespace",
+          "networking.veths",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace"
         ],
         "namespace": [
@@ -3192,9 +3195,9 @@
           "networking.namespaces",
           "networking.namespaces.<name>.config",
           "networking.namespaces.<name>.sysctl",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
-          "networking.namespaces.<name>.veths.<name>.peer.namespace",
+          "networking.veths",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace"
         ],
         "namespace": [
@@ -3230,8 +3233,8 @@
           "networking.namespaces.<name>.config",
           "networking.namespaces.<name>.interfaces",
           "networking.namespaces.<name>.requireFirewall",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace"
         ],
         "namespace": [
@@ -3255,8 +3258,8 @@
         "module": [
           "networking.namespaces",
           "networking.namespaces.<name>.config",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace"
         ],
         "namespace": [
@@ -3281,8 +3284,8 @@
         "module": [
           "networking.namespaces",
           "networking.namespaces.<name>.config",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name",
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace",
           "systemd.services.<name>.networkNamespace",
           "systemd.sockets.<name>.networkNamespace"
         ],
@@ -3331,8 +3334,8 @@
         "module": [
           "networking.namespaces",
           "networking.namespaces.<name>.config",
-          "networking.namespaces.<name>.veths",
-          "networking.namespaces.<name>.veths.<name>.peer.name"
+          "networking.veths",
+          "networking.veths.<name>.<name>.namespace"
         ],
         "namespace": [
           "networking.firewall.allowedUDPPorts",

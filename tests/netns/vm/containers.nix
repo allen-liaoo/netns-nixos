@@ -11,8 +11,11 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [ module ];
 
+    networking.veths.vpn = {
+      ve-vpn.namespace = "vpn";
+      ve-vpn-host = { };
+    };
     networking.namespaces.vpn = {
-      veths.ve-vpn.peer.name = "ve-vpn-host";
       config = {
         networking.interfaces.ve-vpn.ipv4.addresses = [
           {

@@ -38,22 +38,38 @@ pkgs.testers.runNixOSTest {
         }
       ];
 
-      networking.namespaces.gw = {
-        veths.ve-gw.peer.name = "ve-gw-host";
-        veths.ve-lan.peer = {
-          name = "ve-lan-in";
-          namespace = "lan";
+      networking.veths = {
+        gw = {
+          ve-gw.namespace = "gw";
+          ve-gw-host = { };
         };
+        # Its addresses in `interface`, the rest of ve-lan's config in gw's `config`.
+        lan = {
+          ve-lan = {
+            namespace = "gw";
+            interface.ipv4.addresses = [
+              {
+                address = "10.251.0.1";
+                prefixLength = 30;
+              }
+            ];
+          };
+          ve-lan-in = {
+            namespace = "lan";
+            interface.ipv4.addresses = [
+              {
+                address = "10.251.0.2";
+                prefixLength = 30;
+              }
+            ];
+          };
+        };
+      };
+      networking.namespaces.gw = {
         config = {
           networking.interfaces.ve-gw.ipv4.addresses = [
             {
               address = "10.250.0.2";
-              prefixLength = 30;
-            }
-          ];
-          networking.interfaces.ve-lan.ipv4.addresses = [
-            {
-              address = "10.251.0.1";
               prefixLength = 30;
             }
           ];
@@ -80,12 +96,6 @@ pkgs.testers.runNixOSTest {
       networking.namespaces.lan = {
         sysctl."net.ipv4.conf.ve-lan-in.arp_ignore" = 1;
         config = {
-          networking.interfaces.ve-lan-in.ipv4.addresses = [
-            {
-              address = "10.251.0.2";
-              prefixLength = 30;
-            }
-          ];
           networking.defaultGateway = {
             address = "10.251.0.1";
             interface = "ve-lan-in";

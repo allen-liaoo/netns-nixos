@@ -1,5 +1,6 @@
 # The networking.namespaces.<name> options, including the internal ones the
-# other modules read: the nested evaluation and what's harvested from it.
+# other modules read (the nested evaluation and what's harvested from it),
+# and networking.veths.
 {
   config,
   lib,
@@ -13,8 +14,37 @@ let
   harvest = import ./lib/harvest.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
+  veths = import ./lib/veths.nix { inherit lib; };
 
   hostConfig = config;
+
+  vethEndOpts =
+    { name, ... }:
+    {
+      options = {
+        namespace = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = "Namespace this end is in, declared in `networking.namespaces`. `null`: the host.";
+        };
+        name = mkOption {
+          type = types.str;
+          default = name;
+          defaultText = lib.literalExpression "<end>";
+          description = "Interface name of this end. Defaults to the submodule name.";
+        };
+        interface = mkOption {
+          type = types.nullOr types.deferredModule;
+          default = null;
+          description = ''
+            This end's `networking.interfaces.<name>`, applied where the end is: the host's
+            `networking.interfaces`, or its namespace's `config.networking.interfaces`.
+            `null`: nothing is added.
+          '';
+        };
+      };
+    };
+
   evalNs = nested.evalNs { inherit hostConfig pkgs modulesPath; };
 
   nsOpts =
@@ -55,7 +85,7 @@ let
         eval = mkOption {
           type = types.raw;
           internal = true;
-          default = evalNs name [ config.config ];
+          default = evalNs name ([ config.config ] ++ veths.interfaceModules hostConfig name);
           description = ''
             The nested evaluation: an attribute set with at least `config` and `options`.
             Overridden by the upstream-test harness, which supplies an existing evaluation.
@@ -179,35 +209,6 @@ let
             host when the namespace is stopped.
           '';
         };
-        veths = mkOption {
-          default = { };
-          description = ''
-            veth pairs with one end in this namespace, named by the attribute name. Configure
-            this end's addresses in `config.networking.interfaces`, and the peer's where it
-            lives.
-          '';
-          example = lib.literalExpression ''
-            { ve-vpn.peer.name = "ve-vpn-host"; }
-          '';
-          type = types.attrsOf (
-            types.submodule {
-              options.peer = {
-                name = mkOption {
-                  type = types.str;
-                  description = "Name of the veth's other end.";
-                };
-                namespace = mkOption {
-                  type = types.nullOr types.str;
-                  default = null;
-                  description = ''
-                    Namespace of the veth's other end, declared in `networking.namespaces`.
-                    `null`: the host.
-                  '';
-                };
-              };
-            }
-          );
-        };
       };
     };
 in
@@ -217,7 +218,8 @@ in
     default = { };
     description = ''
       Network namespaces, each with its own interfaces, firewall and routing, configured
-      with NixOS's own networking options in `config`. Attach services to one with
+      with NixOS's own networking options in `config`. Link one to the host or to another
+      namespace with `networking.veths`, and attach services to a namespace with
       `systemd.services.<name>.networkNamespace`.
 
       To keep the DNS lookups of attached services inside a namespace, so they don't leak
@@ -229,6 +231,40 @@ in
 
       A few lookups still reach the host's resolvers, no matter the configuration: see
       `systemd.services.<name>.networkNamespace`.
+    '';
+  };
+
+  options.networking.veths = mkOption {
+    type = types.attrsWith {
+      placeholder = "pair";
+      elemType = types.attrsWith {
+        placeholder = "end";
+        elemType = types.submodule vethEndOpts;
+      };
+    };
+    default = { };
+    description = ''
+      veth pairs: two linked interfaces, on the host or in a namespace declared in 
+      `networking.namespaces`. An end's key <end> is its interface name, unless it sets 
+      `name`.
+
+      Configure an end's addresses in its `interface`, or in the `networking.interfaces`
+      config of where the end is.
+
+      `veth-<pair>.service` creates the pair when its namespaces start, and deletes it
+      when one of them stops. A pair with an end in a disabled namespace isn't created.
+    '';
+    example = lib.literalExpression ''
+      {
+        vpn = {
+          ve-vpn = {
+            namespace = "vpn";
+            name = "ve-vpn-host"; # overrides the name
+            interface.ipv4.addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
+          };
+          ve-vpn-host.interface.ipv4.addresses = [ { address = "10.250.0.1"; prefixLength = 30; } ];
+        };
+      }
     '';
   };
 }

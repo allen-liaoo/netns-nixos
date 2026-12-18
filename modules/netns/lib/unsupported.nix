@@ -6,6 +6,7 @@
 { lib }:
 let
   harvest = import ./harvest.nix { inherit lib; };
+  veths = import ./veths.nix { inherit lib; };
 in
 {
   # The reasons namespace `n` (`ns`) of a host with `hostConfig` can't work
@@ -16,12 +17,7 @@ in
       c = ns.eval.config.networking;
       # Interfaces that something creates inside this namespace.
       createdHere =
-        lib.attrNames ns.veths
-        ++ lib.concatLists (
-          lib.mapAttrsToList (
-            _: other: lib.mapAttrsToList (_: v: v.peer.name) (lib.filterAttrs (_: v: v.peer.namespace == n) other.veths)
-          ) hostConfig.networking.namespaces
-        )
+        map (e: e.name) (veths.endsIn hostConfig n)
         ++ lib.attrNames (lib.filterAttrs (_: i: i.virtual) c.interfaces)
         ++ lib.concatMap lib.attrNames [
           c.bridges
@@ -77,7 +73,7 @@ in
     in
     map (
       i:
-      "${lib.concatStringsSep ", " usedBy.${i}}: ${i} is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.${i}, or set networking.interfaces.${i}.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
+      "${lib.concatStringsSep ", " usedBy.${i}}: ${i} is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.${i}.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
     ) (lib.subtractLists (createdHere ++ movedIn ++ [ "lo" ]) (lib.attrNames usedBy))
     ++ map (
       i:

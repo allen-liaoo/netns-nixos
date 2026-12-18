@@ -78,16 +78,28 @@ pkgs.testers.runNixOSTest {
             "192.168.2.10"
             "192.168.2.11"
           ];
-      networking.interfaces.ve-vpn-host = addr "10.250.0.1";
-      networking.interfaces.ve-bare-host = addr "10.253.0.1";
-      networking.interfaces.ve-peer-host = addr "10.254.0.1";
+
+      # The host ends' addresses in `interface`.
+      networking.veths = {
+        vpn = {
+          ve-vpn.namespace = "vpn";
+          ve-vpn-host.interface = addr "10.250.0.1";
+        };
+        tun = {
+          ve-tun.namespace = "vpn";
+          ve-tun-in.namespace = "sink";
+        };
+        bare = {
+          ve-bare.namespace = "bare";
+          ve-bare-host.interface = addr "10.253.0.1";
+        };
+        peer = {
+          ve-peer.namespace = "peer";
+          ve-peer-host.interface = addr "10.254.0.1";
+        };
+      };
 
       networking.namespaces.vpn = {
-        veths.ve-vpn.peer.name = "ve-vpn-host";
-        veths.ve-tun.peer = {
-          name = "ve-tun-in";
-          namespace = "sink";
-        };
         portForwards = [
           # Not masqueraded, and routed back by vpn's config: the service
           # sees the client.
@@ -133,7 +145,6 @@ pkgs.testers.runNixOSTest {
 
       # Forwards to the same service, from eth1 and eth2, some masqueraded.
       networking.namespaces.bare = {
-        veths.ve-bare.peer.name = "ve-bare-host";
         portForwards = [
           {
             port = 8082;
@@ -168,7 +179,6 @@ pkgs.testers.runNixOSTest {
       networking.namespaces.sink.config.networking.interfaces.ve-tun-in = addr "10.252.0.2";
 
       networking.namespaces.peer = {
-        veths.ve-peer.peer.name = "ve-peer-host";
         config = {
           networking.interfaces.ve-peer = addr "10.254.0.2";
           networking.defaultGateway = {

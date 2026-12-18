@@ -24,6 +24,9 @@ rec {
   # Every unit of a namespace is bound to this one.
   anchor = n: "netns@${n}.service";
   moveUnit = n: nic: "netns-${n}-move-${nic}";
+  # Not netns-*: a pair isn't in one namespace, and netns-<x>-* would collide
+  # with the units of a namespace named <x>.
+  vethUnit = pair: "veth-${pair}";
 
   preTarget = n: "netns-${n}-pre.target";
   networkTarget = n: "netns-${n}-network.target";

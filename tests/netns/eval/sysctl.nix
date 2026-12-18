@@ -6,9 +6,12 @@
 # arp: proxyARP on a veth, and IPv6 off.
 { lib, ... }:
 {
-  module.networking.namespaces.arp = {
-    veths.ve-arp.peer.name = "ve-arp-host";
-    config = {
+  module = {
+    networking.veths.arp = {
+      ve-arp.namespace = "arp";
+      ve-arp-host = { };
+    };
+    networking.namespaces.arp.config = {
       networking.interfaces.ve-arp.proxyARP = true;
       networking.enableIPv6 = false;
     };

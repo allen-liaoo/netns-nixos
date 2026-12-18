@@ -22,9 +22,12 @@ pkgs.testers.runNixOSTest {
     # it no address.
     virtualisation.interfaces.eth1.vlan = 1;
 
+    networking.veths.lc = {
+      ve-lc.namespace = "lc";
+      ve-lc-host = { };
+    };
     networking.namespaces.lc = {
       interfaces = [ "eth1" ];
-      veths.ve-lc.peer.name = "ve-lc-host";
       config = {
         networking.interfaces.eth1.ipv4.addresses = [
           {
@@ -114,7 +117,7 @@ pkgs.testers.runNixOSTest {
           "probe.service",
           "netns-lc-nftables.service",
           "netns-lc-move-eth1.service",
-          "netns-lc-veth-ve-lc.service",
+          "veth-lc.service",
           "netns-lc-network-addresses-eth1.service",
       ]
 

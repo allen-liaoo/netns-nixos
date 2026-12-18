@@ -14,19 +14,38 @@ let
       }
     ];
   };
+  # A veth from namespace `n` to the host.
+  toHost = n: v: {
+    ${v}.namespace = n;
+    "${v}-h" = { };
+  };
 in
 {
   badModule = {
     networking.nat.externalInterface = "eth0";
+    networking.veths = {
+      va1 = toHost "a" "va1";
+      va2 = toHost "a" "va2";
+      vb = toHost "b" "vb";
+      vd = toHost "d" "vd";
+      ve = toHost "e" "ve";
+      vg = lib.recursiveUpdate (toHost "g" "vg") { vg.interface = addr "10.0.7.2"; };
+      vh = toHost "h" "vh";
+      vi = toHost "i" "vi";
+      vj = toHost "j" "vj";
+      vk = toHost "k" "vk";
+      # A veth to another namespace, not the host.
+      vc = {
+        vc.namespace = "c";
+        vc-in.namespace = "a";
+      };
+    };
     networking.namespaces = {
       # Two veths to the host, and no `veth`.
       a = {
-        veths.va1.peer.name = "va1-h";
-        veths.va2.peer.name = "va2-h";
         portForwards = [ { port = 1001; } ];
       };
       b = {
-        veths.vb.peer.name = "vb-h";
         portForwards = [
           {
             port = 1002;
@@ -36,10 +55,6 @@ in
       };
       # A veth to another namespace, not the host.
       c = {
-        veths.vc.peer = {
-          name = "vc-in";
-          namespace = "a";
-        };
         portForwards = [
           {
             port = 1003;
@@ -49,19 +64,16 @@ in
       };
       # No address in the namespace to DNAT to.
       d = {
-        veths.vd.peer.name = "vd-h";
         portForwards = [ { port = 1004; } ];
       };
       # Masquerading, on a host without nftables.
       e = {
-        veths.ve.peer.name = "ve-h";
         config.networking.interfaces.ve = addr "10.0.6.2";
         portForwards = [ { port = 1005; } ];
       };
-      # g and h both forward udp 2000, otherwise correctly.
+      # g and h both forward udp 2000, otherwise correctly. g's address is
+      # set in networking.veths.vg.vg.interface.
       g = {
-        veths.vg.peer.name = "vg-h";
-        config.networking.interfaces.vg = addr "10.0.7.2";
         portForwards = [
           {
             proto = "udp";
@@ -72,7 +84,6 @@ in
         ];
       };
       h = {
-        veths.vh.peer.name = "vh-h";
         config.networking.interfaces.vh = addr "10.0.8.2";
         portForwards = [
           {
@@ -85,7 +96,6 @@ in
       };
       # From another interface than the external one.
       i = {
-        veths.vi.peer.name = "vi-h";
         config.networking.interfaces.vi = addr "10.0.9.2";
         portForwards = [
           {
@@ -98,7 +108,6 @@ in
       # j and k both forward udp 2001 on eth0, one from any address: the
       # address doesn't tell them apart.
       j = {
-        veths.vj.peer.name = "vj-h";
         config.networking.interfaces.vj = addr "10.0.10.2";
         portForwards = [
           {
@@ -110,7 +119,6 @@ in
         ];
       };
       k = {
-        veths.vk.peer.name = "vk-h";
         config.networking.interfaces.vk = addr "10.0.11.2";
         portForwards = [
           {
@@ -134,9 +142,9 @@ in
         expr = lib.sort lib.lessThan (h.failedAssertions bad);
         expected = lib.sort lib.lessThan [
           "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
-          "networking.namespaces.b.portForwards (tcp 1002): nope isn't in networking.namespaces.<n>.veths."
+          "networking.namespaces.b.portForwards (tcp 1002): nope isn't an end of a veth (networking.veths) in this namespace."
           "networking.namespaces.c.portForwards (tcp 1003): vc's peer is in namespace a, not on the host."
-          "networking.namespaces.d.portForwards (tcp 1004): vd needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.vd, the DNAT target."
+          "networking.namespaces.d.portForwards (tcp 1004): vd needs an IPv4 address in its networking.interfaces: networking.veths.vd.vd.interface, or networking.namespaces.<n>.config.networking.interfaces.vd. It's the DNAT target."
           "networking.namespaces.e.portForwards (tcp 1005): `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
           "Host port udp 2000 on eth0 is forwarded more than once, in the portForwards of namespaces g, h. Give each a different `hostAddress`, or use different ports."
           "networking.namespaces.i.portForwards (tcp 1009): a `hostInterface` or `hostAddress` other than networking.nat.externalInterface and networking.nat.externalIP needs networking.nftables.enable on the host."

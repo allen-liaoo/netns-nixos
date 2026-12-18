@@ -44,8 +44,11 @@
         };
       };
     };
+    networking.veths.ignored = {
+      ve-ign.namespace = "ignored";
+      ve-ign-host = { };
+    };
     networking.namespaces.ignored = {
-      veths.ve-ign.peer.name = "ve-ign-host";
       config = {
         networking.interfaces.ve-ign.wakeOnLan.enable = true;
         networking.hostName = "elsewhere";
@@ -166,7 +169,7 @@
           "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
           "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
           "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
-          "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise add networking.namespaces.<n>.veths.nope0, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
+          "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
           "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
         ];
       };

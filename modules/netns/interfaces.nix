@@ -1,6 +1,6 @@
 # The network interfaces this module creates in or moves into a namespace,
 # since no upstream module can put an interface in another namespace:
-#   - veth pairs (networking.namespaces.<name>.veths),
+#   - veth pairs (networking.veths),
 #   - existing host interfaces, such as NICs, moved in
 #     (networking.namespaces.<name>.interfaces).
 {
@@ -12,44 +12,64 @@
 }:
 let
   units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor preTarget moveUnit;
+  veths = import ./lib/veths.nix { inherit lib; };
+  inherit (units) anchor preTarget moveUnit vethUnit;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
   # Interfaces appear after the namespace's pre-network units (i.e. the firewall).
   nsPreNetwork = m: units.preNetworkUnits m enabled.${m};
-  # The namespace a veth's peer end is created in, or null for the host.
-  peerNsOf =
-    veth:
-    if veth.peer.namespace != null && enabled ? ${veth.peer.namespace} then veth.peer.namespace else null;
 
+  # How each end of a pair orders the pair's unit. An end in a namespace:
+  # bound to the namespace, after its pre-network units (i.e. the firewall),
+  # before its addresses. An end on the host: before root's addresses.
+  endDeps =
+    e:
+    if e.namespace == null then
+      {
+        before = [ "network-pre.target" ];
+      }
+    else
+      {
+        bindsTo = [ (anchor e.namespace) ];
+        after = [
+          (anchor e.namespace)
+          "netns-${e.namespace}-sysctl.service"
+        ]
+        ++ nsPreNetwork e.namespace;
+        before = [ (preTarget e.namespace) ];
+        wantedBy = [ (preTarget e.namespace) ];
+      };
+
+  # A pair's unit, from its two ends (lib/veths.nix, endsOf).
   veth =
-    n: v: veth:
+    pair: es:
     let
-      peerNs = peerNsOf veth;
-      peerIp = if peerNs == null then ip else "${ip} -n ${peerNs}";
+      a = lib.elemAt es 0;
+      b = lib.elemAt es 1;
+      ipIn = e: if e.namespace == null then ip else "${ip} -n ${e.namespace}";
+      netnsOf = e: lib.optionalString (e.namespace != null) " netns ${e.namespace}";
+      where = e: if e.namespace == null then "host" else "netns ${e.namespace}";
+      # unique: a pair with both ends in one namespace names it once.
+      deps = o: lib.unique (lib.concatMap (e: (endDeps e).${o} or [ ]) es);
     in
-    lib.nameValuePair "netns-${n}-veth-${v}" {
-      description = "veth ${v} (netns ${n}) <-> ${veth.peer.name}";
-      bindsTo = [ (anchor n) ] ++ lib.optional (peerNs != null) (anchor peerNs);
-      # Interfaces appear after the pre-network units (i.e. the firewall), before addresses.
-      after = [ (anchor n) "netns-${n}-sysctl.service" ] ++ nsPreNetwork n
-        ++ lib.optionals (peerNs != null) ([ (anchor peerNs) ] ++ nsPreNetwork peerNs);
-      before = [ (preTarget n) ] ++ (if peerNs == null then [ "network-pre.target" ] else [ (preTarget peerNs) ]);
-      wantedBy = [ (preTarget n) ] ++ lib.optional (peerNs != null) (preTarget peerNs);
+    lib.nameValuePair (vethUnit pair) {
+      description = "veth ${a.name} (${where a}) <-> ${b.name} (${where b})";
+      bindsTo = deps "bindsTo";
+      after = deps "after";
+      before = deps "before";
+      wantedBy = deps "wantedBy";
       unitConfig.DefaultDependencies = false;
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
       };
       script = ''
-        ${ip} -n ${n} link del dev ${v} 2>/dev/null || true
-        ${peerIp} link del dev ${veth.peer.name} 2>/dev/null || true
-        ${ip} link add name ${v} netns ${n} type veth peer name ${veth.peer.name}${
-          lib.optionalString (peerNs != null) " netns ${peerNs}"
-        }
+        ${ipIn a} link del dev ${a.name} 2>/dev/null || true
+        ${ipIn b} link del dev ${b.name} 2>/dev/null || true
+        ${ip} link add name ${a.name}${netnsOf a} type veth peer name ${b.name}${netnsOf b}
       '';
-      preStop = "${ip} -n ${n} link del dev ${v} || true";
+      preStop = "${ipIn a} link del dev ${a.name} || true";
     };
 
   move =
@@ -103,38 +123,22 @@ let
   moves = lib.concatLists (lib.mapAttrsToList (n: ns: map (nic: { inherit n nic; }) ns.interfaces) enabled);
   moved = map (m: m.nic) moves;
 
-  # Every veth end, by the namespace it's created in (null: the host). Each
-  # end's unit deletes an interface of that name before creating the pair,
-  # so two declarations of one end, such as a pair declared from both of its
-  # namespaces, tear down each other's pair.
-  vethEnds = lib.concatLists (
-    lib.mapAttrsToList (
-      n: ns:
-      lib.concatLists (
-        lib.mapAttrsToList (v: veth: [
-          {
-            ns = n;
-            name = v;
-            opt = "networking.namespaces.${n}.veths.${v}";
-          }
-          {
-            ns = peerNsOf veth;
-            name = veth.peer.name;
-            opt = "networking.namespaces.${n}.veths.${v}.peer.name";
-          }
-        ]) ns.veths
-      )
-    ) enabled
-  );
-  vethEndClaims = lib.groupBy (e: builtins.toJSON [ e.ns e.name ]) vethEnds;
+  ends = veths.ends config;
+  where = ns: if ns == null then "on the host" else "in namespace ${ns}";
+  # A pair's unit deletes an interface of each end's name before creating
+  # the pair, so two pairs with the same end tear down each other's pair.
+  endClaims = lib.groupBy (e: builtins.toJSON [ e.namespace e.name ]) ends;
 in
 {
   config = lib.mkIf (enabled != { }) {
     systemd.services = lib.mkMerge (
-      lib.mapAttrsToList (
-        n: ns: lib.mapAttrs' (veth n) ns.veths // lib.listToAttrs (map (move n) ns.interfaces)
-      ) enabled
+      [ (lib.mapAttrs' veth (veths.activePairs config)) ]
+      ++ lib.mapAttrsToList (n: ns: lib.listToAttrs (map (move n) ns.interfaces)) enabled
     );
+
+    # Host ends' `interface`. Namespace ends' go into the namespace's nested
+    # evaluation (options.nix, eval).
+    networking.interfaces = lib.mkMerge (veths.hostInterfaces config);
 
     # Root's dhcpcd mustn't grab a NIC in the window before it's moved.
     networking.dhcpcd.denyInterfaces = moved;
@@ -142,29 +146,39 @@ in
     assertions =
       lib.concatLists (
         lib.mapAttrsToList (
-          n: ns:
-          lib.mapAttrsToList (v: veth: {
-            assertion = veth.peer.namespace == null || enabled ? ${veth.peer.namespace};
-            message = "networking.namespaces.${n}.veths.${v}.peer.namespace is not declared.";
-          }) ns.veths
-        ) enabled
-      )
-      ++ lib.concatLists (
-        lib.mapAttrsToList (
-          n: ns:
-          lib.concatLists (
-            lib.mapAttrsToList (
-              v: veth:
-              map (x: {
-                assertion = validIfname x.name;
-                message = "networking.namespaces.${n}.${x.opt}: \"${x.name}\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
-              }) [
-                { opt = "veths.${v}"; name = v; }
-                { opt = "veths.${v}.peer.name"; name = veth.peer.name; }
-              ]
-            ) ns.veths
+          pair: p:
+          let
+            keys = lib.attrNames p;
+          in
+          [
+            {
+              assertion = builtins.match "[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}" pair != null;
+              message = "networking.veths.${pair}: \"${pair}\" isn't a valid pair name: letters, digits, \"_\" and \"-\", starting with a letter or digit, at most 64 characters.";
+            }
+            {
+              assertion = lib.length keys == 2;
+              message = "networking.veths.${pair}: a veth has exactly two ends, but this one has ${toString (lib.length keys)}${
+                lib.optionalString (keys != [ ]) ": ${lib.concatStringsSep ", " keys}"
+              }.";
+            }
+            {
+              assertion = lib.length keys != 2 || lib.any (e: e.namespace != null) (lib.attrValues p);
+              message = "networking.veths.${pair}: both ends are on the host. Set `namespace` on one of them.";
+            }
+          ]
+          ++ lib.concatLists (
+            lib.mapAttrsToList (key: e: [
+              {
+                assertion = e.namespace == null || config.networking.namespaces ? ${e.namespace};
+                message = "networking.veths.${pair}.${key}.namespace: \"${toString e.namespace}\" isn't declared in networking.namespaces.";
+              }
+              {
+                assertion = validIfname e.name;
+                message = "networking.veths.${pair}.${key}.name: \"${e.name}\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
+              }
+            ]) p
           )
-        ) enabled
+        ) config.networking.veths
       )
       ++ lib.mapAttrsToList (
         _: es:
@@ -173,25 +187,31 @@ in
         in
         {
           assertion = lib.length es == 1;
-          message = "${e.name} ${
-            if e.ns == null then "on the host" else "in namespace ${e.ns}"
-          } is declared as a veth end more than once: ${
+          message = "${e.name} ${where e.namespace} is an end of more than one veth: ${
             lib.concatMapStringsSep ", " (x: x.opt) es
-          }. Declare each veth pair only once, in one of its namespaces, and configure each end's addresses where the veth is declareed.";
+          }.";
         }
-      ) vethEndClaims
+      ) endClaims
       ++ map (nic: {
         assertion = lib.count (x: x == nic) moved == 1;
         message = "${nic} is moved into more than one namespace: ${
           lib.concatMapStringsSep ", " (m: m.n) (lib.filter (m: m.nic == nic) moves)
         }.";
       }) (lib.unique moved)
-      ++ map (m: {
-        assertion =
-          !(enabled.${m.n}.veths ? ${m.nic})
-          && !lib.any (v: v.peer.name == m.nic) (lib.attrValues enabled.${m.n}.veths);
-        message = "networking.namespaces.${m.n}: ${m.nic} is both moved in (interfaces) and a veth name.";
-      }) moves;
+      # On the host, the move would take the veth end instead of the NIC; in
+      # the namespace, the pair's unit would delete the NIC.
+      ++ map (
+        m:
+        let
+          clash = lib.filter (e: e.name == m.nic && (e.namespace == null || e.namespace == m.n)) ends;
+        in
+        {
+          assertion = clash == [ ];
+          message = "networking.namespaces.${m.n}.interfaces: ${m.nic} is moved in, but it's also the name of a veth end ${
+            where (lib.head clash).namespace
+          }: ${lib.concatMapStringsSep ", " (e: "${e.opt}.name") clash}.";
+        }
+      ) moves;
 
     # The kernel drops an interface's addresses and routes when it moves.
     warnings = map (

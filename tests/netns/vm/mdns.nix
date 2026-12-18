@@ -42,8 +42,11 @@ pkgs.testers.runNixOSTest {
           prefixLength = 30;
         }
       ];
+      networking.veths.mdns = {
+        ve-mdns.namespace = "mdns";
+        ve-mdns-host = { };
+      };
       networking.namespaces.mdns = {
-        veths.ve-mdns.peer.name = "ve-mdns-host";
         config = {
           # A harvested unit that looks foo.local up through glibc when the
           # test asks it to.

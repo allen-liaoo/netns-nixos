@@ -14,6 +14,7 @@
 let
   inherit (lib) mkOption types;
   units = import ../netns/lib/units.nix { inherit lib; };
+  veths = import ../netns/lib/veths.nix { inherit lib; };
 
   nat = config.networking.nat;
   nft = config.networking.nftables.enable;
@@ -64,9 +65,10 @@ let
           type = types.nullOr types.str;
           default = null;
           description = ''
-            The veth in this namespace that forwarded traffic enters by. Its first IPv4
-            address in `config.networking.interfaces` is the DNAT target. `null`: the
-            only veth in `veths` whose peer is on the host.
+            The veth end in this namespace that forwarded traffic enters by, by interface
+            name (`networking.veths`). Its peer must be on the host. Its first IPv4 address,
+            set in the end's `interface` or in `config.networking.interfaces`, is the DNAT
+            target. `null`: the only end in this namespace whose peer is on the host.
           '';
         };
         masquerade = mkOption {
@@ -87,6 +89,9 @@ let
       };
     };
 
+  # The end of a veth in namespace `ns` named `v`, or null.
+  endOf = ns: v: lib.findFirst (e: e.name == v) null (veths.endsIn config ns.name);
+
   # The veth that forward `f` of namespace `ns` enters by, or null if there's
   # no single candidate (an assertion reports it).
   vethOf =
@@ -95,7 +100,7 @@ let
       f.veth
     else
       let
-        toHost = lib.attrNames (lib.filterAttrs (_: v: v.peer.namespace == null) ns.veths);
+        toHost = map (e: e.name) (lib.filter (e: e.peer.namespace == null) (veths.endsIn config ns.name));
       in
       if lib.length toHost == 1 then lib.head toHost else null;
 
@@ -104,8 +109,9 @@ let
     ns: f:
     let
       v = vethOf ns f;
+      e = if v == null then null else endOf ns v;
     in
-    v != null && ns.veths ? ${v} && ns.veths.${v}.peer.namespace == null;
+    e != null && e.peer.namespace == null;
 
   # Forward `f` of namespace `n`, with everything resolved, and the first
   # reason it can't work, if any.
@@ -113,8 +119,9 @@ let
     n: ns: f:
     let
       v = vethOf ns f;
-      known = v != null && ns.veths ? ${v};
-      peer = if known then ns.veths.${v}.peer else null;
+      end = if v == null then null else endOf ns v;
+      known = end != null;
+      peer = if known then end.peer else null;
       i = if known then ns.eval.config.networking.interfaces.${v} or null else null;
       addr = if i != null && i.ipv4.addresses != [ ] then (lib.head i.ipv4.addresses).address else null;
       at = "networking.namespaces.${n}.portForwards (${f.proto} ${toString f.hostPort})";
@@ -130,11 +137,11 @@ let
         if v == null then
           "${at}: set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
         else if !known then
-          "${at}: ${v} isn't in networking.namespaces.<n>.veths."
+          "${at}: ${v} isn't an end of a veth (networking.veths) in this namespace."
         else if !vethToHost ns f then
           "${at}: ${v}'s peer is in namespace ${peer.namespace}, not on the host."
         else if addr == null then
-          "${at}: ${v} needs an IPv4 address in networking.namespaces.<n>.config.networking.interfaces.${v}, the DNAT target."
+          "${at}: ${v} needs an IPv4 address in its networking.interfaces: ${end.opt}.interface, or networking.namespaces.<n>.config.networking.interfaces.${v}. It's the DNAT target."
         else if f.hostInterface == null then
           "${at}: set `hostInterface`, or set networking.nat.externalInterface on the host."
         else if !nft && (f.hostInterface != nat.externalInterface || f.hostAddress != nat.externalIP) then
