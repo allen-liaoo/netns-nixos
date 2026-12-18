@@ -1605,7 +1605,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 70
+          "seconds": 62
         }
       ],
       "expectation": "works",
@@ -1979,68 +1979,52 @@
           "sysctl"
         ]
       },
-      "networking.namespaces.<name>.veths": {
-        "cases": [
-          "eval/netns-eval",
-          "vm/netns-containers",
-          "vm/netns-dns",
-          "vm/netns-extras-port-forwards",
-          "vm/netns-firewall",
-          "vm/netns-lifecycle",
-          "vm/netns-mdns",
-          "vm/netns-sockets",
-          "vm/netns-wireguard"
-        ],
+      "networking.veths": {
+        "cases": [],
         "declaredIn": [
           "modules/netns/options.nix"
         ],
         "loc": [
           "networking",
-          "namespaces",
-          "<name>",
           "veths"
         ]
       },
-      "networking.namespaces.<name>.veths.<name>.peer.name": {
-        "cases": [
-          "eval/netns-eval",
-          "vm/netns-containers",
-          "vm/netns-dns",
-          "vm/netns-extras-port-forwards",
-          "vm/netns-firewall",
-          "vm/netns-lifecycle",
-          "vm/netns-mdns",
-          "vm/netns-sockets",
-          "vm/netns-wireguard"
-        ],
+      "networking.veths.<pair>.<end>.interface": {
+        "cases": [],
         "declaredIn": [
           "modules/netns/options.nix"
         ],
         "loc": [
           "networking",
-          "namespaces",
-          "<name>",
           "veths",
-          "<name>",
-          "peer",
+          "<pair>",
+          "<end>",
+          "interface"
+        ]
+      },
+      "networking.veths.<pair>.<end>.name": {
+        "cases": [],
+        "declaredIn": [
+          "modules/netns/options.nix"
+        ],
+        "loc": [
+          "networking",
+          "veths",
+          "<pair>",
+          "<end>",
           "name"
         ]
       },
-      "networking.namespaces.<name>.veths.<name>.peer.namespace": {
-        "cases": [
-          "vm/netns-extras-port-forwards",
-          "vm/netns-firewall"
-        ],
+      "networking.veths.<pair>.<end>.namespace": {
+        "cases": [],
         "declaredIn": [
           "modules/netns/options.nix"
         ],
         "loc": [
           "networking",
-          "namespaces",
-          "<name>",
           "veths",
-          "<name>",
-          "peer",
+          "<pair>",
+          "<end>",
           "namespace"
         ]
       },
@@ -8314,7 +8298,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "62918f6d15e9807e179cd0d31c011b2ac4b96651",
+    "netns-nixos": "293a85e8da0e0a525d840b0c702edf21946533b7",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8326,9 +8310,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-18T04:34:41Z",
+      "finished": "2026-12-18T07:06:48Z",
       "revisions": {
-        "netns-nixos": "62918f6d15e9807e179cd0d31c011b2ac4b96651",
+        "netns-nixos": "293a85e8da0e0a525d840b0c702edf21946533b7",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
