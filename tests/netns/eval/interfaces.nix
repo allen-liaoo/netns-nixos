@@ -10,6 +10,8 @@
 # off: a disabled namespace, with a veth to the host.
 # tt: a tun interface (virtual), whose upstream netdev unit names a device
 # unit, and an interface no unit creates (ext0), with an address.
+# wg: a WireGuard interface in its config (wg1), and a host WireGuard
+# interface moved in with interfaceNamespace (wg2), each with an address.
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
@@ -39,6 +41,22 @@ in
       };
     };
     networking.namespaces.ipt.config.networking.nftables.enable = false;
+    networking.namespaces.wg.config.networking = {
+      wireguard.interfaces.wg1 = {
+        ips = [ "10.64.1.2/32" ];
+        privateKeyFile = "/run/keys/wg1";
+      };
+      interfaces.wg1 = addr "10.65.1.2" 24;
+      interfaces.wg2 = addr "10.65.2.2" 24;
+    };
+    networking.wireguard.interfaces.wg2 = {
+      # Not wireguard: a host that loads the wireguard module would silence
+      # the warning warnings.nix tests for.
+      type = "amneziawg";
+      interfaceNamespace = "wg";
+      ips = [ "10.64.2.2/32" ];
+      privateKeyFile = "/run/keys/wg2";
+    };
     networking.namespaces.off.enable = false;
     networking.veths = {
       nic = {
@@ -348,6 +366,56 @@ in
                 "veth-cross.service"
                 pre
               ];
+            };
+          };
+        };
+
+      # WireGuard interfaces have creator units too: the harvested
+      # wireguard-wg1 for one in the namespace's config, and the host's
+      # wireguard-wg2 for one moved in with interfaceNamespace. Restarting
+      # either deletes and recreates the interface.
+      testWireGuardAddressUnitsFollowTheirInterface =
+        let
+          follows = u: creator: {
+            inherit (cfg.systemd.services."netns-wg-network-addresses-${u}") wantedBy requisite partOf;
+            after = lib.filter (x: x == creator) cfg.systemd.services."netns-wg-network-addresses-${u}".after;
+          };
+        in
+        {
+          expr = {
+            inConfig = follows "wg1" "netns-wg-wireguard-wg1.service";
+            moved = follows "wg2" "wireguard-wg2.service";
+          };
+          expected = {
+            inConfig = {
+              wantedBy = [
+                "netns-wg-network.target"
+                "netns-wg-wireguard-wg1.service"
+              ];
+              requisite = [
+                "netns-wg-wireguard-wg1.service"
+                "netns-wg-pre.target"
+              ];
+              partOf = [
+                "netns-wg-networking-scripted.target"
+                "netns-wg-wireguard-wg1.service"
+              ];
+              after = [ "netns-wg-wireguard-wg1.service" ];
+            };
+            moved = {
+              wantedBy = [
+                "netns-wg-network.target"
+                "wireguard-wg2.service"
+              ];
+              requisite = [
+                "wireguard-wg2.service"
+                "netns-wg-pre.target"
+              ];
+              partOf = [
+                "netns-wg-networking-scripted.target"
+                "wireguard-wg2.service"
+              ];
+              after = [ "wireguard-wg2.service" ];
             };
           };
         };

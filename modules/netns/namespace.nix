@@ -24,10 +24,24 @@ let
   # Namespace n's creator units, by the device unit of the interface each
   # one creates there or moves there.
   creators =
-    n:
+    n: ns:
+    let
+      creator = i: u: lib.nameValuePair (device i) "${u}.service";
+    in
     lib.listToAttrs (
-      map (e: lib.nameValuePair (device e.name) "${units.vethUnit e.pair}.service") (veths.endsIn config n)
-      ++ map (nic: lib.nameValuePair (device nic) "${units.moveUnit n nic}.service") enabled.${n}.interfaces
+      map (e: creator e.name (units.vethUnit e.pair)) (veths.endsIn config n)
+      ++ map (nic: creator nic (units.moveUnit n nic)) ns.interfaces
+      # Host WireGuard with interfaceNamespace = n (wireguard.nix).
+      ++ lib.mapAttrsToList (i: _: creator i "wireguard-${i}") (
+        lib.filterAttrs (_: w: w.interfaceNamespace == n) config.networking.wireguard.interfaces
+      )
+      # WireGuard in n's config. Upstream's deviceDependency doesn't know
+      # WireGuard interfaces, so units on one name its device.
+      ++ map (i: creator i "netns-${n}-wireguard-${i}") (
+        lib.filter (i: ns.harvested ? "wireguard-${i}") (
+          lib.attrNames ns.eval.config.networking.wireguard.interfaces
+        )
+      )
     );
 
   # The nested evaluation with no user modules. The base module only reads
@@ -121,7 +135,7 @@ in
       ]
       ++ lib.mapAttrsToList (
         n: ns:
-        units.harvestedServices (units.useNsncd config) (creators n) n ns
+        units.harvestedServices (units.useNsncd config) (creators n ns) n ns
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";
