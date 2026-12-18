@@ -53,7 +53,7 @@ For a namespace `<ns>`:
 |---|---|
 | `netns@<ns>.service` | Creates `/run/netns/<ns>` and brings `lo` up. It's a config-independent template, so a config change never restarts the namespace |
 | `netns-<ns>-sysctl.service` | Global `net.*` sysctls, applied before interfaces come up |
-| `netns-<ns>-veth-<ifname>.service` | Creates a veth pair, after the namespace's firewall is loaded |
+| `veth-<pair>.service` | Creates the veth pair `networking.veths.<pair>`, after the firewall of each namespace it has an end in is loaded. Not `netns-<ns>-*`: a pair can span two namespaces |
 | `netns-<ns>-move-<nic>.service` | Moves a root interface listed in `interfaces` in, after the namespace's firewall is loaded, and back to root when stopped |
 | `netns-<ns>-pre.target` | The namespace's `network-pre.target`: reached when its interfaces exist; addressing starts after it |
 | `netns-<ns>-<service>.service`, `netns-<ns>-<target>.target` | Harvested upstream services (`nftables`, `network-addresses-*`, …) and targets (`wireguard-<if>`, …) |
@@ -360,7 +360,7 @@ A wireless netdev can't be moved with `ip link set … netns`. The whole phy mov
 
 #### MAC and MTU on veths
 
-The veth unit's script runs only `ip link add name <if> netns <ns> type veth peer name <peer>`. Adding `address`/`mtu` to `veths.<if>` and `veths.<if>.peer` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
+The pair unit's script runs only `ip link add name <if> [netns <ns>] type veth peer name <peer> [netns <ns>]`. Adding `address`/`mtu` to the ends of `networking.veths.<pair>` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
 
 #### Adopting a namespace created outside NixOS
 

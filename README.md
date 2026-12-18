@@ -80,8 +80,8 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 
 | Option | What it does |
 |---|---|
-| `namespace` | The veth's namespace, `null` (default) for the host's |
-| `interface` | Configure the veth's interface |
+| `namespace` | The end's namespace, `null` (default) for the host's |
+| `interface` | Configure the end's interface |
 
 ### Running services in a namespace
 

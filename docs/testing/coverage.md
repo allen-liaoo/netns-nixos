@@ -18,7 +18,7 @@ It's generated, and committed so changes to it show in review. CI fails if the c
 The options are read from each case's own configuration, as written, without building it. Two groups of options are recorded:
 
 - **Namespace options**: `networking.*` options set in a namespace's configuration. For an upstream case, that's each node's own networking, which the harness puts in a namespace. Options the test framework sets for every test, such as the test network's addresses, aren't counted.
-- **This module's options**: options this repository adds, such as `networking.namespaces.<name>.veths` or `systemd.services.<name>.networkNamespace`.
+- **This module's options**: options this repository adds, such as `networking.veths` or `systemd.services.<name>.networkNamespace`.
 
 The host's own networking isn't recorded. It's plain NixOS, which this module doesn't change.
 

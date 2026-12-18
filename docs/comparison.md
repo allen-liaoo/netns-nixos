@@ -60,9 +60,13 @@ networking.wireguard.interfaces.wg0 = {
   } ];
 };
 
+# accessibleFrom: a veth to the host, and replies to the LAN back through it
+networking.veths.vpn = {
+  ve-vpn.namespace = "vpn";
+  ve-vpn-host.interface.ipv4.addresses = [ { address = "10.250.0.1"; prefixLength = 30; } ];
+};
+
 networking.namespaces.vpn = {
-  # accessibleFrom: a veth to the host, and replies to the LAN back through it
-  veths.ve-vpn.peer.name = "ve-vpn-host";
   config.networking = {
     interfaces.ve-vpn.ipv4 = {
       addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
@@ -75,7 +79,6 @@ networking.namespaces.vpn = {
   # namespace, opened on the veth only
   portForwards = [ { port = 9091; masquerade = false; } ];
 };
-networking.interfaces.ve-vpn-host.ipv4.addresses = [ { address = "10.250.0.1"; prefixLength = 30; } ];
 networking.nat.externalInterface = "eth0";
 
 systemd.services.transmission.networkNamespace = "vpn";
