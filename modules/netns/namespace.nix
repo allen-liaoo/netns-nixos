@@ -20,28 +20,32 @@ let
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
 
+  # Interface name -> its device unit's name, as upstream's units name it.
   device = i: "sys-subsystem-net-devices-${utils.escapeSystemdPath i}.device";
-  # Namespace n's creator units, by the device unit of the interface each
-  # one creates there or moves there.
+  # Input: namespace `n` and its options `ns`. Output: the creator units of
+  # the interfaces put in it, as { "<device unit>" = "<creator unit>.service"; }.
   creators =
     n: ns:
     let
       creator = i: u: lib.nameValuePair (device i) "${u}.service";
     in
     lib.listToAttrs (
+      # Veth ends in n.
       map (e: creator e.name (units.vethUnit e.pair)) (veths.endsIn config n)
+      # Interfaces moved into n.
       ++ map (nic: creator nic (units.moveUnit n nic)) ns.interfaces
       # Host WireGuard with interfaceNamespace = n (wireguard.nix).
       ++ lib.mapAttrsToList (i: _: creator i "wireguard-${i}") (
         lib.filterAttrs (_: w: w.interfaceNamespace == n) config.networking.wireguard.interfaces
       )
-      # WireGuard in n's config. Upstream's deviceDependency doesn't know
-      # WireGuard interfaces, so units on one name its device.
-      ++ map (i: creator i "netns-${n}-wireguard-${i}") (
-        lib.filter (i: ns.harvested ? "wireguard-${i}") (
-          lib.attrNames ns.eval.config.networking.wireguard.interfaces
-        )
-      )
+      # WireGuard in n's config, when its unit is harvested (not with
+      # networking.wireguard.useNetworkd). Upstream's deviceDependency
+      # doesn't know WireGuard interfaces, so units on one name its device.
+      ++ lib.pipe ns.eval.config.networking.wireguard.interfaces [
+        lib.attrNames
+        (lib.filter (i: ns.harvested ? "wireguard-${i}"))
+        (map (i: creator i "netns-${n}-wireguard-${i}"))
+      ]
     );
 
   # The nested evaluation with no user modules. The base module only reads
