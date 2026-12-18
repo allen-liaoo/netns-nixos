@@ -1,7 +1,8 @@
 # Interfaces created in or moved into a namespace.
 #
 # nic: a moved NIC (eth1) with a VLAN over it (vl7), a bridge (br0) over
-# veth ends of `same` and `cross`, and a veth to the host, whose host end has
+# veth ends of `same` and `cross` with a VLAN over it (vl9), and a veth to
+# the host, whose host end has
 # an address (`interface`), with the nftables firewall.
 # ipt: a veth to the host, whose namespace end has an address, with the
 # iptables firewall.
@@ -38,6 +39,10 @@ in
           "ve-s1"
           "ve-cross"
         ];
+        vlans.vl9 = {
+          id = 9;
+          interface = "br0";
+        };
       };
     };
     networking.namespaces.ipt.config.networking.nftables.enable = false;
@@ -369,6 +374,24 @@ in
             };
           };
         };
+
+      # Upstream binds vl9 (a VLAN over br0) to br0-netdev, but doesn't have
+      # it want vl9: when br0 comes back with a veth end, vl9 wouldn't.
+      testUnitsBoundToHarvestedUnitsAreWantedByThem = {
+        expr = {
+          inherit (cfg.systemd.services.netns-nic-vl9-netdev) bindsTo wantedBy;
+        };
+        expected = {
+          bindsTo = [
+            "netns-nic-br0-netdev.service"
+            "netns@nic.service"
+          ];
+          wantedBy = [
+            "netns-nic-network.target"
+            "netns-nic-br0-netdev.service"
+          ];
+        };
+      };
 
       # WireGuard interfaces have creator units too: the harvested
       # wireguard-wg1 for one in the namespace's config, and the host's

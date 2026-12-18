@@ -244,12 +244,20 @@ rec {
             # of the NIC's device unit, which mapDeps drops.
             nic = lib.removePrefix "network-addresses-" u;
             moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
+            # The harvested services it's bound to (a VLAN over br0 to
+            # br0-netdev). Upstream binds to them without wanting them.
+            boundHarvested = lib.filter (
+              d: lib.hasSuffix ".service" d && ns.harvested ? ${lib.removeSuffix ".service" d}
+            ) svc.bindsTo;
           in
           {
             after = lib.unique (deps "after" ++ [ (anchor n) ] ++ moved ++ follow);
             bindsTo = deps "bindsTo" ++ [ (anchor n) ] ++ moved;
-            # Also starts again when the creator unit does.
-            wantedBy = mapWantedBy n ns svc.wantedBy ++ followed;
+            # Also starts again when the creator unit, or a harvested service
+            # it's bound to, does.
+            wantedBy = lib.unique (
+              mapWantedBy n ns svc.wantedBy ++ followed ++ map (mapUnit n ns) boundHarvested
+            );
             # Never starts the creator unit, nor a namespace that isn't
             # being brought up.
             requisite = deps "requisite" ++ follow;
