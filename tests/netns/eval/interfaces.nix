@@ -1,8 +1,9 @@
 # Interfaces created in or moved into a namespace.
 #
 # nic: a moved NIC (eth1) with a VLAN over it (vl7), a bridge (br0) over
-# veth ends of `same` and `cross` with a VLAN over it (vl9), and a veth to
-# the host, whose host end has
+# veth ends of `same` and `cross` with a VLAN over it (vl9), a harvested
+# unit started only on demand (manual-br0) built on br0 and ve-s1, and a veth
+# to the host, whose host end has
 # an address (`interface`), with the nftables firewall.
 # ipt: a veth to the host, whose namespace end has an address, with the
 # iptables firewall.
@@ -16,6 +17,7 @@
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
+  units = import ../../../modules/netns/lib/units.nix { inherit lib; };
   invalidIfname = "isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
 in
 {
@@ -29,6 +31,18 @@ in
     };
     networking.namespaces.nic = {
       interfaces = [ "eth1" ];
+      extraHarvest = [ "manual-.*" ];
+      config.systemd.services.manual-br0 = {
+        script = "true";
+        bindsTo = [
+          "br0-netdev.service"
+          "sys-subsystem-net-devices-ve\\x2ds1.device"
+        ];
+        after = [
+          "br0-netdev.service"
+          "sys-subsystem-net-devices-ve\\x2ds1.device"
+        ];
+      };
       config.networking = {
         interfaces.eth1 = addr "192.0.2.2" 24;
         vlans.vl7 = {
@@ -391,6 +405,53 @@ in
             "netns-nic-br0-netdev.service"
           ];
         };
+      };
+
+      # manual-br0 doesn't start with the namespace, so what it's built on
+      # doesn't start it either (no wantedBy). It still stops with its
+      # creator unit and never starts it.
+      testUnitsStartedOnDemandDontFollowStarts = {
+        expr = {
+          inherit (cfg.systemd.services.netns-nic-manual-br0)
+            wantedBy
+            requisite
+            partOf
+            bindsTo
+            ;
+        };
+        expected = {
+          wantedBy = [ ];
+          requisite = [
+            "veth-same.service"
+            "netns-nic-pre.target"
+          ];
+          partOf = [ "veth-same.service" ];
+          bindsTo = [
+            "netns-nic-br0-netdev.service"
+            "netns@nic.service"
+          ];
+        };
+      };
+
+      # Every upstream unit starts with the namespace, so each is started
+      # again by what it's built on.
+      testUpstreamUnitsStartWithNamespace = {
+        expr = lib.concatMap (
+          n:
+          let
+            ns = cfg.networking.namespaces.${n};
+            started = units.unitsFollowingNamespaceStart ns;
+          in
+          map (u: "${n}: ${u}") (
+            lib.filter (u: !(started ? "${u}.service")) (lib.attrNames (removeAttrs ns.harvested [ "manual-br0" ]))
+          )
+        ) [
+          "tt"
+          "nic"
+          "ipt"
+          "wg"
+        ];
+        expected = [ ];
       };
 
       # WireGuard interfaces have creator units too: the harvested

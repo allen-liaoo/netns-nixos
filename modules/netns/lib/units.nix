@@ -157,23 +157,74 @@ rec {
     "upheldBy"
   ];
 
+  # Input: a namespace (`ns`). Output: the harvested units that starting the
+  # namespace starts, as { "<unit>.service" = true; "<unit>.target" = true; },
+  # with names as in the nested evaluation.
+  #
+  # Every name that isn't harvested counts as started: the special targets
+  # become the namespace's target chain, device units are interfaces that
+  # exist once it's up, and other names are host units. A harvested unit
+  # starts if it's installed in a started unit, or a started unit pulls it in.
+  unitsFollowingNamespaceStart =
+    ns:
+    let
+      # Every harvested service and target, by its name with suffix.
+      units =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      isHarvested = x: units ? ${x};
+      # The units a unit is installed in: starting one of them starts it.
+      installedIn = v: v.wantedBy ++ v.requiredBy ++ v.upheldBy;
+      # The units a unit starts when it starts.
+      pulledIn = v: v.wants ++ v.requires ++ v.upholds ++ v.bindsTo;
+      # Unit name -> the harvested units installed in it (installedIn,
+      # reversed).
+      installedInto = lib.pipe units [
+        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (installedIn v)))
+        lib.concatLists
+        lib.zipAttrs
+      ];
+      # Started directly: installed in a unit that isn't harvested.
+      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (installedIn v)) units);
+      # The harvested units that harvested unit `u` starts in turn.
+      startedBy = u: lib.filter isHarvested (pulledIn units.${u}) ++ installedInto.${u} or [ ];
+      started = lib.genericClosure {
+        startSet = map (key: { inherit key; }) first;
+        operator = { key }: map (k: { key = k; }) (startedBy key);
+      };
+    in
+    lib.genAttrs (map (x: x.key) started) (_: true);
+
   # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
   # `creators`: device unit -> creator unit, for the interfaces a unit of this
   # module puts in the namespace (namespace.nix).
   harvestedServices =
     nsncd: creators: n: ns:
+    let
+      followsNamespaceStart = unitsFollowingNamespaceStart ns;
+    in
     lib.mapAttrs' (
       u: svc:
       let
         # Device rule: a unit built on an interface with a creator unit
-        # follows the creator unit instead of the device.
+        # follows the creator unit instead of the interface's device unit.
         hasCreator = d: creators ? ${d};
-        followed = lib.unique (
-          map (d: creators.${d}) (lib.filter hasCreator (lib.concatMap (o: svc.${o}) depOptions))
-        );
+        # The creator units of the interfaces this unit is built on: those
+        # whose device unit appears in any of its dependency lists.
+        followed = lib.pipe depOptions [
+          (lib.concatMap (o: svc.${o}))
+          (lib.filter hasCreator)
+          (map (d: creators.${d}))
+          lib.unique
+        ];
+        # What it's requisite on and ordered after: those creator units, and
+        # the namespace's pre target, when it has any.
         follow = lib.optionals (followed != [ ]) (followed ++ [ (preTarget n) ]);
-        # A dependency list without the devices that have a creator unit.
+        # Dependency list `o` without the device units that have a creator
+        # unit; the rule above replaces them.
         others = o: lib.filter (d: !hasCreator d) svc.${o};
+        # Dependency list `o`, mapped to host names (mapDeps drops the other
+        # device units).
         deps = o: mapDeps n ns (others o);
 
         sc = svc.serviceConfig;
@@ -253,10 +304,16 @@ rec {
           {
             after = lib.unique (deps "after" ++ [ (anchor n) ] ++ moved ++ follow);
             bindsTo = deps "bindsTo" ++ [ (anchor n) ] ++ moved;
-            # Also starts again when the creator unit, or a harvested service
-            # it's bound to, does.
+            # Upstream's install lists, mapped. A unit that starts with the
+            # namespace is also started by its creator units and by the
+            # harvested services it's bound to, since partOf/bindsTo already
+            # stop it with them. A unit started on demand isn't: wantedBy
+            # would start it on its own.
             wantedBy = lib.unique (
-              mapWantedBy n ns svc.wantedBy ++ followed ++ map (mapUnit n ns) boundHarvested
+              mapWantedBy n ns svc.wantedBy
+              ++ lib.optionals (followsNamespaceStart ? "${u}.service") (
+                followed ++ map (mapUnit n ns) boundHarvested
+              )
             );
             # Never starts the creator unit, nor a namespace that isn't
             # being brought up.
