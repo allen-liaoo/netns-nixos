@@ -54,23 +54,31 @@ rec {
     else
       u;
 
-  # A harvested unit's dependency list (after, wantedBy, …), mapped to host
-  # names, without the device units of network interfaces.
-  #
-  # sys-subsystem-net-devices-<if>.device is the device unit udev creates for
-  # interface <if>, and udev only sees the host's interfaces. For a unit in a
-  # namespace, the name refers to a different, host-side interface that
-  # happens to share the name. boot.isContainer already drops most of these
-  # upstream. Without this, the rest would act on the host's interface, e.g.
-  # a tun/tap's <if>-netdev is wantedBy its device unit: a host interface
-  # named like the namespace's tun0 (say, a VPN client's) would start the
-  # namespace's tun0-netdev, and with it a stopped namespace. A moved NIC's
-  # units depend on its move unit instead (harvestedServices below).
+  # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
+  # when udev reports interface <if>. 
+  isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
+
+  # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
+  # wait for on a host (not in a container)
+  isTunDevice = u: u == "dev-net-tun.device";
+
+  # A harvested unit's dependency list (after, bindsTo, …), mapped to host
+  # names. Device units are dropped. A moved NIC's address unit depends on
+  # its move unit instead (harvestedServices below).
   mapDeps =
     n: ns: deps:
-    map (mapUnit n ns) (
-      lib.filter (u: !(lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u)) deps
-    );
+    map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
+
+  # A harvested unit's wantedBy, mapped to host names. Upstream's address
+  # units are wanted by their interface's device, so that they run whenever
+  # the interface appears; in a container, upstream has them wanted by
+  # network.target instead. A device here is replaced by the namespace's
+  # network target, the container behaviour, so those units still start.
+  # For a netdev unit wanted by its own device, that's a target it's already
+  # wanted by.
+  mapWantedBy =
+    n: ns: deps:
+    lib.unique (map (u: if isNetDevice u then networkTarget n else mapUnit n ns u) deps);
 
   # A namespace's pre-network units: the harvested services upstream orders
   # before network-pre.target, as host unit names (i.e. the firewall:
@@ -217,14 +225,15 @@ rec {
         // lib.genAttrs depOptions (o: mapDeps n ns svc.${o})
         // (
           let
-            # Moved NICs: stand-in for the .device dependency upstream drops
-            # under boot.isContainer, so addresses come back if the NIC does.
+            # Moved NICs: the address unit is bound to the move unit, in place
+            # of the NIC's device unit, which mapDeps drops.
             nic = lib.removePrefix "network-addresses-" u;
             moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
           in
           {
             after = mapDeps n ns svc.after ++ [ (anchor n) ] ++ moved;
             bindsTo = mapDeps n ns svc.bindsTo ++ [ (anchor n) ] ++ moved;
+            wantedBy = mapWantedBy n ns svc.wantedBy;
           }
         )
       )

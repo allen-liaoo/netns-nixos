@@ -47,7 +47,7 @@ What the full evaluation costs is evaluation time: every namespace is a complete
 
 We apply some defaults to the module `config`. Most importantly, we set `networking.useNetworkd = false` because our implementation exploits the scripted backend to harvest systemd units.
 
-We also set `boot.isContainer = true`. If not, the scripted backend hangs the address unit of a hardware interface off udev's device unit:
+We leave `boot.isContainer` off, as on a host. The scripted backend then ties each unit to the device unit of every interface it's built on. For example, the address unit of a hardware interface:
 
 ```nix
 # nixos/modules/tasks/network-interfaces-scripted.nix, on the host
@@ -58,7 +58,12 @@ systemd.services.network-addresses-eth1 = {
 };
 ```
 
-udev runs in the host's namespace and never sees an interface inside another namespace, so that device unit would never appear for the namespace's `eth1`. With `boot.isContainer`, upstream drops the device dependencies and make `network.target` want the unit instead, which is something the namespace can depend on (see [Renaming dependencies](#renaming-dependencies)).
+udev runs in the host's namespace and never sees an interface inside another namespace, so that device unit would never appear for the namespace's `eth1`. The module replaces or drops such dependencies (see [Renaming dependencies](#renaming-dependencies)). It keeps them in the evaluation because they record which unit is built on which interface. With `boot.isContainer`, upstream would leave them out instead, and have `network.target` want address units.
+
+Not being a container has two other effects, which the module undoes:
+
+- Upstream's dhcpcd module picks its build from `boot.isContainer`. The build for a host waits for udev to report each interface, so the nested evaluation gets the container build instead.
+- NixOS modules assert what a whole system needs, such as a root file system and a boot loader. The host passes on only the assertions and warnings of networking modules and of your `config`.
 
 `networking.resolvconf.enable` defaults to `false`, since a harvested script that ran resolvconf would rewrite the host's `/etc/resolv.conf`.
 
@@ -162,7 +167,7 @@ A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, â€
 
 2. **Harvested units get the `netns-vpn-` prefix.** `network-addresses-eth1.service` becomes `netns-vpn-network-addresses-eth1.service`, and `wireguard-wg0.target` becomes `netns-vpn-wireguard-wg0.target`.
 
-3. **Interface device units are dropped.** `boot.isContainer` removes most of them upstream, and the rest are filtered out. On the host, `sys-subsystem-net-devices-tun0.device` is the host's `tun0`. If a VPN client on the host had a `tun0`, a namespace `tun0-netdev` that's `wantedBy` it would start, along with the namespace, whenever that client connected.
+3. **Interface device units are replaced or dropped.** On the host, `sys-subsystem-net-devices-tun0.device` is the host's `tun0`. If a VPN client on the host had a `tun0`, a namespace `tun0-netdev` that's `wantedBy` it would start, along with the namespace, whenever that client connected. So a device unit in `wantedBy` becomes `netns-vpn-network.target`, as upstream does in a container, and a device unit in any other dependency is dropped. So is `dev-net-tun.device`, which tun/tap units wait for on a host.
 
 4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's.
 

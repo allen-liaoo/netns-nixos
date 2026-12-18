@@ -1,7 +1,7 @@
 # Interfaces created in or moved into a namespace.
 #
-# nic: a moved NIC (eth1) and a veth to the host, whose host end has an
-# address (`interface`), with the nftables firewall.
+# nic: a moved NIC (eth1) with a VLAN over it (vl7), and a veth to the host,
+# whose host end has an address (`interface`), with the nftables firewall.
 # ipt: a veth to the host, whose namespace end has an address, with the
 # iptables firewall.
 # cross: a veth between nic and ipt, whose ends share a name (`name`).
@@ -22,7 +22,13 @@ in
     };
     networking.namespaces.nic = {
       interfaces = [ "eth1" ];
-      config.networking.interfaces.eth1 = addr "192.0.2.2" 24;
+      config.networking = {
+        interfaces.eth1 = addr "192.0.2.2" 24;
+        vlans.vl7 = {
+          id = 7;
+          interface = "eth1";
+        };
+      };
     };
     networking.namespaces.ipt.config.networking.nftables.enable = false;
     networking.namespaces.off.enable = false;
@@ -128,22 +134,88 @@ in
         expected = [ ];
       };
 
-      # Upstream makes a tun/tap's netdev unit wantedBy the interface's
+      # Upstream ties each unit to the device unit of every interface it's
+      # built on, and makes netdev units (tun0's here) wantedBy their own
       # device unit. On the host, that's the device of a host interface with
       # the same name, whose appearance would start the namespace's unit.
-      # Harvested units keep no such dependency.
-      testHarvestedUnitsHaveNoNetDevices = {
-        expr = lib.filter (lib.hasPrefix "sys-subsystem-net-devices-") (
-          lib.concatMap (o: cfg.systemd.services.netns-tt-tun0-netdev.${o}) [
-            "wantedBy"
-            "wants"
-            "after"
-            "bindsTo"
-            "requires"
-          ]
+      # tun/tap units also wait for dev-net-tun.device, which only exists
+      # where the host's udev tags it. No harvested unit keeps either.
+      testHarvestedUnitsHaveNoHostDevices = {
+        expr = lib.filter (u: lib.hasPrefix "sys-subsystem-net-devices-" u || u == "dev-net-tun.device") (
+          lib.concatMap
+            (
+              ns:
+              lib.concatMap (
+                u:
+                lib.concatMap (o: cfg.systemd.services."netns-${ns}-${u}".${o}) [
+                  "wantedBy"
+                  "wants"
+                  "after"
+                  "bindsTo"
+                  "requires"
+                  "partOf"
+                  "requisite"
+                ]
+              ) (lib.attrNames cfg.networking.namespaces.${ns}.harvested)
+            )
+            [
+              "tt"
+              "nic"
+              "ipt"
+            ]
         );
         expected = [ ];
       };
+
+      # The nested evaluation isn't a container, so upstream ties units to the
+      # devices of the interfaces they're built on: eth1's address unit is
+      # bound to and wanted by eth1's device, vl7 (a VLAN over eth1) is bound
+      # to it, and tun0's netdev unit to /dev/net/tun. On the host, a device
+      # in wantedBy becomes the namespace's network target, as upstream does
+      # in a container, so the address unit still starts; a device in any
+      # other list is dropped. (eth1's address unit is also bound to its move
+      # unit, and every unit to its anchor.)
+      testDeviceDependenciesAreTranslated =
+        let
+          nested = ns: u: cfg.networking.namespaces.${ns}.eval.config.systemd.services.${u};
+          host = ns: u: cfg.systemd.services."netns-${ns}-${u}";
+          eth1 = "sys-subsystem-net-devices-eth1.device";
+        in
+        {
+          expr = {
+            nested = {
+              addressWantedBy = lib.elem eth1 (nested "nic" "network-addresses-eth1").wantedBy;
+              addressBindsTo = lib.elem eth1 (nested "nic" "network-addresses-eth1").bindsTo;
+              vlanBindsTo = lib.elem eth1 (nested "nic" "vl7-netdev").bindsTo;
+              tunBindsTo = lib.elem "dev-net-tun.device" (nested "tt" "tun0-netdev").bindsTo;
+            };
+            host = {
+              addressWantedBy = (host "nic" "network-addresses-eth1").wantedBy;
+              addressBindsTo = (host "nic" "network-addresses-eth1").bindsTo;
+              vlanBindsTo = (host "nic" "vl7-netdev").bindsTo;
+              vlanWantedBy = (host "nic" "vl7-netdev").wantedBy;
+              tunBindsTo = (host "tt" "tun0-netdev").bindsTo;
+            };
+          };
+          expected = {
+            nested = {
+              addressWantedBy = true;
+              addressBindsTo = true;
+              vlanBindsTo = true;
+              tunBindsTo = true;
+            };
+            host = {
+              addressWantedBy = [ "netns-nic-network.target" ];
+              addressBindsTo = [
+                "netns@nic.service"
+                "netns-nic-move-eth1.service"
+              ];
+              vlanBindsTo = [ "netns@nic.service" ];
+              vlanWantedBy = [ "netns-nic-network.target" ];
+              tunBindsTo = [ "netns@tt.service" ];
+            };
+          };
+        };
 
       # They come up after the namespace's pre-network units (i.e. the
       # firewall), whichever backend loads it, so they never exist without

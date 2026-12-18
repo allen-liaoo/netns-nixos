@@ -29,6 +29,11 @@ in
           # Share the host's package set: no second nixpkgs evaluation, and
           # harvested units reference the same store paths as the host.
           nixpkgs.pkgs = pkgs;
+          # Only dhcpcd differs (see dhcpcdWithoutUdev). Modules get
+          # nixpkgs.pkgs through `appendOverlays`, which returns the original
+          # package set, so the change goes on the `pkgs` module argument
+          # itself; the nixpkgs module sets that at default priority.
+          _module.args.pkgs = lib.mkForce (nestedBase.dhcpcdWithoutUdev pkgs); # prefer override because overlay is innefficient
           system.stateVersion = hostConfig.system.stateVersion;
           networking.hostName = lib.mkDefault hostConfig.networking.hostName;
         }

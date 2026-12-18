@@ -8,9 +8,16 @@
 { lib }:
 {
   required = {
-    # The scripted backend then skips udev .device dependencies, which never
-    # appear for interfaces inside a namespace (udev only sees root).
-    boot.isContainer = true;
+    # The old implementation used to set this to true. With boot.isContainer, 
+    # upstream's scripted backend leaves out the device dependency 
+    # (sys-subsystem-net-devices-<if>.device)
+    # of every unit built on an interface NixOS doesn't create, such as a
+    # veth end or a moved NIC. That dependency is the only record of which
+    # unit uses which interface; lib/units.nix (mapDeps) translates it. The
+    # other effects of isContainer are handled where they matter: dhcpcd's
+    # package (dhcpcdWithoutUdev below), and whole-system assertions, which
+    # the host doesn't pass on (namespace.nix).
+    boot.isContainer = false;
     # resolvconf would write the host's /etc/resolv.conf.
     networking.resolvconf.enable = lib.mkDefault false;
     # devconf_inherit_init_net=0: a new namespace copies root's IPv4
@@ -27,4 +34,8 @@
     networking.useDHCP = lib.mkDefault false;
     networking.nftables.enable = lib.mkDefault true;
   };
+
+  # `pkgs` with dhcpcd built without udev support, for the nested
+  # evaluation's `pkgs` module argument. 
+  dhcpcdWithoutUdev = pkgs: pkgs // { dhcpcd = pkgs.dhcpcd.override { withUdev = false; }; };
 }
