@@ -183,7 +183,7 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 | `netns-vpn-sysctl.service` | Applies the nested evaluation's `net.*` sysctls, before any interface exists | `systemd-sysctl.service`, which only writes root's |
 | `veth-vpn.service` | Creates the veth pair `networking.veths.vpn`, `ve-vpn` in the namespace and `ve-vpn-host` on the host. A pair between two namespaces is bound to both | nothing |
 | `netns-vpn-move-eth1.service` | Moves `eth1` into the namespace, and back when it stops | the kernel and udev: a NIC appears when it's found |
-| `netns-vpn-sysctl-links.service` | Applies per-interface sysctls (`net.ipv4.conf.<if>.*`) once the interfaces exist | a udev rule that applies them when an interface appears |
+| `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
 | `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
 
@@ -202,7 +202,8 @@ flowchart TD
   pre(["netns-vpn-pre.target"])
   addrVeth["netns-vpn-network-addresses-ve-vpn"]
   addrEth["netns-vpn-network-addresses-eth1"]
-  links["netns-vpn-sysctl-links"]
+  linksVeth["netns-vpn-sysctl-ve-vpn"]
+  linksEth["netns-vpn-sysctl-eth1"]
   net(["netns-vpn-network.target"])
   nsncd["netns-vpn-nsncd"]
   online(["netns-vpn-online.target"])
@@ -213,17 +214,17 @@ flowchart TD
   fw --> veth & move
   dev --> move
   veth & move --> pre
-  pre --> addrVeth & addrEth & links
-  veth --> addrVeth
-  move --> addrEth
-  addrVeth & addrEth & links --> net
+  pre --> addrVeth & addrEth & linksVeth & linksEth
+  veth --> addrVeth & linksVeth
+  move --> addrEth & linksEth
+  addrVeth & addrEth & linksVeth & linksEth --> net
   net --> online
   nsncd --> online
   online --> svc
   fw -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
-  class ns,sysctl,veth,move,pre,links,net,nsncd,online added
+  class ns,sysctl,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
 ```
 
 The renamed targets carry most of this, but two edges upstream gets from udev have to be added.
@@ -235,6 +236,8 @@ The renamed targets carry most of this, but two edges upstream gets from udev ha
 - It's part of the creator unit (`PartOf=`), so it stops and restarts with it.
 - It's wanted by the creator unit, so it starts again when the creator unit starts.
 - It starts only if the creator unit is already active or starting, and never starts the creator unit itself (`Requisite=` with `After=`). Otherwise, starting a bridge over veths to two other namespaces would start the second namespace's veth, and with it that namespace. For the same reason, it also starts only while `netns-vpn-pre.target` is active or starting: a veth unit starts when either of its namespaces starts, and its units on the other end mustn't come up before that namespace has loaded its firewall.
+
+On a host, udev also applies an interface's sysctls (`net.ipv4.conf.<if>.*`) whenever the interface appears. In a namespace, each interface's sysctls get a unit of their own, such as `netns-vpn-sysctl-ve-vpn`, which follows the interface in the same three ways.
 
 A unit built on an interface that NixOS creates inside the namespace, such as a VLAN over a bridge, follows the unit that creates that interface in a similar way. Upstream binds the VLAN's unit to the bridge's unit, `br0-netdev`, so the VLAN stops with the bridge. The module also makes the bridge's unit want the VLAN's, so the VLAN starts again with the bridge.
 

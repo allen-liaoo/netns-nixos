@@ -57,7 +57,7 @@ For a namespace `<ns>`:
 | `netns-<ns>-move-<nic>.service` | Moves a root interface listed in `interfaces` in, after the namespace's firewall is loaded, and back to root when stopped |
 | `netns-<ns>-pre.target` | The namespace's `network-pre.target`: reached when its interfaces exist; addressing starts after it |
 | `netns-<ns>-<service>.service`, `netns-<ns>-<target>.target` | Harvested upstream services (`nftables`, `network-addresses-*`, …) and targets (`wireguard-<if>`, …) |
-| `netns-<ns>-sysctl-links.service` | Per-interface `net.ipv{4,6}.conf.<if>.*` sysctls, applied after interfaces exist |
+| `netns-<ns>-sysctl-<if>.service` | Interface `<if>`'s `net.ipv{4,6}.conf.<if>.*` sysctls, applied whenever it's created: it follows the interface's creator unit, or the `<if>-netdev` unit NixOS creates it with |
 | `netns-<ns>-network.target` | The namespace's `network.target` |
 | `netns-<ns>-nsncd.service` | A per-namespace nsncd, only when the host uses nsncd |
 | `netns-<ns>-online.target` | The namespace's `network-online.target`; consumers order after it |
