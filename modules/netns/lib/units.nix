@@ -1,6 +1,9 @@
 # How a namespace's units are named on the host, and how the nested
 # evaluation's units are rebuilt there. Plain functions, not a module.
 { lib }:
+let
+  veths = import ./veths.nix { inherit lib; };
+in
 rec {
   # The declared namespaces that are enabled.
   enabledNamespaces = namespaces: lib.filterAttrs (_: ns: builtins.seq ns.name ns.enable) namespaces;
@@ -27,6 +30,37 @@ rec {
   # Not netns-*: a pair isn't in one namespace, and netns-<x>-* would collide
   # with the units of a namespace named <x>.
   vethUnit = pair: "veth-${pair}";
+
+  # Interface name -> the name of the device unit systemd gives it when udev
+  # reports it, as upstream's units name it.
+  netDevice = utils: i: "sys-subsystem-net-devices-${utils.escapeSystemdPath i}.device";
+
+  # Input: `utils` and the host's `config`, namespace `n` and its options
+  # `ns`. Output: the creator units of the interfaces this module puts in n,
+  # as { "<device unit>" = "<creator unit>.service"; }.
+  interfaceCreators =
+    utils: config: n: ns:
+    let
+      creator = i: u: lib.nameValuePair (netDevice utils i) "${u}.service";
+    in
+    lib.listToAttrs (
+      # Veth ends in n.
+      map (e: creator e.name (vethUnit e.pair)) (veths.endsIn config n)
+      # Interfaces moved into n.
+      ++ map (nic: creator nic (moveUnit n nic)) ns.interfaces
+      # Host WireGuard with interfaceNamespace = n (wireguard.nix).
+      ++ lib.mapAttrsToList (i: _: creator i "wireguard-${i}") (
+        lib.filterAttrs (_: w: w.interfaceNamespace == n) config.networking.wireguard.interfaces
+      )
+      # WireGuard in n's config, when its unit is harvested (not with
+      # networking.wireguard.useNetworkd). Upstream's deviceDependency
+      # doesn't know WireGuard interfaces, so units on one name its device.
+      ++ lib.pipe ns.eval.config.networking.wireguard.interfaces [
+        lib.attrNames
+        (lib.filter (i: ns.harvested ? "wireguard-${i}"))
+        (map (i: creator i "netns-${n}-wireguard-${i}"))
+      ]
+    );
 
   preTarget = n: "netns-${n}-pre.target";
   networkTarget = n: "netns-${n}-network.target";
