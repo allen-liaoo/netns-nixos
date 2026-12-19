@@ -313,11 +313,7 @@ in
                 "netns-nic-networking-scripted.target"
                 move
               ];
-              # The moved special case, until it's removed.
-              bindsTo = [
-                "netns@nic.service"
-                move
-              ];
+              bindsTo = [ "netns@nic.service" ];
               after = [
                 move
                 pre

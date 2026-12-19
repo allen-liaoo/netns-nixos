@@ -291,10 +291,6 @@ rec {
         // lib.genAttrs depOptions deps
         // (
           let
-            # Moved NICs: the address unit is bound to the move unit, in place
-            # of the NIC's device unit, which mapDeps drops.
-            nic = lib.removePrefix "network-addresses-" u;
-            moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
             # The harvested services it's bound to (a VLAN over br0 to
             # br0-netdev). Upstream binds to them without wanting them.
             boundHarvested = lib.filter (
@@ -302,8 +298,8 @@ rec {
             ) svc.bindsTo;
           in
           {
-            after = lib.unique (deps "after" ++ [ (anchor n) ] ++ moved ++ follow);
-            bindsTo = deps "bindsTo" ++ [ (anchor n) ] ++ moved;
+            after = lib.unique (deps "after" ++ [ (anchor n) ] ++ follow);
+            bindsTo = deps "bindsTo" ++ [ (anchor n) ];
             # Upstream's install lists, mapped. A unit that starts with the
             # namespace is also started by its creator units and by the
             # harvested services it's bound to, since partOf/bindsTo already

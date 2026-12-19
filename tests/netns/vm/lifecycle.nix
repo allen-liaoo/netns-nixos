@@ -4,6 +4,8 @@
 #     without restarting the namespace or the services attached to it;
 #   - requireFirewall: an attached service stops with the firewall and
 #     doesn't start without it, unless requireFirewall = false (loose);
+#   - move unit: when it stops, eth1 returns to the host, and when it starts
+#     again, eth1 is back in the namespace with its address;
 #   - stop: attached and harvested services stop, the veth goes away and the
 #     moved NIC returns to the host, even while a stray process keeps the
 #     namespace alive;
@@ -155,6 +157,13 @@ pkgs.testers.runNixOSTest {
           machine.succeed("systemctl stop netns-loose-nftables.service")
           assert state("loose-probe.service") == "active", "loose-probe stopped with the firewall"
           machine.succeed("systemctl start netns-loose-nftables.service")
+
+      with subtest("move unit: eth1 returns, then comes back with its address"):
+          machine.succeed("systemctl stop netns-lc-move-eth1.service")
+          assert state("netns-lc-network-addresses-eth1.service") == "inactive", "eth1's address unit kept running"
+          machine.succeed("ip link show eth1")
+          machine.succeed("systemctl start netns-lc-move-eth1.service")
+          namespace_up(8081)
 
       with subtest("stop: services stop and eth1 returns, despite a stray process"):
           machine.succeed("systemd-run --unit=stray ${ip} netns exec lc ${sleep} infinity")
