@@ -6,12 +6,14 @@
   lib,
   pkgs,
   modulesPath,
+  utils,
   ...
 }:
 let
   units = import ./lib/units.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
+  harvest = import ./lib/harvest.nix { inherit lib; };
   inherit (units) anchor preTarget networkTarget onlineTarget;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
@@ -38,11 +40,14 @@ let
 in
 {
   config = lib.mkIf (enabled != { }) {
-    # Nested-evaluation assertions and warnings surface on the host.
+    # The nested evaluation's assertions and warnings surface on the host,
+    # except those of non-networking NixOS modules (harvest.passedOnDefs).
     assertions = lib.concatLists (
       lib.mapAttrsToList (
         n: ns:
-        map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) ns.eval.config.assertions
+        map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) (
+          harvest.passedOnDefs modulesPath ns.eval.options.assertions
+        )
         ++ [
           # The networkd backend generates no services to harvest, only
           # config for a systemd-networkd that can't run in the namespace,
@@ -57,7 +62,9 @@ in
     warnings = lib.concatLists (
       lib.mapAttrsToList (
         n: ns:
-        map (w: "networking.namespaces.${n}.config: ${w}") ns.eval.config.warnings
+        map (w: "networking.namespaces.${n}.config: ${w}") (
+          harvest.passedOnDefs modulesPath ns.eval.options.warnings
+        )
         ++ ns.unsupported
         ++ lib.optional (dropped ns != [ ]) (
           "networking.namespaces.${n}.config: these services don't run in the namespace: "
@@ -103,7 +110,7 @@ in
       ]
       ++ lib.mapAttrsToList (
         n: ns:
-        units.harvestedServices (units.useNsncd config) n ns
+        units.harvestedServices (units.useNsncd config) (units.interfaceCreators utils config n ns) n ns
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";

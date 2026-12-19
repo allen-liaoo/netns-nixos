@@ -1,30 +1,81 @@
 # Interfaces created in or moved into a namespace.
 #
-# nic: a moved NIC (eth1) and a veth to the host, whose host end has an
-# address (`interface`), with the nftables firewall.
+# nic: a moved NIC (eth1) with a VLAN over it (vl7), a bridge (br0) over
+# veth ends of `same` and `cross` with a VLAN over it (vl9), a harvested
+# unit started only on demand (manual-br0) built on br0 and ve-s1, and a veth
+# to the host, whose host end has
+# an address (`interface`), with the nftables firewall.
 # ipt: a veth to the host, whose namespace end has an address, with the
 # iptables firewall.
 # cross: a veth between nic and ipt, whose ends share a name (`name`).
 # same: a veth with both ends in nic.
 # off: a disabled namespace, with a veth to the host.
 # tt: a tun interface (virtual), whose upstream netdev unit names a device
-# unit.
+# unit, and an interface no unit creates (ext0), with an address.
+# wg: a WireGuard interface in its config (wg1), and a host WireGuard
+# interface moved in with interfaceNamespace (wg2), each with an address.
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
+  units = import ../../../modules/netns/lib/units.nix { inherit lib; };
   invalidIfname = "isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
 in
 {
   module = {
-    networking.namespaces.tt.config.networking.interfaces.tun0 = {
-      virtual = true;
-      virtualType = "tun";
+    networking.namespaces.tt.config.networking.interfaces = {
+      tun0 = {
+        virtual = true;
+        virtualType = "tun";
+      };
+      ext0 = addr "198.51.100.1" 24;
     };
     networking.namespaces.nic = {
       interfaces = [ "eth1" ];
-      config.networking.interfaces.eth1 = addr "192.0.2.2" 24;
+      extraHarvest = [ "manual-.*" ];
+      config.systemd.services.manual-br0 = {
+        script = "true";
+        bindsTo = [
+          "br0-netdev.service"
+          "sys-subsystem-net-devices-ve\\x2ds1.device"
+        ];
+        after = [
+          "br0-netdev.service"
+          "sys-subsystem-net-devices-ve\\x2ds1.device"
+        ];
+      };
+      config.networking = {
+        interfaces.eth1 = addr "192.0.2.2" 24;
+        vlans.vl7 = {
+          id = 7;
+          interface = "eth1";
+        };
+        bridges.br0.interfaces = [
+          "ve-s1"
+          "ve-cross"
+        ];
+        vlans.vl9 = {
+          id = 9;
+          interface = "br0";
+        };
+      };
     };
     networking.namespaces.ipt.config.networking.nftables.enable = false;
+    networking.namespaces.wg.config.networking = {
+      wireguard.interfaces.wg1 = {
+        ips = [ "10.64.1.2/32" ];
+        privateKeyFile = "/run/keys/wg1";
+      };
+      interfaces.wg1 = addr "10.65.1.2" 24;
+      interfaces.wg2 = addr "10.65.2.2" 24;
+    };
+    networking.wireguard.interfaces.wg2 = {
+      # Not wireguard: a host that loads the wireguard module would silence
+      # the warning warnings.nix tests for.
+      type = "amneziawg";
+      interfaceNamespace = "wg";
+      ips = [ "10.64.2.2/32" ];
+      privateKeyFile = "/run/keys/wg2";
+    };
     networking.namespaces.off.enable = false;
     networking.veths = {
       nic = {
@@ -128,22 +179,326 @@ in
         expected = [ ];
       };
 
-      # Upstream makes a tun/tap's netdev unit wantedBy the interface's
+      # Upstream ties each unit to the device unit of every interface it's
+      # built on, and makes netdev units (tun0's here) wantedBy their own
       # device unit. On the host, that's the device of a host interface with
       # the same name, whose appearance would start the namespace's unit.
-      # Harvested units keep no such dependency.
-      testHarvestedUnitsHaveNoNetDevices = {
-        expr = lib.filter (lib.hasPrefix "sys-subsystem-net-devices-") (
-          lib.concatMap (o: cfg.systemd.services.netns-tt-tun0-netdev.${o}) [
-            "wantedBy"
-            "wants"
-            "after"
-            "bindsTo"
-            "requires"
-          ]
+      # tun/tap units also wait for dev-net-tun.device, which only exists
+      # where the host's udev tags it. No harvested unit keeps either.
+      testHarvestedUnitsHaveNoHostDevices = {
+        expr = lib.filter (u: lib.hasPrefix "sys-subsystem-net-devices-" u || u == "dev-net-tun.device") (
+          lib.concatMap
+            (
+              ns:
+              lib.concatMap (
+                u:
+                lib.concatMap (o: cfg.systemd.services."netns-${ns}-${u}".${o}) [
+                  "wantedBy"
+                  "wants"
+                  "after"
+                  "bindsTo"
+                  "requires"
+                  "partOf"
+                  "requisite"
+                ]
+              ) (lib.attrNames cfg.networking.namespaces.${ns}.harvested)
+            )
+            [
+              "tt"
+              "nic"
+              "ipt"
+            ]
         );
         expected = [ ];
       };
+
+      # The nested evaluation isn't a container, so upstream ties units to the
+      # devices of the interfaces they're built on: eth1's address unit is
+      # bound to and wanted by eth1's device, vl7 (a VLAN over eth1) and br0
+      # are bound to their members' devices, and tun0's netdev unit to
+      # /dev/net/tun. On the host, a device without a creator unit becomes
+      # the namespace's network target in wantedBy (ext0's address unit), as
+      # upstream does in a container, and is dropped from other lists.
+      testDeviceDependenciesAreTranslated =
+        let
+          nested = ns: u: cfg.networking.namespaces.${ns}.eval.config.systemd.services.${u};
+          host = ns: u: cfg.systemd.services."netns-${ns}-${u}";
+          eth1 = "sys-subsystem-net-devices-eth1.device";
+          ext0 = "sys-subsystem-net-devices-ext0.device";
+        in
+        {
+          expr = {
+            nested = {
+              addressWantedBy = lib.elem eth1 (nested "nic" "network-addresses-eth1").wantedBy;
+              addressBindsTo = lib.elem eth1 (nested "nic" "network-addresses-eth1").bindsTo;
+              vlanBindsTo = lib.elem eth1 (nested "nic" "vl7-netdev").bindsTo;
+              bridgeBindsTo = lib.elem "sys-subsystem-net-devices-ve\\x2dcross.device" (nested "nic" "br0-netdev").bindsTo;
+              tunBindsTo = lib.elem "dev-net-tun.device" (nested "tt" "tun0-netdev").bindsTo;
+              externalWantedBy = lib.elem ext0 (nested "tt" "network-addresses-ext0").wantedBy;
+            };
+            host = {
+              tunBindsTo = (host "tt" "tun0-netdev").bindsTo;
+              externalWantedBy = (host "tt" "network-addresses-ext0").wantedBy;
+              externalBindsTo = (host "tt" "network-addresses-ext0").bindsTo;
+            };
+          };
+          expected = {
+            nested = {
+              addressWantedBy = true;
+              addressBindsTo = true;
+              vlanBindsTo = true;
+              bridgeBindsTo = true;
+              tunBindsTo = true;
+              externalWantedBy = true;
+            };
+            host = {
+              tunBindsTo = [ "netns@tt.service" ];
+              externalWantedBy = [ "netns-tt-network.target" ];
+              externalBindsTo = [ "netns@tt.service" ];
+            };
+          };
+        };
+
+      # A unit built on an interface with a creator unit (eth1: its move
+      # unit; ve-s1, ve-s2, ve-cross: their veth units) follows the creator
+      # unit in place of the device: it starts again when the creator unit
+      # does (wantedBy), never starts it or a namespace that isn't being
+      # brought up (requisite + after, with the pre target), and stops with
+      # it (partOf). Not bindsTo: starting br0 would start the other end's
+      # namespace. Address units stay wanted by the network target too, so
+      # it waits for them at bring-up.
+      testUnitsFollowCreatorUnits =
+        let
+          pre = "netns-nic-pre.target";
+          move = "netns-nic-move-eth1.service";
+          sorted = lib.sort lib.lessThan;
+          # The unit's dependency lists, sorted; `after` only for the creator
+          # units and the pre target.
+          deps =
+            u: creators:
+            let
+              s = cfg.systemd.services."netns-nic-${u}";
+            in
+            lib.mapAttrs (_: sorted) {
+              inherit (s)
+                wantedBy
+                requisite
+                partOf
+                bindsTo
+                ;
+              after = lib.filter (x: lib.elem x (creators ++ [ pre ])) s.after;
+            };
+        in
+        {
+          expr = {
+            movedAddress = deps "network-addresses-eth1" [ move ];
+            vethAddress = deps "network-addresses-ve-s2" [ "veth-same.service" ];
+            vlan = deps "vl7-netdev" [ move ];
+            bridge = deps "br0-netdev" [
+              "veth-same.service"
+              "veth-cross.service"
+            ];
+          };
+          expected = lib.mapAttrs (_: lib.mapAttrs (_: sorted)) {
+            movedAddress = {
+              wantedBy = [
+                "netns-nic-network.target"
+                move
+              ];
+              requisite = [
+                move
+                pre
+              ];
+              partOf = [
+                "netns-nic-networking-scripted.target"
+                move
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                move
+                pre
+              ];
+            };
+            vethAddress = {
+              wantedBy = [
+                "netns-nic-network.target"
+                "veth-same.service"
+              ];
+              requisite = [
+                "veth-same.service"
+                pre
+              ];
+              partOf = [
+                "netns-nic-networking-scripted.target"
+                "veth-same.service"
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                "veth-same.service"
+                pre
+              ];
+            };
+            vlan = {
+              wantedBy = [
+                "netns-nic-network.target"
+                move
+              ];
+              requisite = [
+                move
+                pre
+              ];
+              partOf = [
+                "netns-nic-network.target"
+                "netns-nic-networking-scripted.target"
+                move
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                move
+                pre
+              ];
+            };
+            bridge = {
+              wantedBy = [
+                "netns-nic-network.target"
+                "veth-same.service"
+                "veth-cross.service"
+              ];
+              requisite = [
+                "veth-same.service"
+                "veth-cross.service"
+                pre
+              ];
+              partOf = [
+                "netns-nic-network.target"
+                "netns-nic-networking-scripted.target"
+                "veth-same.service"
+                "veth-cross.service"
+              ];
+              bindsTo = [ "netns@nic.service" ];
+              after = [
+                "veth-same.service"
+                "veth-cross.service"
+                pre
+              ];
+            };
+          };
+        };
+
+      # Upstream binds vl9 (a VLAN over br0) to br0-netdev, but doesn't have
+      # it want vl9: when br0 comes back with a veth end, vl9 wouldn't.
+      testUnitsBoundToHarvestedUnitsAreWantedByThem = {
+        expr = {
+          inherit (cfg.systemd.services.netns-nic-vl9-netdev) bindsTo wantedBy;
+        };
+        expected = {
+          bindsTo = [
+            "netns-nic-br0-netdev.service"
+            "netns@nic.service"
+          ];
+          wantedBy = [
+            "netns-nic-network.target"
+            "netns-nic-br0-netdev.service"
+          ];
+        };
+      };
+
+      # manual-br0 doesn't start with the namespace, so what it's built on
+      # doesn't start it either (no wantedBy). It still stops with its
+      # creator unit and never starts it.
+      testUnitsStartedOnDemandDontFollowStarts = {
+        expr = {
+          inherit (cfg.systemd.services.netns-nic-manual-br0)
+            wantedBy
+            requisite
+            partOf
+            bindsTo
+            ;
+        };
+        expected = {
+          wantedBy = [ ];
+          requisite = [
+            "veth-same.service"
+            "netns-nic-pre.target"
+          ];
+          partOf = [ "veth-same.service" ];
+          bindsTo = [
+            "netns-nic-br0-netdev.service"
+            "netns@nic.service"
+          ];
+        };
+      };
+
+      # Every upstream unit starts with the namespace, so each is started
+      # again by what it's built on.
+      testUpstreamUnitsStartWithNamespace = {
+        expr = lib.concatMap (
+          n:
+          let
+            ns = cfg.networking.namespaces.${n};
+            started = units.unitsFollowingNamespaceStart ns;
+          in
+          map (u: "${n}: ${u}") (
+            lib.filter (u: !(started ? "${u}.service")) (lib.attrNames (removeAttrs ns.harvested [ "manual-br0" ]))
+          )
+        ) [
+          "tt"
+          "nic"
+          "ipt"
+          "wg"
+        ];
+        expected = [ ];
+      };
+
+      # WireGuard interfaces have creator units too: the harvested
+      # wireguard-wg1 for one in the namespace's config, and the host's
+      # wireguard-wg2 for one moved in with interfaceNamespace. Restarting
+      # either deletes and recreates the interface.
+      testWireGuardAddressUnitsFollowTheirInterface =
+        let
+          follows = u: creator: {
+            inherit (cfg.systemd.services."netns-wg-network-addresses-${u}") wantedBy requisite partOf;
+            after = lib.filter (x: x == creator) cfg.systemd.services."netns-wg-network-addresses-${u}".after;
+          };
+        in
+        {
+          expr = {
+            inConfig = follows "wg1" "netns-wg-wireguard-wg1.service";
+            moved = follows "wg2" "wireguard-wg2.service";
+          };
+          expected = {
+            inConfig = {
+              wantedBy = [
+                "netns-wg-network.target"
+                "netns-wg-wireguard-wg1.service"
+              ];
+              requisite = [
+                "netns-wg-wireguard-wg1.service"
+                "netns-wg-pre.target"
+              ];
+              partOf = [
+                "netns-wg-networking-scripted.target"
+                "netns-wg-wireguard-wg1.service"
+              ];
+              after = [ "netns-wg-wireguard-wg1.service" ];
+            };
+            moved = {
+              wantedBy = [
+                "netns-wg-network.target"
+                "wireguard-wg2.service"
+              ];
+              requisite = [
+                "wireguard-wg2.service"
+                "netns-wg-pre.target"
+              ];
+              partOf = [
+                "netns-wg-networking-scripted.target"
+                "wireguard-wg2.service"
+              ];
+              after = [ "wireguard-wg2.service" ];
+            };
+          };
+        };
 
       # They come up after the namespace's pre-network units (i.e. the
       # firewall), whichever backend loads it, so they never exist without

@@ -4,6 +4,7 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
@@ -26,14 +27,68 @@ let
     lib.filterAttrs (k: v: lib.hasPrefix "net." k && v != null) ns.eval.config.boot.kernel.sysctl
     // ns.sysctl;
 
-  # net.ipv{4,6}.conf.<if>.* needs the interface; root re-applies these from a
-  # udev rule, which never fires inside a namespace.
-  isLinkKey =
+  # Sysctl key -> the interface it's for, or null for a key that isn't
+  # per-interface. net.ipv{4,6}.conf.<if>.* needs the interface; root
+  # re-applies these from a udev rule, which never fires inside a namespace.
+  # sysctl writes "." in an interface name as "/" (eth0.7: conf.eth0/7).
+  linkInterface =
     k:
     let
       m = builtins.match "net\\.ipv[46]\\.conf\\.([^.]+)\\..*" k;
     in
-    m != null && !(lib.elem (lib.head m) [ "all" "default" ]);
+    if m == null || lib.elem (lib.head m) [ "all" "default" ] then
+      null
+    else
+      lib.replaceStrings [ "/" ] [ "." ] (lib.head m);
+
+  # Input: a namespace's options. Output: its per-interface keys, by
+  # interface, as { "<if>" = { "<key>" = <value>; }; }.
+  linkKeysByInterface =
+    ns:
+    lib.pipe (nsSysctl ns) [
+      (lib.filterAttrs (k: _: linkInterface k != null))
+      (lib.mapAttrsToList (k: v: { ${linkInterface k}.${k} = v; }))
+      (lib.foldl' lib.recursiveUpdate { })
+    ];
+
+  # Input: namespace `n`, its options `ns`, and an interface `i` in it.
+  # Output: dependency lists that make a unit built on `i` follow it, the
+  # way harvested units follow their interfaces (lib/units.nix,
+  # harvestedServices).
+  followInterface =
+    n: ns: i:
+    let
+      creator = (units.interfaceCreators utils config n ns).${units.netDevice utils i} or null;
+      netdev = "${i}-netdev";
+    in
+    if creator != null then
+      # i has a creator unit: as the device rule.
+      {
+        wantedBy = [ creator ];
+        partOf = [ creator ];
+        requisite = [
+          creator
+          (preTarget n)
+        ];
+        after = [
+          creator
+          (preTarget n)
+        ];
+      }
+    else if ns.harvested ? ${netdev} then
+      # NixOS creates i, with the unit upstream names <if>-netdev: as a unit
+      # bound to a harvested unit.
+      let
+        u = "netns-${n}-${netdev}.service";
+      in
+      {
+        bindsTo = [ u ];
+        after = [ u ];
+        wantedBy = [ u ];
+      }
+    else
+      # Nothing known creates i (local commands): applied once.
+      { };
 
   sysctlUnit =
     n: suffix: attrs: extra:
@@ -59,19 +114,34 @@ in
 {
   config = lib.mkIf (enabled != { }) {
     systemd.services = lib.mkMerge (
-      lib.mapAttrsToList (n: ns: {
-        # Global sysctls, before any interface appears.
-        "netns-${n}-sysctl" = sysctlUnit n "global" (lib.filterAttrs (k: _: !isLinkKey k) (nsSysctl ns)) {
-          before = [ (preTarget n) ];
-          wantedBy = [ (preTarget n) ];
-        };
-        # Per-interface sysctls, once the interfaces exist.
-        "netns-${n}-sysctl-links" = sysctlUnit n "links" (lib.filterAttrs (k: _: isLinkKey k) (nsSysctl ns)) {
-          after = [ (preTarget n) ];
-          before = [ (networkTarget n) ];
-          wantedBy = [ (networkTarget n) ];
-        };
-      }) enabled
+      lib.mapAttrsToList (
+        n: ns:
+        {
+          # Global sysctls, before any interface appears.
+          "netns-${n}-sysctl" =
+            sysctlUnit n "global" (lib.filterAttrs (k: _: linkInterface k == null) (nsSysctl ns))
+              {
+                before = [ (preTarget n) ];
+                wantedBy = [ (preTarget n) ];
+              };
+        }
+        # Each interface's sysctls, whenever the interface is created.
+        // lib.mapAttrs' (
+          i: keys:
+          lib.nameValuePair "netns-${n}-sysctl-${i}" (
+            sysctlUnit n i keys (
+              lib.mkMerge [
+                {
+                  after = [ (preTarget n) ];
+                  before = [ (networkTarget n) ];
+                  wantedBy = [ (networkTarget n) ];
+                }
+                (followInterface n ns i)
+              ]
+            )
+          )
+        ) (linkKeysByInterface ns)
+      ) enabled
     );
   };
 }

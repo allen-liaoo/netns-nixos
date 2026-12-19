@@ -11,6 +11,9 @@
 #   - wg-b is declared on the host with interfaceNamespace = "b": its UDP
 #     socket stays on the host and the interface is moved into b.
 # The encrypted traffic therefore crosses from a namespace to the host.
+# Each interface also has an address from networking.interfaces, set by an
+# address unit rather than WireGuard's own unit, which must come back when
+# the WireGuard unit restarts and recreates the interface.
 {
   pkgs,
   module,
@@ -48,6 +51,12 @@ pkgs.testers.runNixOSTest {
               prefixLength = 30;
             }
           ];
+          networking.interfaces.wg-a.ipv4.addresses = [
+            {
+              address = "10.101.0.1";
+              prefixLength = 24;
+            }
+          ];
           networking.firewall.allowedUDPPorts = [ 51821 ];
           networking.wireguard.interfaces.wg-a = {
             ips = [ "10.100.0.1/24" ];
@@ -64,7 +73,12 @@ pkgs.testers.runNixOSTest {
         };
       };
 
-      networking.namespaces.b = { };
+      networking.namespaces.b.config.networking.interfaces.wg-b.ipv4.addresses = [
+        {
+          address = "10.101.0.2";
+          prefixLength = 24;
+        }
+      ];
       networking.wireguard.interfaces.wg-b = {
         interfaceNamespace = "b";
         ips = [ "10.100.0.2/24" ];
@@ -93,6 +107,10 @@ pkgs.testers.runNixOSTest {
         assert handshake != "0", "wg-b has no handshake"
 
 
+    def has_address(ns: str, dev: str, address: str) -> None:
+        machine.wait_until_succeeds(f"ip -n {ns} -4 addr show dev {dev} | grep -F {address}/24", timeout=60)
+
+
     machine.start()
     for unit in ["netns-a.target", "netns-b.target", "netns-a-wireguard-wg-a.service", "wireguard-wg-b.service"]:
         machine.wait_for_unit(unit)
@@ -110,6 +128,15 @@ pkgs.testers.runNixOSTest {
         assert not udp_listeners(51820, "b"), "wg-b's socket is in b"
 
     with subtest("the tunnel carries traffic between a and b"):
+        tunnel_works()
+        has_address("a", "wg-a", "10.101.0.1")
+        has_address("b", "wg-b", "10.101.0.2")
+
+    with subtest("addresses come back when a WireGuard unit recreates its interface"):
+        machine.succeed("systemctl restart netns-a-wireguard-wg-a.service")
+        has_address("a", "wg-a", "10.101.0.1")
+        machine.succeed("systemctl restart wireguard-wg-b.service")
+        has_address("b", "wg-b", "10.101.0.2")
         tunnel_works()
 
     with subtest("wg-b stops and comes back with b"):

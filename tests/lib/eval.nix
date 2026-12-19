@@ -30,6 +30,7 @@ let
 
   # Helpers the pieces share.
   h = rec {
+    inherit pkgs;
     failedAssertions = cfg: map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions);
     # The failed assertions starting with `prefix`, sorted.
     failedWith =
