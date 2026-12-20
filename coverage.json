@@ -46,7 +46,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 19
+          "seconds": 22
         }
       ],
       "expectation": "works",
@@ -1573,7 +1573,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 66
+          "seconds": 58
         }
       ],
       "expectation": "works",
@@ -1589,7 +1589,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 49
+          "seconds": 45
         }
       ],
       "expectation": "works",
@@ -1621,7 +1621,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 46
+          "seconds": 39
         }
       ],
       "expectation": "works",
@@ -1637,7 +1637,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 66
+          "seconds": 55
         }
       ],
       "expectation": "works",
@@ -1653,7 +1653,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 39
+          "seconds": 34
         }
       ],
       "expectation": "works",
@@ -1669,7 +1669,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 38
+          "seconds": 33
         }
       ],
       "expectation": "works",
@@ -1682,18 +1682,26 @@
       "type": "vm"
     },
     "vm/netns-switch": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 76
+        }
+      ],
       "expectation": "works",
       "files": [
         "tests/netns/vm/switch.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-tuntap": {
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 38
+          "seconds": 31
         }
       ],
       "expectation": "works",
@@ -1706,11 +1714,19 @@
       "type": "vm"
     },
     "vm/netns-veth": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 47
+        }
+      ],
       "expectation": "works",
       "files": [
         "tests/netns/vm/veth.nix"
       ],
+      "outcome": "passed",
       "repo": "netns-nixos",
+      "suite": "netns",
       "type": "vm"
     },
     "vm/netns-wireguard": {
@@ -8356,9 +8372,9 @@
   },
   "suites": {
     "netns": {
-      "finished": "2026-12-18T07:26:26Z",
+      "finished": "2026-12-20T18:30:30Z",
       "revisions": {
-        "netns-nixos": "264db962f448ea8327b55383548265cb913fea36",
+        "netns-nixos": "d8bb05fe71d9196dbd6762e798c8da218b2b6d2d",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
