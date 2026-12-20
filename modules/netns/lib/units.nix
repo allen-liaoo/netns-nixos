@@ -122,6 +122,47 @@ rec {
   # so it's the namespace's, whether or not it's defined itself.
   isInstanceOfHarvested = ns: u: templateOf u != null && harvestedNames ns ? ${templateOf u};
 
+  # Input: namespace `n` and its options `ns`. Output: for each harvested
+  # service whose scripts name a renamed unit, the names they use (nested
+  # names, with suffix): { "<name>.service" = [ "<unit>" ... ]; }.
+  #
+  # A script reaches a unit by name at runtime (systemctl), and the host's
+  # systemd knows the renamed unit only by its host name, so these names
+  # can't work. Names that aren't renamed keep their host meaning, as in unit
+  # files, so they're left alone. The scripts are the merged script options
+  # and the Exec* settings, as text; names built at runtime can't be seen.
+  scriptReferences =
+    n: ns:
+    let
+      scriptOptions = [
+        "script"
+        "preStart"
+        "postStart"
+        "reload"
+        "preStop"
+        "postStop"
+      ];
+      textsOf =
+        svc:
+        map (o: svc.${o} or "") scriptOptions
+        ++ lib.pipe svc.serviceConfig [
+          (lib.filterAttrs (key: _: lib.hasPrefix "Exec" key))
+          lib.attrValues
+          (lib.concatMap lib.toList)
+          (lib.filter builtins.isString)
+        ];
+      # The words of a text that could be unit names: runs of the characters
+      # unit names are made of.
+      wordsOf = text: lib.filter builtins.isString (builtins.split "[^A-Za-z0-9:_.@\\-]+" text);
+      isRenamed = w: (renamedUnits n ns) ? ${w} || isInstanceOfHarvested ns w;
+    in
+    lib.filterAttrs (_: refs: refs != [ ]) (
+      lib.mapAttrs' (
+        u: svc:
+        lib.nameValuePair "${u}.service" (lib.unique (lib.filter isRenamed (lib.concatMap wordsOf (textsOf svc))))
+      ) ns.harvested
+    );
+
   # Input: namespace `n` and its options `ns`. Output: the harvested units
   # that need a unit file of their own on the host, by nested name with
   # suffix, with their merged definitions. That's every harvested unit

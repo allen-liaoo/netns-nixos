@@ -114,6 +114,15 @@ in
           + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.<n>.extraHarvest."
         )
         ++ map (m: "networking.namespaces.${n}.config: ${m}") (unsupported.advisoriesOf config ns)
+        ++ lib.concatLists (
+          lib.mapAttrsToList (
+            u: refs:
+            map (
+              r:
+              "networking.namespaces.${n}.config: the scripts of ${u} refer to ${r}, so they can't reach the namespace's ${r}. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named ${units.mapUnit n ns r} on the host. To reach it, use that name in the script."
+            ) refs
+          ) (units.scriptReferences n ns)
+        )
       ) enabled
     );
 

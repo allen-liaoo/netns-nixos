@@ -16,9 +16,22 @@
 # dp: a service of the user's own that NixOS makes a drop-in, because a package
 # ships a unit file of that name (built by the eval check, default.nix).
 # dd (bad host): a service of the user's own with overrideStrategy = "asDropin".
+# sc: services of the user's own whose scripts name units: a harvested one
+# (sc-helper), and one that stays the host's (libvirtd).
 { lib, h }:
 {
   module = {
+    networking.namespaces.sc = {
+      extraHarvest = [ "sc-.*" ];
+      config.systemd.services = {
+        sc-helper.script = "true";
+        sc-user = {
+          script = "systemctl restart sc-helper.service";
+          serviceConfig.ExecStartPost = "systemctl reload 'sc-helper.service'";
+        };
+        sc-host.script = "systemctl is-active libvirtd.service";
+      };
+    };
     networking.namespaces.dp = {
       extraHarvest = [ "dp-.*" ];
       config.systemd = {
@@ -275,6 +288,17 @@
         );
         expected = [
           "networking.namespaces.dd.config: dd-dropin.service can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to netns-dd-dd-dropin.service. Run the service on the host with systemd.services.<name>.networkNamespace = \"dd\" instead."
+        ];
+      };
+
+      # A script reaches units by name when it runs, so a script naming a
+      # renamed unit reaches the host's unit of that name, or none. That
+      # warns, once per name. A name that isn't renamed (libvirtd) means
+      # the host's unit, as upstream meant, so it doesn't.
+      testScriptsNamingRenamedUnitsWarn = {
+        expr = lib.filter (lib.hasPrefix "networking.namespaces.sc.config: the scripts") cfg.warnings;
+        expected = [
+          "networking.namespaces.sc.config: the scripts of sc-user.service refer to sc-helper.service, so they can't reach the namespace's sc-helper.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-helper.service on the host. To reach it, use that name in the script."
         ];
       };
 
