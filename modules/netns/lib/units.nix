@@ -258,6 +258,49 @@ rec {
     "upheldBy"
   ];
 
+  # An install-list entry (a unit that starts this one), mapped to a host
+  # name. A name that keeps its host meaning would have a host unit start
+  # the namespace's unit, and with it the namespace, which only the namespace
+  # decides. So the namespace's up target takes its place. For a host boot
+  # target (sysinit.target), that keeps upstream's meaning: start the unit as
+  # the system comes up.
+  mapInstalledIn =
+    n: ns: u:
+    let
+      m = mapUnit n ns u;
+    in
+    if m == u then upTarget n else m;
+
+  # A harvested unit's install list (requiredBy, upheldBy, or a target's
+  # wantedBy), mapped to host names. Device units are dropped, as in mapDeps.
+  mapInstallList =
+    n: ns: list:
+    lib.unique (map (mapInstalledIn n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) list));
+
+  # Input: namespace `n` and its options `ns`. Output: the install-list
+  # entries of harvested units that name a host unit other than a target,
+  # as [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
+  # The namespace has no counterpart for "start with that host service", so
+  # mapInstalledIn starts such a unit with the namespace instead.
+  installedInHostUnits =
+    n: ns:
+    let
+      entriesOf =
+        unit: v:
+        lib.concatMap (
+          option:
+          map (entry: { inherit unit option entry; }) (
+            lib.filter (
+              u: !isNetDevice u && !isTunDevice u && !lib.hasSuffix ".target" u && mapUnit n ns u == u
+            ) v.${option}
+          )
+        ) installLists;
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (u: entriesOf "${u}.service") ns.harvested
+      ++ lib.mapAttrsToList (u: entriesOf "${u}.target") ns.harvestedTargets
+    );
+
   # Input: namespace `n`, its options `ns`, and a harvested unit's merged
   # definition `svc`. Output: its wantedBy, mapped to host names.
   #
@@ -291,7 +334,7 @@ rec {
             (networkTarget n)
           ]
         else
-          [ (mapUnit n ns u) ]
+          [ (mapInstalledIn n ns u) ]
       ) svc.wantedBy
     );
 
@@ -521,8 +564,8 @@ rec {
                 followed ++ map (mapUnit n ns) boundHarvested
               )
             );
-            requiredBy = mapDeps n ns svc.requiredBy;
-            upheldBy = mapDeps n ns svc.upheldBy;
+            requiredBy = mapInstallList n ns svc.requiredBy;
+            upheldBy = mapInstallList n ns svc.upheldBy;
           }
         )
       )
@@ -552,7 +595,7 @@ rec {
           aliases = map (mapUnit n ns) t.aliases;
           inherit (t) overrideStrategy;
         }
-        // lib.genAttrs installLists (o: mapDeps n ns t.${o})
+        // lib.genAttrs installLists (o: mapInstallList n ns t.${o})
       )
     ) ns.harvestedTargets;
 }

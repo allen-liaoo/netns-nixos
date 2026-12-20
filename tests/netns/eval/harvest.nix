@@ -18,9 +18,21 @@
 # dd (bad host): a service of the user's own with overrideStrategy = "asDropin".
 # sc: services of the user's own whose scripts name units: a harvested one
 # (sc-helper), and one that stays the host's (libvirtd).
+# hs: install lists that name host units: the iptables firewall (wantedBy
+# sysinit.target), and a service of the user's own wanted by a host service.
 { lib, h }:
 {
   module = {
+    networking.namespaces.hs = {
+      extraHarvest = [ "hs-.*" ];
+      config = {
+        networking.nftables.enable = false;
+        systemd.services.hs-follower = {
+          script = "true";
+          wantedBy = [ "hs-host.service" ];
+        };
+      };
+    };
     networking.namespaces.sc = {
       extraHarvest = [ "sc-.*" ];
       config.systemd.services = {
@@ -289,6 +301,27 @@
         expected = [
           "networking.namespaces.dd.config: dd-dropin.service can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to netns-dd-dd-dropin.service. Run the service on the host with systemd.services.<name>.networkNamespace = \"dd\" instead."
         ];
+      };
+
+      # Only the namespace starts its units: a host unit that started one
+      # would also bring up the namespace. Upstream installs the iptables
+      # firewall in the host's sysinit.target, to start it as the system
+      # comes up; in the namespace, that's the namespace's up target. A
+      # service wanted by a host service has no counterpart, so it starts
+      # with the namespace too, with a warning.
+      testOnlyTheNamespaceStartsItsUnits = {
+        expr = {
+          firewall = cfg.systemd.services.netns-hs-firewall.wantedBy;
+          follower = cfg.systemd.services.netns-hs-hs-follower.wantedBy;
+          warnings = lib.filter (lib.hasPrefix "networking.namespaces.hs.config: hs-") cfg.warnings;
+        };
+        expected = {
+          firewall = [ "netns-hs.target" ];
+          follower = [ "netns-hs.target" ];
+          warnings = [
+            "networking.namespaces.hs.config: hs-follower.service is wanted by hs-host.service, a host unit, but a host unit can't start the namespace's units. Starting one would also bring up the namespace, so netns-hs.target starts hs-follower.service instead, whenever the namespace comes up. To start it with hs-host.service, run it on the host with systemd.services.<name>.networkNamespace = \"hs\"."
+          ];
+        };
       };
 
       # A script reaches units by name when it runs, so a script naming a

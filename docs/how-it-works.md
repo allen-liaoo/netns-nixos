@@ -169,7 +169,7 @@ A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, â€
 
 3. **A dependency on an interface becomes a dependency on what creates it.** A harvested unit records which interface it's built on through a dependency on the interface's device unit, such as `sys-subsystem-net-devices-eth1.device`. On a host, systemd creates that unit when udev reports the interface. udev never reports interfaces inside a namespace, so those device units never appear there, and on the host the same name refers to a host interface. In a namespace, every interface the module provides comes from a unit instead, which we call the interface's **creator unit**: `veth-vpn` creates `ve-vpn`, `netns-vpn-move-eth1` moves `eth1` in, and a WireGuard interface comes from its WireGuard unit (`netns-vpn-wireguard-wg0` for one defined in `config`, or the host's `wireguard-wg0` for one with `interfaceNamespace = "vpn"`). So a dependency on one of these interfaces becomes a dependency on its creator unit, as described in [Units follow their interface](#services-ordering). A dependency on any other interface is dropped, because it would tie the namespace's unit to a host interface of the same name: for example, a VPN client connecting on the host with its own `tun0` would start the namespace's `tun0` unit. In `wantedBy`, the namespace's network target takes the dropped device unit's place, so the unit still starts with the namespace. `dev-net-tun.device`, which tun/tap units wait for on a host, is dropped for the same reason.
 
-4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's.
+4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's. Install lists are the exception. A unit's `wantedBy`, `requiredBy` and `upheldBy` say which unit starts it, and a host unit that started a namespace's unit would also bring up the namespace. So in those lists, `netns-vpn.target` takes the place of a host unit. For example, upstream installs the iptables firewall in the host's `sysinit.target`, so that it starts early in boot. In the namespace, `netns-vpn.target` starts it, when the namespace comes up. A host unit that isn't a target, such as a host service, has no counterpart in the namespace, so evaluation warns about it.
 
 Every harvested unit is also bound to and ordered after `netns@vpn.service`, which creates the namespace, so it stops when the namespace does.
 
@@ -186,11 +186,12 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 | `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
 | `netns-vpn-firewall.target` | Active while the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)), and services attached to the namespace stop with it, unless `requireFirewall` is off | nothing: a NIC appears when it's found |
-| `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
+| `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target` |
+| `netns-vpn.target` | Brings the namespace up. The host's `multi-user.target` wants it, so the namespace comes up at boot, and the units that upstream starts with the system (the firewall, dhcpcd) are installed in it. It's reached last, once everything in the namespace is up | `multi-user.target` |
 
 ### Services Ordering
 
-An arrow means "starts before". Units the module adds have dashed borders. The rest are harvested, except the attached service and the host's device unit.
+An arrow means "starts before". Units the module adds have dashed borders. The rest are harvested, except the attached service and the host's units (the device unit and `multi-user.target`).
 
 ```mermaid
 flowchart TD
@@ -209,6 +210,8 @@ flowchart TD
   net(["netns-vpn-network.target"])
   nsncd["netns-vpn-nsncd"]
   online(["netns-vpn-online.target"])
+  up(["netns-vpn.target<br/>the namespace is up"])
+  hostUp(["multi-user.target<br/>(the host's)"])
   svc["torrent<br/>attached service"]
 
   ns --> sysctl & fw
@@ -223,11 +226,13 @@ flowchart TD
   addrVeth & addrEth & linksVeth & linksEth --> net
   net --> online
   nsncd --> online
+  online --> up
+  up --> hostUp
   online --> svc
   fwt -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
-  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
+  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online,up added
 ```
 
 The renamed targets carry most of this ordering. The rest follows from interfaces being created by units, rather than found by udev as on a host.
