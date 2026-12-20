@@ -63,6 +63,7 @@
           "networking.namespaces.<name>.extraHarvest",
           "networking.namespaces.<name>.interfaces",
           "networking.namespaces.<name>.requireFirewall",
+          "networking.namespaces.<name>.sysctl",
           "networking.veths",
           "networking.veths.<name>.<name>.interface",
           "networking.veths.<name>.<name>.name",
@@ -71,7 +72,10 @@
           "systemd.sockets.<name>.networkNamespace"
         ],
         "namespace": [
+          "networking.bridges",
+          "networking.bridges.<name>.interfaces",
           "networking.defaultGateway",
+          "networking.dhcpcd.setHostname",
           "networking.enableIPv6",
           "networking.firewall.allowedTCPPorts",
           "networking.firewall.backend",
@@ -97,6 +101,9 @@
           "networking.sits",
           "networking.sits.<name>.dev",
           "networking.sits.<name>.remote",
+          "networking.vlans",
+          "networking.vlans.<name>.id",
+          "networking.vlans.<name>.interface",
           "networking.wireguard.interfaces",
           "networking.wireguard.interfaces.<name>.ips",
           "networking.wireguard.interfaces.<name>.peers",
@@ -3300,6 +3307,28 @@
       "repo": "netns-nixos",
       "type": "vm"
     },
+    "vm/netns-switch": {
+      "attr": "checks.{system}.netns-switch",
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/switch.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.veths",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.name",
+          "networking.veths.<name>.<name>.namespace"
+        ],
+        "namespace": [
+          "networking.nftables.enable"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
     "vm/netns-tuntap": {
       "attr": "checks.{system}.netns-tuntap",
       "expectation": "works",
@@ -3319,6 +3348,36 @@
           "networking.interfaces.<name>.virtual",
           "networking.interfaces.<name>.virtualOwner",
           "networking.interfaces.<name>.virtualType"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/netns-veth": {
+      "attr": "checks.{system}.netns-veth",
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/veth.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.veths",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.namespace"
+        ],
+        "namespace": [
+          "networking.bridges",
+          "networking.bridges.<name>.interfaces",
+          "networking.interfaces",
+          "networking.interfaces.<name>.ipv4.addresses",
+          "networking.interfaces.<name>.ipv4.addresses.*.address",
+          "networking.interfaces.<name>.ipv4.addresses.*.prefixLength",
+          "networking.interfaces.<name>.proxyARP",
+          "networking.vlans",
+          "networking.vlans.<name>.id",
+          "networking.vlans.<name>.interface"
         ]
       },
       "repo": "netns-nixos",

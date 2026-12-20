@@ -1,16 +1,15 @@
 # How it works
 
-A namespace is declared with ordinary NixOS networking options, and NixOS's own, unmodified modules turn them into the units that set it up. Getting there takes three steps:
+A namespace is configured with ordinary NixOS networking options, and NixOS's own, unmodified modules turn them into the systemd units that set it up. Getting there takes three steps:
 
 1. [**Evaluate**](#evaluating-config) the namespace's `config` as a NixOS configuration of its own.
-2. [**Harvest**](#harvesting) the systemd unit configs that NixOS's networking modules generate in that evaluation, and rebuild them on the host so they run inside the namespace, in the right order, without stepping on the host's state.
+2. [**Harvest**](#harvesting) the systemd unit configs that the scripted networking backend generate in the evaluation, then modify and rebuild them on the host so they run inside the namespace, in the right order.
 3. [**Check**](#detecting-configuration-that-cant-work) the evaluation for configuration that evaluates fine but can't work in a namespace, and warn at build time.
 
 The examples on this page use this configuration:
 
 ```nix
 networking.namespaces."vpn" = {
-  veths.ve-vpn.peer.name = "ve-vpn-host";
   interfaces = [ "eth1" ];
   config = {
     networking.interfaces.ve-vpn.ipv4.addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
@@ -20,28 +19,35 @@ networking.namespaces."vpn" = {
   };
 };
 
+networking.veths.vpn = {
+  ve-vpn.namespace = "vpn";
+  ve-vpn-host = { };
+};
+
 systemd.services.torrent.networkNamespace = "vpn";
 ```
 
 ## Evaluating `config`
 
-`networking.namespaces.vpn.config` is evaluated with `nixos/lib/eval-config.nix`, the way `containers.<name>.config` is. Every NixOS module takes part, unpatched, so `networking.firewall.allowedTCPPorts` means what it means on the host: the firewall module turns it into an nftables ruleset and a `nftables.service` that loads it.
+`networking.namespaces."vpn".config` is evaluated with `nixos/lib/eval-config.nix`, the same way `containers.<name>.config` is. Every NixOS module takes part, unpatched, so an option like `networking.firewall.allowedTCPPorts` does what one expects: the firewall module turns it into an nftables ruleset and a `nftables.service` that loads it.
 
-The evaluation shares the host's `pkgs`. There's no second nixpkgs to evaluate, and the scripts the nested evaluation builds are the store paths the host's units will run.
+The evaluation shares the host's `pkgs`. There's no second nixpkgs to evaluate, and the scripts the nested evaluation builds are the same store paths the host's networking units will run.
 
-### Why not only `networking.*`
+### Why the full NixOS module system in `config`?
 
-`config` could instead accept only `networking.*` options. There are two ways to do that, and both are worse.
+`config` could instead accept only `networking.*` options. There are two ways to do that, but both are worse.
 
-**Evaluating only the networking modules.** They aren't self-contained. Besides `networking.*`, they define `systemd.services`, `boot.kernelModules`, `environment.systemPackages`, `users.users` (dhcpcd's user) and assertions, and they read `boot.isContainer`. All of those options have to be declared for the evaluation to work, so you end up importing most of NixOS anyway, or stubbing it, and stubs drift from upstream. Harvesting needs the systemd module in particular, because it turns `script` and `path` into `ExecStart` and `PATH` (see [Rebuilding a unit](#rebuilding-a-unit)). The error messages would also be wrong: `services.openssh.enable` in `config` would fail with ``The option `services.openssh' does not exist``. The option does exist. It just can't run in a namespace.
+**Evaluating only the networking modules.** They aren't self-contained. They define `systemd.services`, `boot.kernelModules`, `environment.systemPackages`, `users.users` (dhcpcd's user), assertions, etc. All of those options have to be declared for the evaluation to work, so we would end up evaluating an extra set of NixOS modules per namespace anyways. Importantly, harvesting needs the systemd module in particular, because we are reusing the scripted backend. 
 
-**Evaluating all of NixOS, but rejecting keys outside `networking.*`.** `services.openssh` would then fail with a clear error, and the [check for services that won't run](#a-service-that-wont-run) wouldn't be needed. That's the only check that goes away, though. Most of what can't work in a namespace is under `networking.*` itself: an [interface nothing creates](#an-interface-nothing-creates), `networking.hostName`, `networkmanager`, `useNetworkd`, `wireless`. The restriction would also reject networking settings that live elsewhere, such as `boot.kernel.sysctl."net.*"` or an override of `systemd.services.nftables`. And upstream's NixOS tests couldn't be reused unchanged: the [upstream test harness](testing/upstream.md) uses each test node's whole configuration, `services.*` and `virtualisation.*` included, as a namespace's `config`, then checks that upstream's test script still passes.
+**Evaluating all of NixOS, but rejecting configs outside `networking.*`.** This complicates how we reuse upstream's NixOS VM tests. The [upstream test harness](testing/upstream.md) uses each test node's whole configuration, `services.*` and `virtualisation.*` included, as a namespace's `config`, then checks that upstream's test script still passes. The pro is that error checking code like [checking for services that won't run](#a-service-that-wont-run) wouldn't be needed. That's the only check that goes away, though. Most of what can't work in a namespace is under `networking.*` itself.
 
 What the full evaluation costs is evaluation time: every namespace is a complete `eval-config.nix` run, plus one baseline evaluation shared by all of them.
 
-### Defaults harvesting needs
+### Defaults of `config` NixOS module
 
-The result is a whole NixOS system, most of which is never used. What matters is the units it defines. One default is set because the harvested units depend on it, `boot.isContainer = true`. On the host, the scripted backend hangs the address unit of a hardware interface off udev's device unit:
+We apply some defaults to the module `config`. Most importantly, we set `networking.useNetworkd = false` because our implementation exploits the scripted backend to harvest systemd units.
+
+We leave `boot.isContainer` off, as on a host. The scripted backend then ties each unit to the device unit of every interface it's built on. For example, the address unit of a hardware interface:
 
 ```nix
 # nixos/modules/tasks/network-interfaces-scripted.nix, on the host
@@ -52,15 +58,20 @@ systemd.services.network-addresses-eth1 = {
 };
 ```
 
-udev runs in the host's namespace and never sees an interface inside another one, so that device unit would never appear for the namespace's `eth1`. With `boot.isContainer`, upstream drops the device dependencies and has `network.target` want the unit instead, which is something the namespace can provide (see [Renaming dependencies](#renaming-dependencies)).
+udev runs in the host's namespace and never sees an interface inside another namespace, so that device unit would never appear for the namespace's `eth1`. The module replaces or drops such dependencies (see [Renaming dependencies](#renaming-dependencies)). It keeps them in the evaluation because they record which unit is built on which interface. With `boot.isContainer`, upstream would leave them out instead, and have `network.target` want address units.
 
-`networking.resolvconf.enable` also defaults to `false`, since a harvested script that ran resolvconf would rewrite the host's `/etc/resolv.conf`.
+Not being a container has two other effects, which the module undoes:
+
+- Upstream's dhcpcd module picks its build from `boot.isContainer`. The build for a host waits for udev to report each interface, so the nested evaluation gets the container build instead.
+- NixOS modules assert what a whole system needs, such as a root file system and a boot loader. The host passes on only the assertions and warnings of networking modules and of your `config`.
+
+`networking.resolvconf.enable` defaults to `false`, since a harvested script that ran resolvconf would rewrite the host's `/etc/resolv.conf`.
 
 ## Harvesting
 
-### What's used from `config`
+### What's Kept From `config`
 
-Only units cross over from the nested evaluation to the host, and only those that NixOS's networking modules define. A unit is chosen by **provenance**: where its definitions come from. `options.systemd.services.definitionsWithLocations` lists every definition of every service along with the file it came from. A service is harvested if at least one of its definitions comes from one of these files under `nixos/modules/`:
+Only systemd units cross over from the nested evaluation to the host, and only those that NixOS's networking modules define. A unit is chosen by **provenance**: where its definitions come from. `options.systemd.services.definitionsWithLocations` lists every definition of every service along with the file it came from. A service is harvested if at least one of its definitions comes from one of these files under `nixos/modules/`, which we match by regex:
 
 - `tasks/network-interfaces.nix`, `tasks/network-interfaces-scripted.nix`
 - `services/networking/nftables.nix`
@@ -78,22 +89,20 @@ For the example, the nested evaluation's services include:
 | `network-local-commands` | `tasks/network-interfaces.nix` | yes |
 | `systemd-journald`, `nscd`, `getty@`, … | other modules | no |
 
-Filtering by names alone can't do this. Most networking units are named after an interface (`network-addresses-<if>`, `<if>-netdev`, `wireguard-<if>`), and upstream adds new ones over time. With provenance, a service upstream adds to one of these files, such as `<n>-fou-encap` for `networking.fooOverUDP`, is harvested without a change here.
+Filtering by unit names alone can't do this. Most networking units are named after an interface (`network-addresses-<if>`, `<if>-netdev`, `wireguard-<if>`), and upstream adds new ones over time. With provenance, we don't need to change anything to harvest a service upstream adds to one of these files, such as `<n>-fou-encap` for `networking.fooOverUDP`.
 
-A service needs only one definition from these files. If `config` also sets `systemd.services.nftables.serviceConfig.TimeoutStartSec = "30s"`, `nftables` has two definitions, one from nftables.nix and one from your file. It's still harvested, with your setting merged in. Top-level `mkIf`s are already discharged in `definitionsWithLocations`, so modules that are switched off contribute nothing.
+A service needs only one definition from these files. If `config` also sets `systemd.services.nftables.serviceConfig.TimeoutStartSec = "30s"`, `nftables` has two definitions, one from NixOS's `nftables.nix` and one from your file. It's still harvested, with your setting merged in.
 
-Targets are picked the same way, from `options.systemd.targets`: `wireguard-<if>.target` (the only thing that pulls in `wireguard-<if>.service`), `networking-scripted.target`, and the networking modules' additions to `network.target`.
+Two values that aren't systemd units are carried over too: the nested evaluation's `net.*` sysctls, and its `networking.nameservers` and `networking.search`, which become the namespace's `resolv.conf` (see [DNS](#dns)). Everything else, such as `environment.etc`, `users.users` and udev rules, is dropped. [Limitations](limitations.md) details what that means.
 
-Two values that aren't units are carried over too: the nested evaluation's `net.*` sysctls, which `netns-vpn-sysctl.service` applies inside the namespace, and its `networking.nameservers` and `networking.search`, which become the namespace's `resolv.conf` (see [DNS](#dns)). Everything else, such as `environment.etc`, `users.users` and udev rules, is dropped. [Limitations](limitations.md) lists what that costs.
+### Rebuilding a Unit
 
-### Rebuilding a unit
-
-A NixOS service has high-level options (`script`, `path`, `after`, `description`), and NixOS derives the unit file's settings from them: `script` becomes a store path in `serviceConfig.ExecStart`, `path` becomes `environment.PATH`, `after` becomes `unitConfig.After`. The nested evaluation has already done this. The host copies the **derived** form, so the scripts, environment and settings are exactly the ones upstream built, and passes only the dependencies in the high-level form, because they have to be renamed.
+A NixOS service has high-level options (`script`, `path`, `after`, `description`), and NixOS derives the unit file's settings from them: `script` becomes a store path in `serviceConfig.ExecStart`, `path` becomes `environment.PATH`, `after` becomes `unitConfig.After`. We copy the **derived** form to the host's configs, so the scripts, environment and settings are exactly the ones upstream built, and passes only the dependencies in the high-level form because they have to be renamed.
 
 Here is `nftables.service` in the nested evaluation, and what the host gets:
 
 ```nix
-# nested evaluation (nftables.nix)
+# nested evaluation (derived in config)
 systemd.services.nftables = {
   after    = [ "sysinit.target" ];
   before   = [ "network-pre.target" "shutdown.target" ];
@@ -104,7 +113,7 @@ systemd.services.nftables = {
   serviceConfig.RuntimeDirectory = "nftables";
 };
 
-# host
+# what we put on host's config
 systemd.services.netns-vpn-nftables = {
   after    = [ "sysinit.target" "netns@vpn.service" ];
   before   = [ "netns-vpn-pre.target" "shutdown.target" ];
@@ -122,14 +131,14 @@ systemd.services.netns-vpn-nftables = {
 };
 ```
 
-Each change is covered below. What's copied as is:
+Each change is covered below. Some things we copy as is:
 
 - `serviceConfig`, so every `Exec*` points at the script the nested evaluation built. `script`, `preStart` and the like aren't passed again.
 - `unitConfig`, minus the keys NixOS derives from the dependency options (`After=`, `Wants=`, `Description=`, …). The host derives them again from the renamed lists.
 - `environment`, including `PATH` (see [PATH](#path)).
 - The flags `nixos-rebuild switch` reads: `restartIfChanged`, `reloadIfChanged`, `stopIfChanged`. A changed ruleset reloads `netns-vpn-nftables` in place, as it does on the host.
 
-The result is a plain `systemd.services` entry, so you can override it like any other service:
+The result is a plain `systemd.services` entry, so you can override it like any other service, within `config`:
 
 ```nix
 systemd.services.netns-vpn-nftables.serviceConfig.TimeoutStartSec = "30s";
@@ -145,7 +154,7 @@ Each harvested service gets `NetworkNamespacePath=/run/netns/vpn`, and nothing e
 
 A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, …) name units of the nested evaluation. Each name is mapped to the unit with the same meaning on the host:
 
-1. **Root's network targets become the namespace's copies.** Upstream's networking units hang off systemd's network targets, so the namespace gets its own:
+1. **The namespace has copies of root's network targets.** Upstream's networking units references systemd's network targets, so the namespace gets its own:
 
     | Nested evaluation | Host | Reached when |
     |---|---|---|
@@ -154,11 +163,11 @@ A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, �
     | `network-online.target` | `netns-vpn-online.target` | the namespace is online. Attached services start after this |
     | `multi-user.target` | `netns-vpn.target` | everything in the namespace is up. Wanted by the host's `multi-user.target` |
 
-    The copies are chained in root's order, so the ordering is preserved.
+    The copies are chained in the same order as the host's, so the ordering is preserved.
 
 2. **Harvested units get the `netns-vpn-` prefix.** `network-addresses-eth1.service` becomes `netns-vpn-network-addresses-eth1.service`, and `wireguard-wg0.target` becomes `netns-vpn-wireguard-wg0.target`.
 
-3. **Interface device units are dropped.** `boot.isContainer` removes most of them upstream, and the rest are filtered out. On the host, `sys-subsystem-net-devices-tun0.device` is the host's `tun0`. If a VPN client on the host had a `tun0`, a namespace `tun0-netdev` that's `wantedBy` it would start, along with the namespace, whenever that client connected.
+3. **A dependency on an interface becomes a dependency on what creates it.** A harvested unit records which interface it's built on through a dependency on the interface's device unit, such as `sys-subsystem-net-devices-eth1.device`. On a host, systemd creates that unit when udev reports the interface. udev never reports interfaces inside a namespace, so those device units never appear there, and on the host the same name refers to a host interface. In a namespace, every interface the module provides comes from a unit instead, which we call the interface's **creator unit**: `veth-vpn` creates `ve-vpn`, `netns-vpn-move-eth1` moves `eth1` in, and a WireGuard interface comes from its WireGuard unit (`netns-vpn-wireguard-wg0` for one defined in `config`, or the host's `wireguard-wg0` for one with `interfaceNamespace = "vpn"`). So a dependency on one of these interfaces becomes a dependency on its creator unit, as described in [Units follow their interface](#services-ordering). A dependency on any other interface is dropped, because it would tie the namespace's unit to a host interface of the same name: for example, a VPN client connecting on the host with its own `tun0` would start the namespace's `tun0` unit. In `wantedBy`, the namespace's network target takes the dropped device unit's place, so the unit still starts with the namespace. `dev-net-tun.device`, which tun/tap units wait for on a host, is dropped for the same reason.
 
 4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's.
 
@@ -172,10 +181,11 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 |---|---|---|
 | `netns@vpn.service` | Creates the namespace and brings `lo` up. Every other unit is bound to it. | nothing: the root namespace always exists |
 | `netns-vpn-sysctl.service` | Applies the nested evaluation's `net.*` sysctls, before any interface exists | `systemd-sysctl.service`, which only writes root's |
-| `netns-vpn-veth-ve-vpn.service` | Creates the veth pair, `ve-vpn` in the namespace and `ve-vpn-host` on the host | nothing |
+| `veth-vpn.service` | Creates the veth pair `networking.veths.vpn`, `ve-vpn` in the namespace and `ve-vpn-host` on the host. A pair between two namespaces is bound to both | nothing |
 | `netns-vpn-move-eth1.service` | Moves `eth1` into the namespace, and back when it stops | the kernel and udev: a NIC appears when it's found |
-| `netns-vpn-sysctl-links.service` | Applies per-interface sysctls (`net.ipv4.conf.<if>.*`) once the interfaces exist | a udev rule that applies them when an interface appears |
+| `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
+| `netns-vpn-firewall.target` | Active while the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)), and services attached to the namespace stop with it, unless `requireFirewall` is off | nothing: a NIC appears when it's found |
 | `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
 
 ### Services Ordering
@@ -187,13 +197,15 @@ flowchart TD
   ns["netns@vpn<br/>creates the namespace"]
   sysctl["netns-vpn-sysctl"]
   fw["netns-vpn-nftables<br/>the firewall"]
+  fwt(["netns-vpn-firewall.target"])
   dev["sys-subsystem-net-devices-eth1.device<br/>(eth1 appears on the host)"]
-  veth["netns-vpn-veth-ve-vpn"]
+  veth["veth-vpn"]
   move["netns-vpn-move-eth1"]
   pre(["netns-vpn-pre.target"])
   addrVeth["netns-vpn-network-addresses-ve-vpn"]
   addrEth["netns-vpn-network-addresses-eth1"]
-  links["netns-vpn-sysctl-links"]
+  linksVeth["netns-vpn-sysctl-ve-vpn"]
+  linksEth["netns-vpn-sysctl-eth1"]
   net(["netns-vpn-network.target"])
   nsncd["netns-vpn-nsncd"]
   online(["netns-vpn-online.target"])
@@ -201,26 +213,44 @@ flowchart TD
 
   ns --> sysctl & fw
   sysctl --> veth & move
-  fw --> veth & move
+  fw --> fwt
+  fwt --> veth & move
   dev --> move
   veth & move --> pre
-  pre --> addrVeth & addrEth & links
-  move --> addrEth
-  addrVeth & addrEth & links --> net
+  pre --> addrVeth & addrEth & linksVeth & linksEth
+  veth --> addrVeth & linksVeth
+  move --> addrEth & linksEth
+  addrVeth & addrEth & linksVeth & linksEth --> net
   net --> online
   nsncd --> online
   online --> svc
-  fw -. "stops it when the firewall stops" .-> svc
+  fwt -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
-  class ns,sysctl,veth,move,pre,links,net,nsncd,online added
+  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
 ```
 
-The renamed targets carry most of this, but two edges upstream gets from udev have to be added.
+The renamed targets carry most of this ordering. The rest follows from interfaces being created by units, rather than found by udev as on a host.
 
-**Interfaces after the firewall.** On the host, `network-pre.target` separates the firewall, which is ordered before it, from the units that configure interfaces, which are ordered after it. Interfaces themselves aren't part of that ordering: a NIC appears when udev finds it. In a namespace, a unit creates each interface (`netns-vpn-veth-ve-vpn`) or moves it in (`netns-vpn-move-eth1`), and the address units have to wait for it, so these units are ordered before `netns-vpn-pre.target`. That puts them on the same side of the target as the firewall, and systemd ordering is pairwise: two units both before a target can start in either order. So they're also ordered after the namespace's **pre-network units**: the harvested services upstream orders before `network-pre.target`, which is `nftables`, or `firewall` with iptables. Because they're found by that ordering rather than by name, this holds whichever backend loads the rules, and the namespace never has an interface without its firewall.
+**Interfaces after the firewall.** A namespace must never have an interface without its firewall rules, because traffic over that interface would be unfiltered. So the creator units start only after the namespace's firewall is loaded: they're ordered after `netns-vpn-firewall.target`, which is active while the firewall is. The firewall is whatever NixOS orders before `network-pre.target`, which is `nftables`, or `firewall` with iptables. The module finds those units by that ordering rather than by name, so this holds whichever backend loads the rules. The creator units are also ordered before `netns-vpn-pre.target`, because addresses can only be configured once the interfaces exist. On a host, NixOS needs neither, because a NIC appears when it's found, not when a unit runs.
 
-**Moved NICs.** On the host, `network-addresses-eth1` is bound to eth1's device unit, so its addresses come back whenever the NIC does. That dependency is gone in the namespace, so the harvested unit is bound to and ordered after `netns-vpn-move-eth1` instead. Moving `eth1` in again re-applies its addresses.
+The creator units wait for the target rather than for the firewall's own units, so that a creator unit's file changes only when what it creates changes. When you switch to a new configuration (`nixos-rebuild switch`), NixOS restarts every running unit whose unit file changed. Restarting `veth-vpn` would delete the pair and create it again, and everything configured on both of its ends would restart with it.
+
+**Units follow their interface.** A unit built on an interface, such as the interface's address unit or a VLAN over it, configures something that exists only while the interface does. So it should stop when the interface goes away, and start again when the interface comes back. In a namespace, an interface goes away and comes back with its creator unit, and that's routine: a veth between two namespaces is deleted and created again whenever either namespace restarts. So every harvested unit built on `ve-vpn` or `eth1` has three dependencies on the interface's creator unit, `veth-vpn` or `netns-vpn-move-eth1`:
+
+- It's part of the creator unit (`PartOf=`), so it stops and restarts with it.
+- It's wanted by the creator unit, so it starts again when the creator unit starts.
+- It starts only while the creator unit is active or starting, and never starts it (`Requisite=` with `After=`). A unit in one namespace mustn't start another namespace, and a veth unit belongs to both of its namespaces: if a bridge over veths to two other namespaces could start those veths, starting the bridge would start both namespaces. For the same reason, it also starts only while `netns-vpn-pre.target` is active or starting, that is, while its own namespace is starting or up. A veth unit starts when either of its namespaces starts, and the units on its other end mustn't come up before their namespace has loaded its firewall.
+
+On a host, NixOS gets part of this from udev: an address unit is bound to its interface's device unit and wanted by it, but other units built on an interface only stop with it.
+
+An interface's sysctls (`net.ipv4.conf.<if>.*`) are settings of that interface too, so each interface's sysctls get a unit of their own, such as `netns-vpn-sysctl-ve-vpn`, which follows the interface in the same three ways. On a host, udev applies them whenever the interface appears.
+
+A unit built on an interface that NixOS creates inside the namespace, such as a VLAN over a bridge, follows the unit that creates that interface, the bridge's `br0-netdev`, by the same principle. It's bound to that unit, so it stops with the bridge, and wanted by it, so it starts again with the bridge. NixOS itself only binds the two.
+
+Starting a unit again whenever what it's built on starts is only right for a unit that should run whenever the namespace is up. Every unit that NixOS's networking modules generate is one. A service of your own that `extraHarvest` adds to the namespace might only be started on demand, so it's started this way only if starting the namespace would start it anyway. Otherwise, it only stops with what it's built on.
+
+**The network target waits for addresses.** Services attached to the namespace start after its network is configured, which `netns-vpn-network.target` stands for. So every address unit, whatever creates its interface, is also wanted by that target, which makes the target wait for the addresses at boot. NixOS does the same in a container; on a host, `network.target` doesn't wait for addresses.
 
 `netns@vpn` itself is a template instance with `restartIfChanged = false`, and per-namespace settings only add a drop-in to it. Since nothing in `config` changes it, a configuration change never deletes and recreates the namespace.
 
@@ -264,10 +294,7 @@ The nested evaluation accepts anything NixOS accepts, and some of it evaluates a
 Suppose the example left out `interfaces = [ "eth1" ]`, but kept the address in `config`:
 
 ```nix
-networking.namespaces."vpn" = {
-  veths.ve-vpn.peer.name = "ve-vpn-host";
-  config.networking.interfaces.eth1.ipv4.addresses = [ { address = "192.168.5.2"; prefixLength = 24; } ];
-};
+networking.namespaces."vpn".config.networking.interfaces.eth1.ipv4.addresses = [ { address = "192.168.5.2"; prefixLength = 24; } ];
 ```
 
 On the host, this configuration waits for the NIC: `network-addresses-eth1` is bound to eth1's device unit. In the namespace, that dependency is gone, and nothing puts `eth1` there. The build succeeds, `netns-vpn-network-addresses-eth1` fails at boot with `Cannot find device "eth1"`, and the rest of the namespace comes up. 
@@ -279,7 +306,7 @@ To catch it, the module lists every interface the namespace's `config` names, al
 - the members of each bridge and bond,
 - the `dev` of each sit, ipip and GRE tunnel, and the `local.dev` of each FOU endpoint.
 
-From that it subtracts every interface something puts in the namespace: its veths, the peers of other namespaces' veths that point at it, interfaces with `virtual = true`, the bridges, bonds, VLANs, tunnels and WireGuard interfaces `config` creates, host WireGuard interfaces with `interfaceNamespace = "vpn"`, and the NICs listed in `interfaces`. Whatever is left gets a warning:
+From that it subtracts every interface something puts in the namespace: the ends of `networking.veths` in it, interfaces with `virtual = true`, the bridges, bonds, VLANs, tunnels and WireGuard interfaces `config` creates, host WireGuard interfaces with `interfaceNamespace = "vpn"`, and the NICs listed in `interfaces`. Whatever is left gets a warning:
 
 ```
 networking.namespaces.vpn.config: networking.interfaces.eth1: eth1 is configured but isn't in

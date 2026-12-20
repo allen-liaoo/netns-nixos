@@ -217,7 +217,27 @@ let
       # Stage 1: every upstream nodes.<n>, unchanged, plus namespaceRules.
       # Only read, through `nested`; nothing of stage 1 is built.
       stage1 = test.extend {
-        modules = [ (forAll { imports = lib.attrValues namespaceRules; }) ];
+        modules = [
+          (forAll { imports = lib.attrValues namespaceRules; })
+          # dhcpcd without udev, as evalNs does (base.dhcpcdWithoutUdev).
+          # Test nodes don't go through evalNs. When the test sets node.pkgs,
+          # each node uses that package set and nixpkgs.overlays are
+          # read-only, so the `pkgs` module argument is replaced, as in
+          # evalNs. Otherwise each node builds its own package set, and an
+          # overlay changes dhcpcd in it.
+          (
+            { config, ... }:
+            forAll (
+              # prefer override because overlay is innefficient
+              if config.node.pkgs != null then
+                { _module.args.pkgs = lib.mkForce (base.dhcpcdWithoutUdev config.node.pkgs); }
+              else
+                {
+                  nixpkgs.overlays = [ (_: prev: { dhcpcd = prev.dhcpcd.override { withUdev = false; }; }) ];
+                }
+            )
+          )
+        ];
       };
       # Stage 1's node <n>, as namespace `sut`'s configuration.
       nested = n: asEval stage1.config.nodes.${n};
@@ -225,7 +245,7 @@ let
       # Stage 2: upstream's nodes.<n> definitions lose their networking.*,
       # and every node gets the netns module and hostRules, kept whole, with
       # stage 1's node as the namespace. Extends `test`, not stage 1:
-      # `extend` only adds, so stage 1's namespaceRules (boot.isContainer)
+      # `extend` only adds, so stage 1's namespaceRules and dhcpcd override
       # would reach the host VMs.
       stage2 = test.extend {
         modules = [

@@ -1,6 +1,9 @@
 # How a namespace's units are named on the host, and how the nested
 # evaluation's units are rebuilt there. Plain functions, not a module.
 { lib }:
+let
+  veths = import ./veths.nix { inherit lib; };
+in
 rec {
   # The declared namespaces that are enabled.
   enabledNamespaces = namespaces: lib.filterAttrs (_: ns: builtins.seq ns.name ns.enable) namespaces;
@@ -28,7 +31,42 @@ rec {
   # with the units of a namespace named <x>.
   vethUnit = pair: "veth-${pair}";
 
+  # Interface name -> the name of the device unit systemd gives it when udev
+  # reports it, as upstream's units name it.
+  netDevice = utils: i: "sys-subsystem-net-devices-${utils.escapeSystemdPath i}.device";
+
+  # Input: `utils` and the host's `config`, namespace `n` and its options
+  # `ns`. Output: the creator units of the interfaces this module puts in n,
+  # as { "<device unit>" = "<creator unit>.service"; }.
+  interfaceCreators =
+    utils: config: n: ns:
+    let
+      creator = i: u: lib.nameValuePair (netDevice utils i) "${u}.service";
+    in
+    lib.listToAttrs (
+      # Veth ends in n.
+      map (e: creator e.name (vethUnit e.pair)) (veths.endsIn config n)
+      # Interfaces moved into n.
+      ++ map (nic: creator nic (moveUnit n nic)) ns.interfaces
+      # Host WireGuard with interfaceNamespace = n (wireguard.nix).
+      ++ lib.mapAttrsToList (i: _: creator i "wireguard-${i}") (
+        lib.filterAttrs (_: w: w.interfaceNamespace == n) config.networking.wireguard.interfaces
+      )
+      # WireGuard in n's config, when its unit is harvested (not with
+      # networking.wireguard.useNetworkd). Upstream's deviceDependency
+      # doesn't know WireGuard interfaces, so units on one name its device.
+      ++ lib.pipe ns.eval.config.networking.wireguard.interfaces [
+        lib.attrNames
+        (lib.filter (i: ns.harvested ? "wireguard-${i}"))
+        (map (i: creator i "netns-${n}-wireguard-${i}"))
+      ]
+    );
+
   preTarget = n: "netns-${n}-pre.target";
+  # Active while the namespace's pre-network units (i.e. the firewall) are.
+  # Units that depend on the firewall name this target, not those units, so
+  # their unit files don't change with the firewall backend.
+  firewallTarget = n: "netns-${n}-firewall.target";
   networkTarget = n: "netns-${n}-network.target";
   onlineTarget = n: "netns-${n}-online.target";
   upTarget = n: "netns-${n}.target";
@@ -54,28 +92,61 @@ rec {
     else
       u;
 
-  # A harvested unit's dependency list (after, wantedBy, …), mapped to host
-  # names, without the device units of network interfaces.
-  #
-  # sys-subsystem-net-devices-<if>.device is the device unit udev creates for
-  # interface <if>, and udev only sees the host's interfaces. For a unit in a
-  # namespace, the name refers to a different, host-side interface that
-  # happens to share the name. boot.isContainer already drops most of these
-  # upstream. Without this, the rest would act on the host's interface, e.g.
-  # a tun/tap's <if>-netdev is wantedBy its device unit: a host interface
-  # named like the namespace's tun0 (say, a VPN client's) would start the
-  # namespace's tun0-netdev, and with it a stopped namespace. A moved NIC's
-  # units depend on its move unit instead (harvestedServices below).
+  # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
+  # when udev reports interface <if>. 
+  isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
+
+  # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
+  # wait for on a host (not in a container)
+  isTunDevice = u: u == "dev-net-tun.device";
+
+  # A harvested unit's dependency list (after, bindsTo, …), mapped to host
+  # names. Device units are dropped: those of interfaces with a creator unit
+  # are handled before (harvestedServices), the others would name a host
+  # interface.
   mapDeps =
     n: ns: deps:
-    map (mapUnit n ns) (
-      lib.filter (u: !(lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u)) deps
+    map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
+
+  # Input: namespace `n`, its options `ns`, and a harvested unit's merged
+  # definition `svc`. Output: its wantedBy, mapped to host names.
+  #
+  # Upstream has an address unit wanted by the interface it's built on: the
+  # interface's device unit, or the netdev unit NixOS creates it with. In a
+  # container, upstream has network.target want it as well (for a device,
+  # instead). Here too, an entry that names the unit's interface also makes
+  # the namespace's network target want the unit, so the target waits for it:
+  #   - a device unit is replaced by the target (it would name a host
+  #     interface);
+  #   - a harvested service the unit is also bound to is kept, and the
+  #     target added.
+  # For a netdev unit wanted by its own device, that's a target it's
+  # already wanted by.
+  mapWantedBy =
+    n: ns: svc:
+    let
+      isHarvestedService = u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
+      isBuiltOn = u: isHarvestedService u && lib.elem u svc.bindsTo;
+    in
+    lib.unique (
+      lib.concatMap (
+        u:
+        if isNetDevice u then
+          [ (networkTarget n) ]
+        else if isBuiltOn u then
+          [
+            (mapUnit n ns u)
+            (networkTarget n)
+          ]
+        else
+          [ (mapUnit n ns u) ]
+      ) svc.wantedBy
     );
 
   # A namespace's pre-network units: the harvested services upstream orders
   # before network-pre.target, as host unit names (i.e. the firewall:
-  # nftables, or firewall for iptables). Interfaces created in or moved into
-  # the namespace come up after them, so they never exist without the rules.
+  # nftables, or firewall for iptables). Only the namespace's firewall target
+  # names them.
   preNetworkUnits =
     n: ns:
     map (u: "netns-${n}-${u}.service") (
@@ -83,8 +154,8 @@ rec {
     );
 
   # What services and sockets attached to namespace n (networkNamespace) are
-  # bound to, to enforce requireFirewall: the namespace's pre-network units
-  # (i.e. the firewall), or nothing when requireFirewall is false.
+  # bound to, to enforce requireFirewall: the namespace's firewall target, or
+  # nothing when requireFirewall is false.
   #
   # Callers put these in both bindsTo and after. With BindsTo= alone, systemd
   # would stop the attached unit when the firewall stops, but could still
@@ -92,7 +163,7 @@ rec {
   # BindsTo= together with After= on the same unit means the firewall must be
   # active for the attached unit to be active, so it fails closed: no
   # firewall, no service.
-  requiredFirewall = n: ns: lib.optionals ns.requireFirewall (preNetworkUnits n ns);
+  requiredFirewall = n: ns: lib.optional ns.requireFirewall (firewallTarget n);
 
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
 
@@ -148,12 +219,76 @@ rec {
     "upheldBy"
   ];
 
+  # Input: a namespace (`ns`). Output: the harvested units that starting the
+  # namespace starts, as { "<unit>.service" = true; "<unit>.target" = true; },
+  # with names as in the nested evaluation.
+  #
+  # Every name that isn't harvested counts as started: the special targets
+  # become the namespace's target chain, device units are interfaces that
+  # exist once it's up, and other names are host units. A harvested unit
+  # starts if it's installed in a started unit, or a started unit pulls it in.
+  unitsFollowingNamespaceStart =
+    ns:
+    let
+      # Every harvested service and target, by its name with suffix.
+      units =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      isHarvested = x: units ? ${x};
+      # The units a unit is installed in: starting one of them starts it.
+      installedIn = v: v.wantedBy ++ v.requiredBy ++ v.upheldBy;
+      # The units a unit starts when it starts.
+      pulledIn = v: v.wants ++ v.requires ++ v.upholds ++ v.bindsTo;
+      # Unit name -> the harvested units installed in it (installedIn,
+      # reversed).
+      installedInto = lib.pipe units [
+        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (installedIn v)))
+        lib.concatLists
+        lib.zipAttrs
+      ];
+      # Started directly: installed in a unit that isn't harvested.
+      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (installedIn v)) units);
+      # The harvested units that harvested unit `u` starts in turn.
+      startedBy = u: lib.filter isHarvested (pulledIn units.${u}) ++ installedInto.${u} or [ ];
+      started = lib.genericClosure {
+        startSet = map (key: { inherit key; }) first;
+        operator = { key }: map (k: { key = k; }) (startedBy key);
+      };
+    in
+    lib.genAttrs (map (x: x.key) started) (_: true);
+
   # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
+  # `creators`: device unit -> creator unit, for the interfaces a unit of this
+  # module puts in the namespace (namespace.nix).
   harvestedServices =
-    nsncd: n: ns:
+    nsncd: creators: n: ns:
+    let
+      followsNamespaceStart = unitsFollowingNamespaceStart ns;
+    in
     lib.mapAttrs' (
       u: svc:
       let
+        # Device rule: a unit built on an interface with a creator unit
+        # follows the creator unit instead of the interface's device unit.
+        hasCreator = d: creators ? ${d};
+        # The creator units of the interfaces this unit is built on: those
+        # whose device unit appears in any of its dependency lists.
+        followed = lib.pipe depOptions [
+          (lib.concatMap (o: svc.${o}))
+          (lib.filter hasCreator)
+          (map (d: creators.${d}))
+          lib.unique
+        ];
+        # What it's requisite on and ordered after: those creator units, and
+        # the namespace's pre target, when it has any.
+        follow = lib.optionals (followed != [ ]) (followed ++ [ (preTarget n) ]);
+        # Dependency list `o` without the device units that have a creator
+        # unit; the rule above replaces them.
+        others = o: lib.filter (d: !hasCreator d) svc.${o};
+        # Dependency list `o`, mapped to host names (mapDeps drops the other
+        # device units).
+        deps = o: mapDeps n ns (others o);
+
         sc = svc.serviceConfig;
         runtimeDirs = asList (sc.RuntimeDirectory or [ ]);
         stateDirs = asList (sc.StateDirectory or [ ]);
@@ -214,17 +349,35 @@ rec {
             // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
             // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
         }
-        // lib.genAttrs depOptions (o: mapDeps n ns svc.${o})
+        # Every dependency list, mapped; those below also get additions.
+        // lib.genAttrs depOptions deps
         // (
           let
-            # Moved NICs: stand-in for the .device dependency upstream drops
-            # under boot.isContainer, so addresses come back if the NIC does.
-            nic = lib.removePrefix "network-addresses-" u;
-            moved = lib.optional (lib.elem nic ns.interfaces) "${moveUnit n nic}.service";
+            # The harvested services it's bound to (a VLAN over br0 to
+            # br0-netdev). Upstream binds to them without wanting them.
+            boundHarvested = lib.filter (
+              d: lib.hasSuffix ".service" d && ns.harvested ? ${lib.removeSuffix ".service" d}
+            ) svc.bindsTo;
           in
           {
-            after = mapDeps n ns svc.after ++ [ (anchor n) ] ++ moved;
-            bindsTo = mapDeps n ns svc.bindsTo ++ [ (anchor n) ] ++ moved;
+            after = lib.unique (deps "after" ++ [ (anchor n) ] ++ follow);
+            bindsTo = deps "bindsTo" ++ [ (anchor n) ];
+            # Upstream's install lists, mapped. A unit that starts with the
+            # namespace is also started by its creator units and by the
+            # harvested services it's bound to, since partOf/bindsTo already
+            # stop it with them. A unit started on demand isn't: wantedBy
+            # would start it on its own.
+            wantedBy = lib.unique (
+              mapWantedBy n ns svc
+              ++ lib.optionals (followsNamespaceStart ? "${u}.service") (
+                followed ++ map (mapUnit n ns) boundHarvested
+              )
+            );
+            # Never starts the creator unit, nor a namespace that isn't
+            # being brought up.
+            requisite = deps "requisite" ++ follow;
+            # Stops and restarts with the creator unit.
+            partOf = deps "partOf" ++ followed;
           }
         )
       )

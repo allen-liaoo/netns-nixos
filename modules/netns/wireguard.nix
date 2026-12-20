@@ -5,7 +5,7 @@
 { config, lib, ... }:
 let
   units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor preTarget;
+  inherit (units) anchor preTarget firewallTarget;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
 in
@@ -20,8 +20,11 @@ in
         lib.optionalAttrs (n != null && enabled ? ${n}) {
           "wireguard-${i}" = {
             bindsTo = [ (anchor n) ];
-            # The interface appears after the namespace's pre-network units (i.e. the firewall).
-            after = [ (anchor n) ] ++ units.preNetworkUnits n enabled.${n};
+            # The interface appears after the namespace's firewall.
+            after = [
+              (anchor n)
+              (firewallTarget n)
+            ];
             before = [ (preTarget n) ];
             wantedBy = [ (preTarget n) ];
           };

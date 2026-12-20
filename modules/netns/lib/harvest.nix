@@ -54,6 +54,22 @@ rec {
       u: t: t.enable && lib.any fromNetworkingModule (files.${u} or [ ])
     ) ns.eval.config.systemd.targets;
 
+  # The items of a list option of the nested evaluation (assertions,
+  # warnings) that the host passes on: those defined by the upstream
+  # networking modules, or outside nixpkgs' NixOS modules (the user's
+  # `config`, this module). The nested evaluation isn't a container
+  # (base.nix), so other NixOS modules assert what a whole system needs, such
+  # as a root file system and a boot loader; those don't apply to a
+  # namespace. Filtering definitions, not merged items, also leaves the
+  # conditions of those assertions unevaluated.
+  passedOnDefs =
+    modulesPath: option:
+    lib.concatMap (d: d.value) (
+      lib.filter (
+        d: fromNetworkingModule d.file || !lib.hasPrefix "${toString modulesPath}/" (toString d.file)
+      ) option.definitionsWithLocations
+    );
+
   # The non-empty definitions of `option` that come from the upstream
   # networking modules, as they are.
   networkingDefinitions =

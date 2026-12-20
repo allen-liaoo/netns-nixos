@@ -35,7 +35,7 @@ let
   #     and after basic.target: an ordering cycle, which systemd breaks by
   #     dropping a unit from the boot.
   # The socket waits only for the namespace to exist (netns@<n>) and for its
-  # firewall. Both have DefaultDependencies=false and start early.
+  # firewall target. None of these wait for basic.target, so they start early.
   #
   # The namespace's addresses aren't configured yet at that point. A socket
   # that listens on a port alone ("8080") binds fine. One on a specific

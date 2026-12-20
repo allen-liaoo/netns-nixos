@@ -4,9 +4,19 @@
 # service that isn't networking (foo).
 # xh: a networking service of the user's own (xh-route), harvested because
 # extraHarvest matches it.
-{ lib, ... }:
+# dh: DHCP on a veth end, so dhcpcd is harvested.
+{ lib, h }:
 {
   module = {
+    networking.veths.dh = {
+      ve-dh.namespace = "dh";
+      ve-dh-host = { };
+    };
+    networking.namespaces.dh.config.networking = {
+      interfaces.ve-dh.useDHCP = true;
+      # The hostname warning is warnings.nix's to test.
+      dhcpcd.setHostname = false;
+    };
     networking.namespaces.xh = {
       extraHarvest = [ "xh-.*" ];
       config.systemd.services.xh-route = {
@@ -102,6 +112,15 @@
           NetworkNamespacePath = "/run/netns/xh";
           warned = false;
         };
+      };
+
+      # The nested evaluation isn't a container, so upstream's dhcpcd module
+      # picks its udev build, which waits for udev to report each interface.
+      # udev never sees a namespace's interfaces, so the namespace's dhcpcd
+      # runs the build upstream uses in containers.
+      testDhcpcdIsBuiltWithoutUdev = {
+        expr = lib.hasPrefix "@${h.pkgs.dhcpcd.override { withUdev = false; }}/" cfg.systemd.services.netns-dh-dhcpcd.serviceConfig.ExecStart;
+        expected = true;
       };
 
       # A service that isn't networking (foo) would lose the rest of its

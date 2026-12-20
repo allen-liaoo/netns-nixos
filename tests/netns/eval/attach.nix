@@ -90,7 +90,8 @@
     {
       # With requireFirewall (the default), an attached service doesn't start
       # without its namespace's firewall and stops with it: BindsTo= plus a
-      # direct After=. Without, it only pulls the namespace in.
+      # direct After= on the namespace's firewall target, which is active
+      # while the firewall is. Without, it only pulls the namespace in.
       testRequireFirewall =
         let
           deps = u: fw: {
@@ -100,8 +101,8 @@
         in
         {
           expr = {
-            torrent = deps "torrent" "netns-att-nftables.service";
-            probe = deps "probe" "netns-loose-nftables.service";
+            torrent = deps "torrent" "netns-att-firewall.target";
+            probe = deps "probe" "netns-loose-firewall.target";
           };
           expected = {
             torrent = {
@@ -127,7 +128,7 @@
             path = cfg.containers.ct.networkNamespace;
             bound = lib.all (u: lib.elem u unit.bindsTo) [
               "netns@att.service"
-              "netns-att-nftables.service"
+              "netns-att-firewall.target"
             ];
             online = lib.elem "netns-att-online.target" unit.after;
             inherit (unit.serviceConfig) NetworkNamespacePath;
@@ -153,7 +154,7 @@
             inherit (unit.socketConfig) NetworkNamespacePath;
             bound = lib.all (u: lib.elem u unit.bindsTo) [
               "netns@att.service"
-              "netns-att-nftables.service"
+              "netns-att-firewall.target"
             ];
             afterOnline = lib.elem "netns-att-online.target" unit.after;
           };
