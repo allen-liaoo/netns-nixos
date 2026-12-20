@@ -9,9 +9,31 @@
 # (nftables) and on a service of the user's own (ud-helper).
 # ala, alb: the same alias on a service of the user's own in two namespaces,
 # a reference to it, and an alias on a harvested upstream target.
+# tp: a template of the user's own (tp-tpl@), harvested because extraHarvest
+# matches it, an instance defined as a drop-in (tp-tpl@one), which extraHarvest
+# doesn't match, and a reference to an instance that isn't defined
+# (tp-tpl@two).
 { lib, h }:
 {
   module = {
+    networking.namespaces.tp = {
+      extraHarvest = [
+        "tp-tpl@"
+        "tp-user"
+      ];
+      config.systemd.services = {
+        "tp-tpl@".script = "true";
+        "tp-tpl@one" = {
+          overrideStrategy = "asDropin";
+          wantedBy = [ "multi-user.target" ];
+        };
+        tp-user = {
+          script = "true";
+          wants = [ "tp-tpl@two.service" ];
+          wantedBy = [ "multi-user.target" ];
+        };
+      };
+    };
     networking.namespaces.ala = {
       extraHarvest = [ "al-.*" ];
       config.systemd = {
@@ -196,6 +218,26 @@
           alb = [ "netns-alb-al-alias.service" ];
           target = [ "netns-ala-al-net.target" ];
           wants = true;
+        };
+      };
+
+      # An instance belongs with its template. A defined instance is
+      # harvested with it, and stays a drop-in, so it extends the renamed
+      # template instead of replacing it. A reference to an instance that
+      # isn't defined is renamed too, so systemd loads it from the renamed
+      # template.
+      testInstancesFollowTheirTemplate = {
+        expr = {
+          harvested = cfg.networking.namespaces.tp.harvested ? "tp-tpl@one";
+          inherit (cfg.systemd.services."netns-tp-tp-tpl@one") overrideStrategy;
+          wants = lib.elem "netns-tp-tp-tpl@two.service" (h.directive cfg.systemd.services.netns-tp-tp-user "Wants");
+          warned = lib.any (lib.hasInfix "tp-tpl@one.service") cfg.warnings;
+        };
+        expected = {
+          harvested = true;
+          overrideStrategy = "asDropin";
+          wants = true;
+          warned = false;
         };
       };
 

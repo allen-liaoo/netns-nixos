@@ -108,16 +108,35 @@ rec {
   # { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
   renamedUnits = n: ns: lib.mapAttrs (name: _: "netns-${n}-${name}") (harvestedNames ns);
 
-  # Unit names inside the nested evaluation -> names on the host.
-  mapUnit = n: ns: u: (specialTargets n).${u} or (renamedUnits n ns).${u} or u;
+  # The template unit name `u` is an instance of ("foo@bar.service" ->
+  # "foo@.service"), or null.
+  templateOf =
+    u:
+    let
+      m = builtins.match "([^@]+@).+\\.([^.]+)" u;
+    in
+    if m == null then null else "${builtins.elemAt m 0}.${builtins.elemAt m 1}";
 
-  # Whether nested unit name `u` is a harvested service, or an alias of one.
+  # Whether nested unit name `u` is an instance of a harvested template (or
+  # of an alias of one). systemd loads such an instance from the template,
+  # so it's the namespace's, whether or not it's defined itself.
+  isInstanceOfHarvested = ns: u: templateOf u != null && harvestedNames ns ? ${templateOf u};
+
+  # Unit names inside the nested evaluation -> names on the host.
+  mapUnit =
+    n: ns: u:
+    (specialTargets n).${u} or (renamedUnits n ns).${u}
+      or (if isInstanceOfHarvested ns u then "netns-${n}-${u}" else u);
+
+  # Whether nested unit name `u` is a harvested service, an alias of one, or
+  # an instance of a harvested template.
   isHarvestedService =
     ns: u:
     let
       c = canonicalName ns u;
     in
-    lib.hasSuffix ".service" c && ns.harvested ? ${lib.removeSuffix ".service" c};
+    lib.hasSuffix ".service" c
+    && (ns.harvested ? ${lib.removeSuffix ".service" c} || isInstanceOfHarvested ns c);
 
   # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
   # when udev reports interface <if>. 
@@ -285,7 +304,11 @@ rec {
       units =
         lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
         // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
-      isHarvested = x: units ? ${x};
+      # A harvested unit's merged definition, by nested name. An instance
+      # that isn't defined itself is loaded from its template, so it has
+      # the template's definition.
+      unitOf = x: units.${x} or (if templateOf x != null then units.${templateOf x} or null else null);
+      isHarvested = x: unitOf x != null;
       # The units a unit is installed in: starting one of them starts it.
       # Aliases are replaced by the units' own names, as in pulledIn.
       installedIn = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
@@ -310,7 +333,7 @@ rec {
       # Started directly: installed in a unit that isn't harvested.
       first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (installedIn v)) units);
       # The harvested units that harvested unit `u` starts in turn.
-      startedBy = u: lib.filter isHarvested (pulledIn units.${u}) ++ installedInto.${u} or [ ];
+      startedBy = u: lib.filter isHarvested (pulledIn (unitOf u)) ++ installedInto.${u} or [ ];
       started = lib.genericClosure {
         startSet = map (key: { inherit key; }) first;
         operator = { key }: map (k: { key = k; }) (startedBy key);
@@ -373,6 +396,11 @@ rec {
             reloadIfChanged
             stopIfChanged
             notSocketActivated
+            # NixOS decides from it between a unit file and a drop-in.
+            # Copied, the host makes the decision the nested evaluation
+            # made, between renamed names: an instance's drop-in extends
+            # the renamed template.
+            overrideStrategy
             ;
           # Names of the namespace's unit, so they get its prefix too.
           aliases = map (mapUnit n ns) svc.aliases;
@@ -468,6 +496,7 @@ rec {
               Description = lib.mkDefault t.unitConfig.Description;
             };
           aliases = map (mapUnit n ns) t.aliases;
+          inherit (t) overrideStrategy;
         }
         // lib.genAttrs installLists (o: mapDeps n ns t.${o})
       )
