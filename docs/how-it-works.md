@@ -185,6 +185,7 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 | `netns-vpn-move-eth1.service` | Moves `eth1` into the namespace, and back when it stops | the kernel and udev: a NIC appears when it's found |
 | `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
+| `netns-vpn-firewall.target` | Reached once the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)) | nothing: a NIC appears when it's found |
 | `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
 
 ### Services Ordering
@@ -196,6 +197,7 @@ flowchart TD
   ns["netns@vpn<br/>creates the namespace"]
   sysctl["netns-vpn-sysctl"]
   fw["netns-vpn-nftables<br/>the firewall"]
+  fwt(["netns-vpn-firewall.target"])
   dev["sys-subsystem-net-devices-eth1.device<br/>(eth1 appears on the host)"]
   veth["veth-vpn"]
   move["netns-vpn-move-eth1"]
@@ -211,7 +213,8 @@ flowchart TD
 
   ns --> sysctl & fw
   sysctl --> veth & move
-  fw --> veth & move
+  fw --> fwt
+  fwt --> veth & move
   dev --> move
   veth & move --> pre
   pre --> addrVeth & addrEth & linksVeth & linksEth
@@ -224,12 +227,14 @@ flowchart TD
   fw -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
-  class ns,sysctl,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
+  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
 ```
 
 The renamed targets carry most of this, but two edges upstream gets from udev have to be added.
 
-**Interfaces after the firewall.** On the host, `network-pre.target` separates the firewall (ordered before it) from the systemd units that configure interfaces (after it). Interfaces themselves aren't part of that ordering: a NIC appears when udev finds it. In a namespace, a unit creates each interface (`veth-vpn`) or moves it in (`netns-vpn-move-eth1`), and the address units have to wait for it, so these units are ordered before `netns-vpn-pre.target`. That puts them on the same side of the target as the firewall, and systemd ordering is pairwise: two units both before a target can start in either order. So they're also ordered after the namespace's **pre-network units**: the harvested services upstream orders before `network-pre.target`, which is `nftables`, or `firewall` with iptables. Because they're found by that ordering rather than by name, this holds whichever backend loads the rules, and the namespace never has an interface without its firewall.
+**Interfaces after the firewall.** On the host, `network-pre.target` separates the firewall (ordered before it) from the systemd units that configure interfaces (after it). Interfaces themselves aren't part of that ordering: a NIC appears when udev finds it. In a namespace, a unit creates each interface (`veth-vpn`) or moves it in (`netns-vpn-move-eth1`), and the address units have to wait for it, so these units are ordered before `netns-vpn-pre.target`. That puts them on the same side of the target as the firewall, and systemd ordering is pairwise: two units both before a target can start in either order. So they're also ordered after `netns-vpn-firewall.target`, which the module orders after the namespace's **pre-network units**: the harvested services upstream orders before `network-pre.target`, which is `nftables`, or `firewall` with iptables. Because they're found by that ordering rather than by name, this holds whichever backend loads the rules, and the namespace never has an interface without its firewall.
+
+The units that create interfaces wait for the target rather than for the firewall's units themselves, so that their unit files don't change when the namespace switches firewall backend. When you switch to a new configuration (`nixos-rebuild switch`), NixOS restarts every running unit whose unit file changed. Restarting `veth-vpn` would delete the pair and create it again, and everything configured on both of its ends would restart with it.
 
 **Units follow their interface.** A unit built on an interface, such as the interface's address unit or a VLAN over it, should run while the interface exists, and run again when the interface comes back. On a host, NixOS gets this partly from udev: `network-addresses-eth1` is bound to eth1's device unit and wanted by it, so it stops when the NIC goes away and starts again when the NIC comes back. In a namespace, an interface goes away and comes back with its creator unit, and that's routine: a veth between two namespaces is deleted and created again whenever either namespace restarts. So every harvested unit built on `ve-vpn` or `eth1` depends on the interface's creator unit, `veth-vpn` or `netns-vpn-move-eth1`, in three ways:
 

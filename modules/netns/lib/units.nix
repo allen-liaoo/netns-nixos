@@ -63,6 +63,10 @@ rec {
     );
 
   preTarget = n: "netns-${n}-pre.target";
+  # Reached once the namespace's pre-network units (i.e. the firewall) have
+  # started. Creator units are ordered after it rather than after those
+  # units, so their unit files don't change with the firewall backend.
+  firewallTarget = n: "netns-${n}-firewall.target";
   networkTarget = n: "netns-${n}-network.target";
   onlineTarget = n: "netns-${n}-online.target";
   upTarget = n: "netns-${n}.target";

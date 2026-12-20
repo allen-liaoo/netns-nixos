@@ -13,16 +13,19 @@
 let
   units = import ./lib/units.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
-  inherit (units) anchor preTarget moveUnit vethUnit;
+  inherit (units)
+    anchor
+    preTarget
+    firewallTarget
+    moveUnit
+    vethUnit
+    ;
 
   enabled = units.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
-  # Interfaces appear after the namespace's pre-network units (i.e. the firewall).
-  nsPreNetwork = m: units.preNetworkUnits m enabled.${m};
 
   # How each end of a pair orders the pair's unit. An end in a namespace:
-  # bound to the namespace, after its pre-network units (i.e. the firewall),
-  # before its addresses. An end on the host: before root's addresses.
+  # bound to the namespace, after its firewall target, before its addresses. An end on the host: before root's addresses.
   endDeps =
     e:
     if e.namespace == null then
@@ -35,8 +38,8 @@ let
         after = [
           (anchor e.namespace)
           "netns-${e.namespace}-sysctl.service"
-        ]
-        ++ nsPreNetwork e.namespace;
+          (firewallTarget e.namespace)
+        ];
         before = [ (preTarget e.namespace) ];
         wantedBy = [ (preTarget e.namespace) ];
       };
@@ -83,13 +86,13 @@ let
       # soon as the move succeeds.
       wants = [ dev ];
       bindsTo = [ (anchor n) ];
-      # Interfaces appear after the pre-network units (i.e. the firewall), before addresses.
+      # Interfaces appear after the firewall, before addresses.
       after = [
         dev
         (anchor n)
         "netns-${n}-sysctl.service"
-      ]
-      ++ nsPreNetwork n;
+        (firewallTarget n)
+      ];
       before = [ (preTarget n) ];
       wantedBy = [ (preTarget n) ];
       # A restart would bounce the NIC and drop its addresses.
