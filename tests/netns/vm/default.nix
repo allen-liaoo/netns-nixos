@@ -10,4 +10,5 @@ vm: {
   sockets = vm ./sockets.nix;
   tuntap = vm ./tuntap.nix;
   switch = vm ./switch.nix;
+  veth = vm ./veth.nix;
 }
