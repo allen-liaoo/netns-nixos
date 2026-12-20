@@ -96,7 +96,9 @@ let
           readOnly = true;
           internal = true;
           default =
-            lib.mapAttrs' (u: _: lib.nameValuePair u "netns-${name}-${u}") config.harvested
+            lib.mapAttrs' (
+              u: _: lib.nameValuePair u (lib.removeSuffix ".service" (units.mapUnit name config "${u}.service"))
+            ) config.harvested
             // removeAttrs (lib.genAttrs (
               lib.attrNames (units.specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
             ) (units.mapUnit name config)) [ "multi-user.target" ];

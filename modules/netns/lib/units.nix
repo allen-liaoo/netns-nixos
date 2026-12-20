@@ -58,7 +58,7 @@ rec {
       ++ lib.pipe ns.eval.config.networking.wireguard.interfaces [
         lib.attrNames
         (lib.filter (i: ns.harvested ? "wireguard-${i}"))
-        (map (i: creator i "netns-${n}-wireguard-${i}"))
+        (map (i: creator i (lib.removeSuffix ".service" (mapUnit n ns "wireguard-${i}.service"))))
       ]
     );
 
@@ -80,17 +80,117 @@ rec {
     "multi-user.target" = upTarget n;
   };
 
+  # Input: a namespace's options `ns`. Output: every name its harvested units
+  # have in the nested evaluation (their own names and their aliases, with
+  # suffix), each with the unit's own name:
+  # { "<name or alias>.<type>" = "<name>.<type>"; }.
+  harvestedNames =
+    ns:
+    let
+      namesOf =
+        type: u: unit:
+        map (name: lib.nameValuePair name "${u}.${type}") ([ "${u}.${type}" ] ++ unit.aliases);
+    in
+    lib.listToAttrs (
+      lib.concatLists (
+        lib.mapAttrsToList (namesOf "service") ns.harvested
+        ++ lib.mapAttrsToList (namesOf "target") ns.harvestedTargets
+      )
+    );
+
+  # Nested unit name `u`, with an alias of a harvested unit replaced by the
+  # unit's own name.
+  canonicalName = ns: u: (harvestedNames ns).${u} or u;
+
+  # Input: namespace `n` and its options `ns`. Output: every name the
+  # namespace's harvested units have in the nested evaluation, aliases
+  # included, and the name it gets on the host:
+  # { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
+  renamedUnits = n: ns: lib.mapAttrs (name: _: "netns-${n}-${name}") (harvestedNames ns);
+
+  # The template unit name `u` is an instance of ("foo@bar.service" ->
+  # "foo@.service"), or null.
+  templateOf =
+    u:
+    let
+      m = builtins.match "([^@]+@).+\\.([^.]+)" u;
+    in
+    if m == null then null else "${builtins.elemAt m 0}.${builtins.elemAt m 1}";
+
+  # Whether nested unit name `u` is an instance of a harvested template (or
+  # of an alias of one). systemd loads such an instance from the template,
+  # so it's the namespace's, whether or not it's defined itself.
+  isInstanceOfHarvested = ns: u: templateOf u != null && harvestedNames ns ? ${templateOf u};
+
+  # Input: namespace `n` and its options `ns`. Output: for each harvested
+  # service whose scripts name a renamed unit, the names they use (nested
+  # names, with suffix): { "<name>.service" = [ "<unit>" ... ]; }.
+  #
+  # A script reaches a unit by name at runtime (systemctl), and the host's
+  # systemd knows the renamed unit only by its host name, so these names
+  # can't work. Names that aren't renamed keep their host meaning, as in unit
+  # files, so they're left alone. The scripts are the merged script options
+  # and the Exec* settings, as text; names built at runtime can't be seen.
+  scriptReferences =
+    n: ns:
+    let
+      scriptOptions = [
+        "script"
+        "preStart"
+        "postStart"
+        "reload"
+        "preStop"
+        "postStop"
+      ];
+      textsOf =
+        svc:
+        map (o: svc.${o} or "") scriptOptions
+        ++ lib.pipe svc.serviceConfig [
+          (lib.filterAttrs (key: _: lib.hasPrefix "Exec" key))
+          lib.attrValues
+          (lib.concatMap lib.toList)
+          (lib.filter builtins.isString)
+        ];
+      # The words of a text that could be unit names: runs of the characters
+      # unit names are made of.
+      wordsOf = text: lib.filter builtins.isString (builtins.split "[^A-Za-z0-9:_.@\\-]+" text);
+      isRenamed = w: (renamedUnits n ns) ? ${w} || isInstanceOfHarvested ns w;
+    in
+    lib.filterAttrs (_: refs: refs != [ ]) (
+      lib.mapAttrs' (
+        u: svc:
+        lib.nameValuePair "${u}.service" (lib.unique (lib.filter isRenamed (lib.concatMap wordsOf (textsOf svc))))
+      ) ns.harvested
+    );
+
+  # Input: namespace `n` and its options `ns`. Output: the harvested units
+  # that need a unit file of their own on the host, by nested name with
+  # suffix, with their merged definitions. That's every harvested unit
+  # except two kinds, which extend a unit the host has: those that merge into
+  # the namespace's own targets (specialTargets), and instances of a
+  # harvested template, which extend the renamed template.
+  unitsNeedingOwnFile =
+    n: ns:
+    lib.filterAttrs (u: _: !(specialTargets n ? ${u}) && !isInstanceOfHarvested ns u) (
+      lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+      // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets
+    );
+
   # Unit names inside the nested evaluation -> names on the host.
   mapUnit =
     n: ns: u:
-    if specialTargets n ? ${u} then
-      (specialTargets n).${u}
-    else if lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u} then
-      "netns-${n}-${u}"
-    else if lib.hasSuffix ".target" u && ns.harvestedTargets ? ${lib.removeSuffix ".target" u} then
-      "netns-${n}-${u}"
-    else
-      u;
+    (specialTargets n).${u} or (renamedUnits n ns).${u}
+      or (if isInstanceOfHarvested ns u then "netns-${n}-${u}" else u);
+
+  # Whether nested unit name `u` is a harvested service, an alias of one, or
+  # an instance of a harvested template.
+  isHarvestedService =
+    ns: u:
+    let
+      c = canonicalName ns u;
+    in
+    lib.hasSuffix ".service" c
+    && (ns.harvested ? ${lib.removeSuffix ".service" c} || isInstanceOfHarvested ns c);
 
   # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
   # when udev reports interface <if>. 
@@ -100,13 +200,190 @@ rec {
   # wait for on a host (not in a container)
   isTunDevice = u: u == "dev-net-tun.device";
 
-  # A harvested unit's dependency list (after, bindsTo, …), mapped to host
-  # names. Device units are dropped: those of interfaces with a creator unit
-  # are handled before (harvestedServices), the others would name a host
-  # interface.
+  # A harvested unit's list of unit names, mapped to host names. Device units
+  # are dropped: those of interfaces with a creator unit are handled before
+  # (harvestedServices), the others would name a host interface.
   mapDeps =
     n: ns: deps:
     map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
+
+  # The directives whose value names units (systemd.unit(5),
+  # systemd.service(5), systemd.resource-control(5)). NixOS writes its
+  # dependency options (after, wants, ...) into these unitConfig keys, so the
+  # merged keys hold every unit a directive names, however it was set.
+  # Sockets, timers and paths aren't harvested; if they ever are, add their
+  # Service= and Unit=.
+  unitNameDirectives = [
+    "Requires"
+    "Wants"
+    "Upholds"
+    "After"
+    "Before"
+    "BindsTo"
+    "PartOf"
+    "Conflicts"
+    "Requisite"
+    "OnFailure"
+    "OnSuccess"
+    "PropagatesReloadTo"
+    "ReloadPropagatedFrom"
+    "PropagatesStopTo"
+    "StopPropagatedFrom"
+    "JoinsNamespaceOf"
+    "Sockets"
+    "Slice"
+  ];
+
+  # Input: a unit section (unitConfig or serviceConfig) and a directive name.
+  # Output: the unit names the directive holds, as a list.
+  directiveUnits = section: key: lib.concatMap asList (lib.toList (section.${key} or [ ]));
+
+  # The directives in unitNameDirectives that do nothing for a unit that
+  # doesn't exist: Wants= says so (systemd.unit(5)), Upholds= is a lasting
+  # Wants=, and the others only relate to the named unit if it runs. The rest
+  # (Requires=, Requisite= and BindsTo= fail; systemd doesn't document
+  # Sockets= and Slice=) can't drop a missing unit without changing meaning.
+  toleratesMissingUnits = [
+    "Wants"
+    "Upholds"
+    "After"
+    "Before"
+    "PartOf"
+    "Conflicts"
+    "OnFailure"
+    "OnSuccess"
+    "PropagatesReloadTo"
+    "ReloadPropagatedFrom"
+    "PropagatesStopTo"
+    "StopPropagatedFrom"
+    "JoinsNamespaceOf"
+  ];
+
+  # Input: the host's config and a namespace's options `ns`. Output: the
+  # units the host's config enables and the nested evaluation's doesn't, as
+  # { "<name>.<type>" = true; }. Upstream's system doesn't have them, so a
+  # harvested unit's reference to one means nothing upstream, while on the
+  # host it would name the host's unit.
+  hostOnlyUnits =
+    hostConfig: ns:
+    let
+      enabledNames = units: lib.attrNames (lib.filterAttrs (_: u: u.enable) units);
+    in
+    removeAttrs (lib.genAttrs (enabledNames hostConfig.systemd.units) (_: true)) (
+      enabledNames ns.eval.config.systemd.units
+    );
+
+  # Whether nested unit name `u`, which keeps its host meaning, names a unit
+  # only the host has (hostOnlyUnits `hostOnly`).
+  isHostOnly =
+    hostOnly: n: ns: u:
+    hostOnly ? ${u} && mapUnit n ns u == u;
+
+  # A harvested unit's section (unitConfig or serviceConfig), with every
+  # directive that names units mapped to host names (mapDeps). A directive
+  # that tolerates a missing unit drops the units only the host has
+  # (`hostOnly`, see hostOnlyUnits), which is what it does with them in
+  # upstream's system. In the other directives they fail evaluation
+  # (missingRequired).
+  mapDirectives =
+    hostOnly: n: ns: section:
+    lib.mapAttrs (
+      key: v:
+      if !lib.elem key unitNameDirectives then
+        v
+      else if lib.elem key toleratesMissingUnits then
+        mapDeps n ns (lib.filter (u: !isHostOnly hostOnly n ns u) (directiveUnits section key))
+      else
+        mapDeps n ns (directiveUnits section key)
+    ) section;
+
+  # Input: the units only the host has (`hostOnly`), namespace `n` and its
+  # options `ns`. Output: the references to them in directives that don't
+  # tolerate a missing unit, as
+  # [ { unit = "<name>.<type>"; directive = "Requires"; entry = "<unit>"; } ].
+  missingRequired =
+    hostOnly: n: ns:
+    let
+      # The directives that don't tolerate a missing unit.
+      checked = lib.subtractLists toleratesMissingUnits unitNameDirectives;
+      # Every harvested unit, by nested name with suffix.
+      harvestedUnits =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      # The units only the host has that harvested unit `unit` (merged
+      # definition `v`) names in `directive`. Targets have no serviceConfig.
+      hostOnlyIn =
+        unit: v: directive:
+        lib.pipe (directiveUnits v.unitConfig directive ++ directiveUnits (v.serviceConfig or { }) directive) [
+          (lib.filter (isHostOnly hostOnly n ns))
+          (map (entry: { inherit unit directive entry; }))
+        ];
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostOnlyIn unit v) checked) harvestedUnits
+    );
+
+  # Directive `key` of a mapped section (mapDirectives), with this module's
+  # own units `added`.
+  withAddedUnits = section: key: added: lib.unique ((section.${key} or [ ]) ++ added);
+
+  # The options that name the units that pull a unit in: each listed unit
+  # wants, requires or upholds it. NixOS turns them into symlinks
+  # (<unit>.wants/, ...), not unitConfig keys.
+  pulledInByOptions = [
+    "wantedBy"
+    "requiredBy"
+    "upheldBy"
+  ];
+
+  # A unit that pulls a harvested unit in (an entry of pulledInByOptions),
+  # mapped to a host name. A name that keeps its host meaning would have a
+  # host unit start the namespace's unit, and with it the namespace, which
+  # only the namespace decides. So the namespace's up target takes its
+  # place. For a host boot target (sysinit.target), that keeps upstream's
+  # meaning: start the unit as the system comes up.
+  mapPulledInBy =
+    n: ns: u:
+    let
+      m = mapUnit n ns u;
+    in
+    if m == u then upTarget n else m;
+
+  # The value of one of a harvested unit's pulledInByOptions (requiredBy,
+  # upheldBy, or a target's wantedBy), mapped to host names. Device units
+  # are dropped, as in mapDeps.
+  mapPulledInByUnits =
+    n: ns: units:
+    lib.unique (map (mapPulledInBy n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) units));
+
+  # Input: namespace `n` and its options `ns`. Output: the units that pull a
+  # harvested unit in and are host units other than targets, as
+  # [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
+  # The namespace has no counterpart for "start with that host service", so
+  # mapPulledInBy starts such a unit with the namespace instead.
+  pulledInByHostUnits =
+    n: ns:
+    let
+      # Every harvested unit, by nested name with suffix.
+      harvestedUnits =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      # Whether nested unit name `u` keeps its host meaning and isn't a
+      # target or a device.
+      isHostNonTarget =
+        u: !isNetDevice u && !isTunDevice u && !lib.hasSuffix ".target" u && mapUnit n ns u == u;
+      # The host units other than targets that harvested unit `unit` (merged
+      # definition `v`) names in `option`.
+      hostUnitsIn =
+        unit: v: option:
+        lib.pipe v.${option} [
+          (lib.filter isHostNonTarget)
+          (map (entry: { inherit unit option entry; }))
+        ];
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostUnitsIn unit v) pulledInByOptions) harvestedUnits
+    );
 
   # Input: namespace `n`, its options `ns`, and a harvested unit's merged
   # definition `svc`. Output: its wantedBy, mapped to host names.
@@ -125,8 +402,10 @@ rec {
   mapWantedBy =
     n: ns: svc:
     let
-      isHarvestedService = u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
-      isBuiltOn = u: isHarvestedService u && lib.elem u svc.bindsTo;
+      isBuiltOn =
+        u:
+        isHarvestedService ns u
+        && lib.elem (canonicalName ns u) (map (canonicalName ns) (directiveUnits svc.unitConfig "BindsTo"));
     in
     lib.unique (
       lib.concatMap (
@@ -139,7 +418,7 @@ rec {
             (networkTarget n)
           ]
         else
-          [ (mapUnit n ns u) ]
+          [ (mapPulledInBy n ns u) ]
       ) svc.wantedBy
     );
 
@@ -149,8 +428,12 @@ rec {
   # names them.
   preNetworkUnits =
     n: ns:
-    map (u: "netns-${n}-${u}.service") (
-      lib.attrNames (lib.filterAttrs (_: svc: lib.elem "network-pre.target" svc.before) ns.harvested)
+    map (u: mapUnit n ns "${u}.service") (
+      lib.attrNames (
+        lib.filterAttrs (
+          _: svc: lib.elem "network-pre.target" (directiveUnits svc.unitConfig "Before")
+        ) ns.harvested
+      )
     );
 
   # What services and sockets attached to namespace n (networkNamespace) are
@@ -172,52 +455,20 @@ rec {
   # A harvested service is rebuilt on the host from the nested evaluation's
   # merged systemd.services.<u> value. We copy exactly the fields that
   # systemd-lib's serviceToUnit/commonUnitText read to produce the unit file
-  # (unitConfig, serviceConfig, environment, the X-* flags, install lists),
-  # with two adjustments for fields the host would otherwise compute a second
-  # time:
-  #   - unitConfig keys that systemd-lib.nix derives from the high-level
-  #     options (after -> After, description -> Description, ...) are dropped;
-  #     the high-level options are passed instead, renamed, and the host
-  #     derives the keys again.
+  # (unitConfig, serviceConfig, environment, the X-* flags, pulledInByOptions),
+  # in the form systemd reads:
+  #   - unitConfig and serviceConfig are copied with the directives that name
+  #     units mapped (mapDirectives). The high-level dependency options,
+  #     description and documentation aren't passed: NixOS already wrote them
+  #     into unitConfig. This module's own dependencies (on netns@<n>, on
+  #     creator units) are added to the copied directives.
   #   - environment.PATH was derived from `path`; it is kept with mkForce,
   #     because the host would derive another one from its default path.
   # `script`, `preStop`, ... are not passed: the copied serviceConfig.Exec*
   # already points at the scripts the nested evaluation built.
-  # If upstream adds another derived field, evaluation fails with a conflict
-  # instead of silently producing a wrong unit.
-
-  derivedUnitKeys = [
-    "Requires"
-    "Wants"
-    "Upholds"
-    "After"
-    "Before"
-    "BindsTo"
-    "PartOf"
-    "Conflicts"
-    "Requisite"
-    "Description"
-    "Documentation"
-    "OnFailure"
-    "OnSuccess"
-  ];
-
-  depOptions = [
-    "after"
-    "before"
-    "wants"
-    "requires"
-    "bindsTo"
-    "partOf"
-    "conflicts"
-    "requisite"
-    "upholds"
-    "onFailure"
-    "onSuccess"
-    "wantedBy"
-    "requiredBy"
-    "upheldBy"
-  ];
+  # If upstream starts deriving another field from an option that is passed,
+  # evaluation fails with a conflict instead of silently producing a wrong
+  # unit.
 
   # Input: a namespace (`ns`). Output: the harvested units that starting the
   # namespace starts, as { "<unit>.service" = true; "<unit>.target" = true; },
@@ -226,7 +477,7 @@ rec {
   # Every name that isn't harvested counts as started: the special targets
   # become the namespace's target chain, device units are interfaces that
   # exist once it's up, and other names are host units. A harvested unit
-  # starts if it's installed in a started unit, or a started unit pulls it in.
+  # starts if a started unit pulls it in, through either side's options.
   unitsFollowingNamespaceStart =
     ns:
     let
@@ -234,22 +485,36 @@ rec {
       units =
         lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
         // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
-      isHarvested = x: units ? ${x};
-      # The units a unit is installed in: starting one of them starts it.
-      installedIn = v: v.wantedBy ++ v.requiredBy ++ v.upheldBy;
-      # The units a unit starts when it starts.
-      pulledIn = v: v.wants ++ v.requires ++ v.upholds ++ v.bindsTo;
-      # Unit name -> the harvested units installed in it (installedIn,
-      # reversed).
-      installedInto = lib.pipe units [
-        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (installedIn v)))
+      # A harvested unit's merged definition, by nested name. An instance
+      # that isn't defined itself is loaded from its template, so it has
+      # the template's definition.
+      unitOf = x: units.${x} or (if templateOf x != null then units.${templateOf x} or null else null);
+      isHarvested = x: unitOf x != null;
+      # The units that pull unit `v` in (its pulledInByOptions): starting
+      # one of them starts it. Aliases are replaced by the units' own names,
+      # as in pullsIn.
+      pulledInBy = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
+      # The units that unit `v` pulls in through its own directives.
+      pullsIn =
+        v:
+        map (canonicalName ns) (
+          lib.concatMap (directiveUnits v.unitConfig) [
+            "Wants"
+            "Requires"
+            "Upholds"
+            "BindsTo"
+          ]
+        );
+      # Unit name -> the harvested units whose pulledInBy names it.
+      reversePulledInBy = lib.pipe units [
+        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (pulledInBy v)))
         lib.concatLists
         lib.zipAttrs
       ];
-      # Started directly: installed in a unit that isn't harvested.
-      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (installedIn v)) units);
+      # Started directly: pulled in by a unit that isn't harvested.
+      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (pulledInBy v)) units);
       # The harvested units that harvested unit `u` starts in turn.
-      startedBy = u: lib.filter isHarvested (pulledIn units.${u}) ++ installedInto.${u} or [ ];
+      startedBy = u: lib.filter isHarvested (pullsIn (unitOf u)) ++ reversePulledInBy.${u} or [ ];
       started = lib.genericClosure {
         startSet = map (key: { inherit key; }) first;
         operator = { key }: map (k: { key = k; }) (startedBy key);
@@ -257,11 +522,12 @@ rec {
     in
     lib.genAttrs (map (x: x.key) started) (_: true);
 
+  # `hostOnly`: the units only the host has (hostOnlyUnits).
   # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
   # `creators`: device unit -> creator unit, for the interfaces a unit of this
   # module puts in the namespace (namespace.nix).
   harvestedServices =
-    nsncd: creators: n: ns:
+    hostOnly: nsncd: creators: n: ns:
     let
       followsNamespaceStart = unitsFollowingNamespaceStart ns;
     in
@@ -272,9 +538,11 @@ rec {
         # follows the creator unit instead of the interface's device unit.
         hasCreator = d: creators ? ${d};
         # The creator units of the interfaces this unit is built on: those
-        # whose device unit appears in any of its dependency lists.
-        followed = lib.pipe depOptions [
-          (lib.concatMap (o: svc.${o}))
+        # whose device unit appears in any of its directives that name
+        # units, or its pulledInByOptions.
+        followed = lib.pipe unitNameDirectives [
+          (lib.concatMap (directiveUnits svc.unitConfig))
+          (names: names ++ lib.concatMap (o: svc.${o}) pulledInByOptions)
           (lib.filter hasCreator)
           (map (d: creators.${d}))
           lib.unique
@@ -282,12 +550,6 @@ rec {
         # What it's requisite on and ordered after: those creator units, and
         # the namespace's pre target, when it has any.
         follow = lib.optionals (followed != [ ]) (followed ++ [ (preTarget n) ]);
-        # Dependency list `o` without the device units that have a creator
-        # unit; the rule above replaces them.
-        others = o: lib.filter (d: !hasCreator d) svc.${o};
-        # Dependency list `o`, mapped to host names (mapDeps drops the other
-        # device units).
-        deps = o: mapDeps n ns (others o);
 
         sc = svc.serviceConfig;
         runtimeDirs = asList (sc.RuntimeDirectory or [ ]);
@@ -309,28 +571,48 @@ rec {
             "/run/${perNs hit}/"
             + lib.removePrefix "/run/${hit}/" (lib.removePrefix "/var/run/${hit}/" p);
       in
-      lib.nameValuePair "netns-${n}-${u}" (
+      lib.nameValuePair (lib.removeSuffix ".service" (mapUnit n ns "${u}.service")) (
         {
           inherit (svc)
-            description
-            documentation
             restartIfChanged
             reloadIfChanged
             stopIfChanged
             notSocketActivated
-            aliases
+            # NixOS decides from it between a unit file and a drop-in.
+            # Copied, the host makes the decision the nested evaluation
+            # made, between renamed names: an instance's drop-in extends
+            # the renamed template.
+            overrideStrategy
             ;
-          unitConfig = removeAttrs svc.unitConfig derivedUnitKeys;
+          # Names of the namespace's unit, so they get its prefix too.
+          aliases = map (mapUnit n ns) svc.aliases;
+          unitConfig =
+            let
+              copied = mapDirectives hostOnly n ns svc.unitConfig;
+              withAdded = withAddedUnits copied;
+            in
+            copied
+            // {
+              After = withAdded "After" ([ (anchor n) ] ++ follow);
+              BindsTo = withAdded "BindsTo" [ (anchor n) ];
+              # Never starts the creator unit, nor a namespace that isn't
+              # being brought up.
+              Requisite = withAdded "Requisite" follow;
+              # Stops and restarts with the creator unit.
+              PartOf = withAdded "PartOf" followed;
+            };
           environment =
             removeAttrs svc.environment [ "PATH" ]
             // lib.optionalAttrs (svc.environment ? PATH) { PATH = lib.mkForce svc.environment.PATH; };
           serviceConfig =
-            removeAttrs sc [
-              "RuntimeDirectory"
-              "StateDirectory"
-              "BindPaths"
-              "BindReadOnlyPaths"
-            ]
+            mapDirectives hostOnly n ns (
+              removeAttrs sc [
+                "RuntimeDirectory"
+                "StateDirectory"
+                "BindPaths"
+                "BindReadOnlyPaths"
+              ]
+            )
             // {
               NetworkNamespacePath = nsPath n;
               # Upstream scripts keep their literal /run and /var/lib paths;
@@ -349,20 +631,14 @@ rec {
             // lib.optionalAttrs (runtimeDirs != [ ]) { RuntimeDirectory = map perNs runtimeDirs; }
             // lib.optionalAttrs (stateDirs != [ ]) { StateDirectory = map perNs stateDirs; };
         }
-        # Every dependency list, mapped; those below also get additions.
-        // lib.genAttrs depOptions deps
         // (
           let
             # The harvested services it's bound to (a VLAN over br0 to
             # br0-netdev). Upstream binds to them without wanting them.
-            boundHarvested = lib.filter (
-              d: lib.hasSuffix ".service" d && ns.harvested ? ${lib.removeSuffix ".service" d}
-            ) svc.bindsTo;
+            boundHarvested = lib.filter (isHarvestedService ns) (directiveUnits svc.unitConfig "BindsTo");
           in
           {
-            after = lib.unique (deps "after" ++ [ (anchor n) ] ++ follow);
-            bindsTo = deps "bindsTo" ++ [ (anchor n) ];
-            # Upstream's install lists, mapped. A unit that starts with the
+            # Upstream's pulledInByOptions, mapped. A unit that starts with the
             # namespace is also started by its creator units and by the
             # harvested services it's bound to, since partOf/bindsTo already
             # stop it with them. A unit started on demand isn't: wantedBy
@@ -373,11 +649,8 @@ rec {
                 followed ++ map (mapUnit n ns) boundHarvested
               )
             );
-            # Never starts the creator unit, nor a namespace that isn't
-            # being brought up.
-            requisite = deps "requisite" ++ follow;
-            # Stops and restarts with the creator unit.
-            partOf = deps "partOf" ++ followed;
+            requiredBy = mapPulledInByUnits n ns svc.requiredBy;
+            upheldBy = mapPulledInByUnits n ns svc.upheldBy;
           }
         )
       )
@@ -385,22 +658,29 @@ rec {
 
   # A harvested target, rebuilt on the host like a harvested service. One
   # that maps to a special target (network.target) merges into the
-  # namespace's copy of it.
+  # namespace's copy of it, whose own description wins.
   harvestedTargetUnits =
-    n: ns:
+    hostOnly: n: ns:
     lib.mapAttrs' (
       u: t:
       lib.nameValuePair (lib.removeSuffix ".target" (mapUnit n ns "${u}.target")) (
         {
-          description = lib.mkDefault t.description;
-          inherit (t) documentation;
-          unitConfig = removeAttrs t.unitConfig derivedUnitKeys;
+          unitConfig =
+            let
+              copied = mapDirectives hostOnly n ns t.unitConfig;
+            in
+            copied
+            // {
+              After = withAddedUnits copied "After" [ (anchor n) ];
+              BindsTo = withAddedUnits copied "BindsTo" [ (anchor n) ];
+            }
+            // lib.optionalAttrs (t.unitConfig ? Description) {
+              Description = lib.mkDefault t.unitConfig.Description;
+            };
+          aliases = map (mapUnit n ns) t.aliases;
+          inherit (t) overrideStrategy;
         }
-        // lib.genAttrs depOptions (o: mapDeps n ns t.${o})
-        // {
-          after = mapDeps n ns t.after ++ [ (anchor n) ];
-          bindsTo = mapDeps n ns t.bindsTo ++ [ (anchor n) ];
-        }
+        // lib.genAttrs pulledInByOptions (o: mapPulledInByUnits n ns t.${o})
       )
     ) ns.harvestedTargets;
 }

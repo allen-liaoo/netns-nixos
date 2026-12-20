@@ -97,16 +97,20 @@ Two values that aren't systemd units are carried over too: the nested evaluation
 
 ### Rebuilding a Unit
 
-A NixOS service has high-level options (`script`, `path`, `after`, `description`), and NixOS derives the unit file's settings from them: `script` becomes a store path in `serviceConfig.ExecStart`, `path` becomes `environment.PATH`, `after` becomes `unitConfig.After`. We copy the **derived** form to the host's configs, so the scripts, environment and settings are exactly the ones upstream built, and passes only the dependencies in the high-level form because they have to be renamed.
+A NixOS service has high-level options (`script`, `path`, `after`, `description`), and NixOS derives the unit file's settings from them: `script` becomes a store path in `serviceConfig.ExecStart`, `path` becomes `environment.PATH`, and `after` becomes `unitConfig.After`. We copy the **derived** form to the host's config, so the scripts, environment and settings are exactly the ones upstream built. The settings that name units are renamed in that form too. So a dependency is renamed the same way whether it was set with `after` or directly with `unitConfig.After`.
 
 Here is `nftables.service` in the nested evaluation, and what the host gets:
 
 ```nix
 # nested evaluation (derived in config)
 systemd.services.nftables = {
-  after    = [ "sysinit.target" ];
-  before   = [ "network-pre.target" "shutdown.target" ];
-  wants    = [ "network-pre.target" "sysinit.target" ];
+  unitConfig = {
+    After  = "sysinit.target";
+    Before = "network-pre.target shutdown.target";
+    Wants  = "network-pre.target sysinit.target";
+    Conflicts = "shutdown.target";
+    Description = "nftables firewall";
+  };
   wantedBy = [ "multi-user.target" ];
   reloadIfChanged = true;
   serviceConfig.ExecStart = "/nix/store/…-nftables-rules";
@@ -115,11 +119,15 @@ systemd.services.nftables = {
 
 # what we put on host's config
 systemd.services.netns-vpn-nftables = {
-  after    = [ "sysinit.target" "netns@vpn.service" ];
-  before   = [ "netns-vpn-pre.target" "shutdown.target" ];
-  wants    = [ "netns-vpn-pre.target" "sysinit.target" ];
+  unitConfig = {
+    After   = [ "sysinit.target" "netns@vpn.service" ];
+    Before  = [ "netns-vpn-pre.target" "shutdown.target" ];
+    Wants   = [ "netns-vpn-pre.target" "sysinit.target" ];
+    BindsTo = [ "netns@vpn.service" ];
+    Conflicts = [ "shutdown.target" ];
+    Description = "nftables firewall";
+  };
   wantedBy = [ "netns-vpn.target" ];
-  bindsTo  = [ "netns@vpn.service" ];
   reloadIfChanged = true;
   serviceConfig.ExecStart = "/nix/store/…-nftables-rules";       # the same store path
   serviceConfig.NetworkNamespacePath = "/run/netns/vpn";
@@ -134,9 +142,10 @@ systemd.services.netns-vpn-nftables = {
 Each change is covered below. Some things we copy as is:
 
 - `serviceConfig`, so every `Exec*` points at the script the nested evaluation built. `script`, `preStart` and the like aren't passed again.
-- `unitConfig`, minus the keys NixOS derives from the dependency options (`After=`, `Wants=`, `Description=`, …). The host derives them again from the renamed lists.
+- `unitConfig`, with the units it names renamed. The high-level dependency options, `description` and `documentation` aren't passed again, because NixOS has already written them into `unitConfig`.
 - `environment`, including `PATH` (see [PATH](#path)).
 - The flags `nixos-rebuild switch` reads: `restartIfChanged`, `reloadIfChanged`, `stopIfChanged`. A changed ruleset reloads `netns-vpn-nftables` in place, as it does on the host.
+- `overrideStrategy`, which tells NixOS whether to write a full unit file or a drop-in that extends one. A drop-in only extends a unit file of the same name, and the namespace's copy is renamed. So a harvested drop-in works only if what it extends is renamed with it, as for an instance of a harvested template. Any other harvested drop-in is an error. When the unit sets `overrideStrategy = "asDropin"`, evaluation reports it. Otherwise, NixOS only decides whether a unit is a drop-in when it builds the units, so the build reports it.
 
 The result is a plain `systemd.services` entry, so you can override it like any other service, within `config`:
 
@@ -144,7 +153,7 @@ The result is a plain `systemd.services` entry, so you can override it like any 
 systemd.services.netns-vpn-nftables.serviceConfig.TimeoutStartSec = "30s";
 ```
 
-If upstream starts deriving another field from a high-level option, the host derives it too, and evaluation fails with a conflict rather than producing a wrong unit.
+If upstream starts deriving another field from an option we pass, the host derives it too, and evaluation fails with a conflict rather than producing a wrong unit.
 
 ### Running inside the namespace
 
@@ -165,11 +174,14 @@ A harvested unit's dependency lists (`after`, `wants`, `wantedBy`, `bindsTo`, �
 
     The copies are chained in the same order as the host's, so the ordering is preserved.
 
-2. **Harvested units get the `netns-vpn-` prefix.** `network-addresses-eth1.service` becomes `netns-vpn-network-addresses-eth1.service`, and `wireguard-wg0.target` becomes `netns-vpn-wireguard-wg0.target`.
+2. **Every name of a harvested unit gets the `netns-vpn-` prefix.** `network-addresses-eth1.service` becomes `netns-vpn-network-addresses-eth1.service`, and `wireguard-wg0.target` becomes `netns-vpn-wireguard-wg0.target`. A unit's aliases get the prefix too, so that two namespaces, or a namespace and the host, never claim the same name. So do the instances of a harvested template: `foo@bar.service` becomes `netns-vpn-foo@bar.service`, so systemd still loads it from the renamed template, `netns-vpn-foo@.service`. Every setting that names units is renamed, including those NixOS has no option for, such as `PropagatesReloadTo=`.
 
 3. **A dependency on an interface becomes a dependency on what creates it.** A harvested unit records which interface it's built on through a dependency on the interface's device unit, such as `sys-subsystem-net-devices-eth1.device`. On a host, systemd creates that unit when udev reports the interface. udev never reports interfaces inside a namespace, so those device units never appear there, and on the host the same name refers to a host interface. In a namespace, every interface the module provides comes from a unit instead, which we call the interface's **creator unit**: `veth-vpn` creates `ve-vpn`, `netns-vpn-move-eth1` moves `eth1` in, and a WireGuard interface comes from its WireGuard unit (`netns-vpn-wireguard-wg0` for one defined in `config`, or the host's `wireguard-wg0` for one with `interfaceNamespace = "vpn"`). So a dependency on one of these interfaces becomes a dependency on its creator unit, as described in [Units follow their interface](#services-ordering). A dependency on any other interface is dropped, because it would tie the namespace's unit to a host interface of the same name: for example, a VPN client connecting on the host with its own `tun0` would start the namespace's `tun0` unit. In `wantedBy`, the namespace's network target takes the dropped device unit's place, so the unit still starts with the namespace. `dev-net-tun.device`, which tun/tap units wait for on a host, is dropped for the same reason.
 
-4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's.
+4. **Every other name keeps its host meaning.** `sysinit.target` and `shutdown.target` above are the host's. There are two exceptions:
+
+    - **A unit that only the host has.** A name in a harvested unit means the unit of that name in the nested evaluation's system. The host's unit of that name is the same one when both systems have it, or when it comes from systemd itself. It isn't when the namespace's `config` turns the unit off and the host has it. For example, upstream's dhcpcd wants `resolvconf.service`, but the namespace turns resolvconf off. A dependency that does nothing for a missing unit, such as `Wants=` or `After=`, is dropped, because upstream's system also does nothing with it. A dependency that makes a unit fail without the other unit, such as `Requires=`, fails evaluation instead.
+    - **The units that start a unit.** A unit's `wantedBy`, `requiredBy` and `upheldBy` name the units that start it: each named unit wants, requires or upholds it. A host unit that started a namespace's unit would also bring up the namespace, so in those options, `netns-vpn.target` takes the place of a host unit. For example, upstream has the host's `sysinit.target` want the iptables firewall, so that the firewall starts early in boot. In the namespace, `netns-vpn.target` starts it, when the namespace comes up. A host unit that isn't a target, such as a host service, has no counterpart in the namespace, so evaluation warns about it.
 
 Every harvested unit is also bound to and ordered after `netns@vpn.service`, which creates the namespace, so it stops when the namespace does.
 
@@ -186,11 +198,12 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 | `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
 | `netns-vpn-firewall.target` | Active while the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)), and services attached to the namespace stop with it, unless `requireFirewall` is off | nothing: a NIC appears when it's found |
-| `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
+| `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target` |
+| `netns-vpn.target` | Brings the namespace up. The host's `multi-user.target` wants it, so the namespace comes up at boot, and it wants the units that upstream starts with the system (the firewall, dhcpcd). It's reached last, once everything in the namespace is up | `multi-user.target` |
 
 ### Services Ordering
 
-An arrow means "starts before". Units the module adds have dashed borders. The rest are harvested, except the attached service and the host's device unit.
+An arrow means "starts before". Units the module adds have dashed borders. The rest are harvested, except the attached service and the host's units (the device unit and `multi-user.target`).
 
 ```mermaid
 flowchart TD
@@ -209,6 +222,8 @@ flowchart TD
   net(["netns-vpn-network.target"])
   nsncd["netns-vpn-nsncd"]
   online(["netns-vpn-online.target"])
+  up(["netns-vpn.target<br/>the namespace is up"])
+  hostUp(["multi-user.target<br/>(the host's)"])
   svc["torrent<br/>attached service"]
 
   ns --> sysctl & fw
@@ -223,11 +238,13 @@ flowchart TD
   addrVeth & addrEth & linksVeth & linksEth --> net
   net --> online
   nsncd --> online
+  online --> up
+  up --> hostUp
   online --> svc
   fwt -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
-  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
+  class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online,up added
 ```
 
 The renamed targets carry most of this ordering. The rest follows from interfaces being created by units, rather than found by udev as on a host.

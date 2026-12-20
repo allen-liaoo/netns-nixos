@@ -35,6 +35,17 @@ let
     # The failed assertions starting with `prefix`, sorted.
     failedWith =
       prefix: cfg: lib.sort lib.lessThan (lib.filter (lib.hasPrefix prefix) (failedAssertions cfg));
+    # The unit names in directive `key` (After, BindsTo, ...) of a host
+    # unit's merged definition, sorted. Harvested units carry upstream's
+    # dependencies in unitConfig, and NixOS writes the dependency options
+    # into the same key, so this is the whole directive systemd reads.
+    directive =
+      unit: key:
+      lib.sort lib.lessThan (
+        lib.concatMap (s: lib.filter (w: w != "") (lib.splitString " " s)) (
+          lib.toList (unit.unitConfig.${key} or [ ])
+        )
+      );
   };
 
   imported = map (f: import f { inherit lib h; }) pieces;

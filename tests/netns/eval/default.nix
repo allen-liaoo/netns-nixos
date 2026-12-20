@@ -4,6 +4,9 @@
 #   - the warnings and assertions users get,
 #   - configuration that guards against what a VM test can't reliably
 #     provoke (a boot race).
+# The one exception to evaluation-only is the drop-in check, which NixOS's
+# own decision makes a build-time check (dropInChecks below): it builds two
+# namespaces' unit directories, no system.
 # Whatever a VM test can show by running it (traffic, DNS, start and stop,
 # ordering cycles) is tested there instead. How pieces become one check:
 # tests/lib/eval.nix.
@@ -26,8 +29,30 @@ import ../../lib/eval.nix { inherit nixpkgs system module; } {
     ./warnings.nix
   ];
   output =
-    { cfg, ... }:
+    { cfg, h, ... }:
     {
+      # Builds two namespaces' drop-in checks (system.checks, namespace.nix),
+      # which only building can run: vpn's must pass (only upstream units,
+      # including network.target, which merges into the namespace's own
+      # target), and dp's must fail, naming its drop-in (harvest.nix).
+      dropInChecks =
+        let
+          check =
+            n:
+            lib.findFirst (
+              c: c.name == "netns-${n}-harvested-unit-files"
+            ) (throw "no drop-in check for namespace ${n}") cfg.system.checks;
+        in
+        [
+          (check "vpn")
+          (h.pkgs.runCommand "netns-dp-drop-in-check-fails"
+            { failed = h.pkgs.testers.testBuildFailure (check "dp"); }
+            ''
+              grep -qF "dp-pkg.service can't run in the namespace, because it's a drop-in" "$failed/testBuildFailure.log"
+              touch "$out"
+            ''
+          )
+        ];
       harvested = lib.mapAttrs (_: ns: lib.attrNames ns.harvested) cfg.networking.namespaces;
       inherit (cfg) warnings;
       # Forces evaluation of every unit this module generates, plus a

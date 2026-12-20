@@ -28,19 +28,34 @@ rec {
   definitionFiles =
     option: lib.zipAttrs (map (d: lib.mapAttrs (_: _: d.file) d.value) option.definitionsWithLocations);
 
+  # The template a unit attribute name is an instance of ("foo@bar" ->
+  # "foo@"), or null. Names are without suffix, as in systemd.services.
+  templateOf =
+    u:
+    let
+      m = builtins.match "([^@]+@).+" u;
+    in
+    if m == null then null else builtins.head m;
+
+  # A service is harvested by its own definitions (provenance or
+  # extraHarvest), or as an instance of a template that is: an instance
+  # belongs wherever its template is.
   harvestedOf =
     ns:
     let
       files = definitionFiles ns.eval.options.systemd.services;
+      services = ns.eval.config.systemd.services;
+      harvestedByItself =
+        u:
+        (services.${u}.enable or false)
+        && (
+          lib.any fromNetworkingModule (files.${u} or [ ])
+          || lib.any (re: builtins.match re u != null) ns.extraHarvest
+        );
     in
     lib.filterAttrs (
-      u: svc:
-      svc.enable
-      && (
-        lib.any fromNetworkingModule (files.${u} or [ ])
-        || lib.any (re: builtins.match re u != null) ns.extraHarvest
-      )
-    ) ns.eval.config.systemd.services;
+      u: svc: svc.enable && (harvestedByItself u || (templateOf u != null && harvestedByItself (templateOf u)))
+    ) services;
 
   # Targets the upstream networking modules define, picked like services:
   # wireguard-<name>.target (what pulls in wireguard-<name>.service),
@@ -49,10 +64,13 @@ rec {
     ns:
     let
       files = definitionFiles ns.eval.options.systemd.targets;
+      targets = ns.eval.config.systemd.targets;
+      harvestedByItself =
+        u: (targets.${u}.enable or false) && lib.any fromNetworkingModule (files.${u} or [ ]);
     in
     lib.filterAttrs (
-      u: t: t.enable && lib.any fromNetworkingModule (files.${u} or [ ])
-    ) ns.eval.config.systemd.targets;
+      u: t: t.enable && (harvestedByItself u || (templateOf u != null && harvestedByItself (templateOf u)))
+    ) targets;
 
   # The items of a list option of the nested evaluation (assertions,
   # warnings) that the host passes on: those defined by the upstream

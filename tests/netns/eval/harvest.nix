@@ -5,9 +5,113 @@
 # xh: a networking service of the user's own (xh-route), harvested because
 # extraHarvest matches it.
 # dh: DHCP on a veth end, so dhcpcd is harvested.
+# ud: directives that name units, set through unitConfig, on an upstream unit
+# (nftables) and on a service of the user's own (ud-helper).
+# ala, alb: the same alias on a service of the user's own in two namespaces,
+# a reference to it, and an alias on a harvested upstream target.
+# tp: a template of the user's own (tp-tpl@), harvested because extraHarvest
+# matches it, an instance defined as a drop-in (tp-tpl@one), which extraHarvest
+# doesn't match, and a reference to an instance that isn't defined
+# (tp-tpl@two).
+# dp: a service of the user's own that NixOS makes a drop-in, because a package
+# ships a unit file of that name (built by the eval check, default.nix).
+# dd (bad host): a service of the user's own with overrideStrategy = "asDropin".
+# sc: services of the user's own whose scripts name units: a harvested one
+# (sc-helper), and one that stays the host's (libvirtd).
+# hs: units started by host units: the iptables firewall (wanted by
+# sysinit.target), and a service of the user's own wanted by a host service.
+# rq (bad host): a service of the user's own that requires a unit only the
+# host has (resolvconf, which the namespace turns off).
 { lib, h }:
 {
   module = {
+    networking.namespaces.hs = {
+      extraHarvest = [ "hs-.*" ];
+      config = {
+        networking.nftables.enable = false;
+        systemd.services.hs-follower = {
+          script = "true";
+          wantedBy = [ "hs-host.service" ];
+        };
+      };
+    };
+    networking.namespaces.sc = {
+      extraHarvest = [ "sc-.*" ];
+      config.systemd.services = {
+        sc-helper.script = "true";
+        sc-user = {
+          script = "systemctl restart sc-helper.service";
+          serviceConfig.ExecStartPost = "systemctl reload 'sc-helper.service'";
+        };
+        sc-host.script = "systemctl is-active libvirtd.service";
+      };
+    };
+    networking.namespaces.dp = {
+      extraHarvest = [ "dp-.*" ];
+      config.systemd = {
+        packages = [
+          (h.pkgs.writeTextDir "lib/systemd/system/dp-pkg.service" ''
+            [Service]
+            ExecStart=/run/current-system/sw/bin/true
+          '')
+        ];
+        services.dp-pkg.wantedBy = [ "multi-user.target" ];
+      };
+    };
+    networking.namespaces.tp = {
+      extraHarvest = [
+        "tp-tpl@"
+        "tp-user"
+      ];
+      config.systemd.services = {
+        "tp-tpl@".script = "true";
+        "tp-tpl@one" = {
+          overrideStrategy = "asDropin";
+          wantedBy = [ "multi-user.target" ];
+        };
+        tp-user = {
+          script = "true";
+          wants = [ "tp-tpl@two.service" ];
+          wantedBy = [ "multi-user.target" ];
+        };
+      };
+    };
+    networking.namespaces.ala = {
+      extraHarvest = [ "al-.*" ];
+      config.systemd = {
+        services.al-helper = {
+          script = "true";
+          aliases = [ "al-alias.service" ];
+        };
+        services.al-user = {
+          script = "true";
+          wants = [ "al-alias.service" ];
+          wantedBy = [ "multi-user.target" ];
+        };
+        targets.networking-scripted.aliases = [ "al-net.target" ];
+      };
+    };
+    networking.namespaces.alb = {
+      extraHarvest = [ "al-.*" ];
+      config.systemd.services.al-helper = {
+        script = "true";
+        aliases = [ "al-alias.service" ];
+      };
+    };
+    networking.namespaces.ud = {
+      extraHarvest = [ "ud-.*" ];
+      config.systemd.services = {
+        nftables.unitConfig = {
+          Wants = [ "ud-helper.service" ];
+          PropagatesReloadTo = "ud-helper.service";
+        };
+        ud-helper = {
+          script = "true";
+          unitConfig.Description = "Set through unitConfig";
+          serviceConfig.Slice = "system.slice";
+        };
+      };
+    };
     networking.veths.dh = {
       ve-dh.namespace = "dh";
       ve-dh-host = { };
@@ -77,8 +181,23 @@
     ];
   };
 
+  badModule.networking.namespaces.dd = {
+    extraHarvest = [ "dd-.*" ];
+    config.systemd.services.dd-dropin = {
+      overrideStrategy = "asDropin";
+      wantedBy = [ "multi-user.target" ];
+    };
+  };
+  badModule.networking.namespaces.rq = {
+    extraHarvest = [ "rq-.*" ];
+    config.systemd.services.rq-user = {
+      script = "true";
+      requires = [ "resolvconf.service" ];
+    };
+  };
+
   tests =
-    { cfg, ... }:
+    { cfg, bad }:
     let
       harvested = lib.attrNames cfg.networking.namespaces.vpn.harvested;
     in
@@ -112,6 +231,152 @@
           NetworkNamespacePath = "/run/netns/xh";
           warned = false;
         };
+      };
+
+      # A directive that names units is renamed whether it was set through a
+      # NixOS option (wants) or through unitConfig directly, and whether or
+      # not NixOS has an option for it (PropagatesReloadTo). A name that
+      # isn't harvested (a slice) keeps its host meaning. Description= set
+      # only through unitConfig is kept.
+      testDirectivesNamingUnits =
+        let
+          nftables = cfg.systemd.services.netns-ud-nftables;
+          helper = cfg.systemd.services.netns-ud-ud-helper;
+        in
+        {
+          expr = {
+            wants = lib.elem "netns-ud-ud-helper.service" (h.directive nftables "Wants");
+            propagatesReloadTo = h.directive nftables "PropagatesReloadTo";
+            slice = helper.serviceConfig.Slice;
+            inherit (helper.unitConfig) Description;
+          };
+          expected = {
+            wants = true;
+            propagatesReloadTo = [ "netns-ud-ud-helper.service" ];
+            slice = [ "system.slice" ];
+            Description = "Set through unitConfig";
+          };
+        };
+
+      # An alias is another name of the namespace's unit, so it gets the
+      # namespace's prefix, like the unit's own name. Unprefixed, two
+      # namespaces would claim one name (NixOS keeps the last silently), and
+      # the host's references to it would reach into a namespace. A
+      # reference to the alias follows it into the namespace.
+      testAliasesBelongToTheNamespace = {
+        expr = {
+          ala = cfg.systemd.services.netns-ala-al-helper.aliases;
+          alb = cfg.systemd.services.netns-alb-al-helper.aliases;
+          target = cfg.systemd.targets.netns-ala-networking-scripted.aliases;
+          wants = lib.elem "netns-ala-al-alias.service" (h.directive cfg.systemd.services.netns-ala-al-user "Wants");
+        };
+        expected = {
+          ala = [ "netns-ala-al-alias.service" ];
+          alb = [ "netns-alb-al-alias.service" ];
+          target = [ "netns-ala-al-net.target" ];
+          wants = true;
+        };
+      };
+
+      # An instance belongs with its template. A defined instance is
+      # harvested with it, and stays a drop-in, so it extends the renamed
+      # template instead of replacing it. A reference to an instance that
+      # isn't defined is renamed too, so systemd loads it from the renamed
+      # template.
+      testInstancesFollowTheirTemplate = {
+        expr = {
+          harvested = cfg.networking.namespaces.tp.harvested ? "tp-tpl@one";
+          inherit (cfg.systemd.services."netns-tp-tp-tpl@one") overrideStrategy;
+          wants = lib.elem "netns-tp-tp-tpl@two.service" (h.directive cfg.systemd.services.netns-tp-tp-user "Wants");
+          warned = lib.any (lib.hasInfix "tp-tpl@one.service") cfg.warnings;
+        };
+        expected = {
+          harvested = true;
+          overrideStrategy = "asDropin";
+          wants = true;
+          warned = false;
+        };
+      };
+
+      # A drop-in only extends a unit file of the same name, and the
+      # namespace's copy is renamed, so it would extend nothing. NixOS always
+      # makes a unit with overrideStrategy = "asDropin" a drop-in, so that
+      # fails evaluation. (dp's drop-in is only known when its units are
+      # built: the eval check builds its check, default.nix.)
+      testDropInsWithoutBaseFail = {
+        expr = lib.filter (lib.hasInfix "dd-dropin.service can't run in the namespace") (
+          h.failedWith "networking.namespaces.dd." bad
+        );
+        expected = [
+          "networking.namespaces.dd.config: dd-dropin.service can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to netns-dd-dd-dropin.service. Run the service on the host with systemd.services.<name>.networkNamespace = \"dd\" instead."
+        ];
+      };
+
+      # Only the namespace starts its units: a host unit that started one
+      # would also bring up the namespace. Upstream has the host's
+      # sysinit.target want the iptables firewall, to start it as the system
+      # comes up; in the namespace, that's the namespace's up target. A
+      # service wanted by a host service has no counterpart, so it starts
+      # with the namespace too, with a warning.
+      testOnlyTheNamespaceStartsItsUnits = {
+        expr = {
+          firewall = cfg.systemd.services.netns-hs-firewall.wantedBy;
+          follower = cfg.systemd.services.netns-hs-hs-follower.wantedBy;
+          warnings = lib.filter (lib.hasPrefix "networking.namespaces.hs.config: hs-") cfg.warnings;
+        };
+        expected = {
+          firewall = [ "netns-hs.target" ];
+          follower = [ "netns-hs.target" ];
+          warnings = [
+            "networking.namespaces.hs.config: hs-follower.service is wanted by hs-host.service, a host unit, but a host unit can't start the namespace's units. Starting one would also bring up the namespace, so netns-hs.target starts hs-follower.service instead, whenever the namespace comes up. To start it with hs-host.service, run it on the host with systemd.services.<name>.networkNamespace = \"hs\"."
+          ];
+        };
+      };
+
+      # A script reaches units by name when it runs, so a script naming a
+      # renamed unit reaches the host's unit of that name, or none. That
+      # warns, once per name. A name that isn't renamed (libvirtd) means
+      # the host's unit, as upstream meant, so it doesn't.
+      testScriptsNamingRenamedUnitsWarn = {
+        expr = lib.filter (lib.hasPrefix "networking.namespaces.sc.config: the scripts") cfg.warnings;
+        expected = [
+          "networking.namespaces.sc.config: the scripts of sc-user.service refer to sc-helper.service, so they can't reach the namespace's sc-helper.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-helper.service on the host. To reach it, use that name in the script."
+        ];
+      };
+
+      # A name in a harvested unit means the unit in upstream's system. The
+      # namespace turns resolvconf off, so upstream's dhcpcd wants and is
+      # ordered after a unit that doesn't exist there, which does nothing.
+      # On the host it would start the host's resolvconf, so it's dropped.
+      # A unit both systems have (systemd-modules-load) or that comes from
+      # systemd itself (sysinit.target) is the same unit on the host, so it's
+      # kept.
+      testReferencesMeanUpstreamsUnits =
+        let
+          dhcpcd = cfg.systemd.services.netns-dh-dhcpcd;
+        in
+        {
+          expr = {
+            dhcpcd = lib.any (lib.hasPrefix "resolvconf") (h.directive dhcpcd "Wants" ++ h.directive dhcpcd "After");
+            nftables = lib.elem "sysinit.target" (h.directive cfg.systemd.services.netns-dh-nftables "After");
+            firewall = lib.elem "systemd-modules-load.service" (h.directive cfg.systemd.services.netns-hs-firewall "After");
+          };
+          expected = {
+            dhcpcd = false;
+            nftables = true;
+            firewall = true;
+          };
+        };
+
+      # Requires= on a unit upstream's system doesn't have would make the
+      # unit fail there, so dropping it would change what the unit does,
+      # and keeping it would tie the unit to the host's. That fails
+      # evaluation.
+      testRequiredHostOnlyUnitFails = {
+        expr = h.failedWith "networking.namespaces.rq." bad;
+        expected = [
+          "networking.namespaces.rq.config: rq-user.service depends on resolvconf.service through Requires=, but the namespace's config doesn't enable resolvconf.service; only the host's does. Keeping the dependency would tie rq-user.service to the host's resolvconf.service, and dropping it would change what rq-user.service does, because Requires= doesn't ignore a missing unit. Remove the dependency from rq-user.service, or run the service on the host with systemd.services.<name>.networkNamespace = \"rq\"."
+        ];
       };
 
       # The nested evaluation isn't a container, so upstream's dhcpcd module

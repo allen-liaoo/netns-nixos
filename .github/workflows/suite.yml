@@ -29,6 +29,9 @@ jobs:
   # Whether the suite runs (what it depends on changed), and its sets.
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists a pull request's changed files through the API
     outputs:
       run: ${{ steps.run.outputs.run }}
       sets: ${{ steps.sets.outputs.sets }}
