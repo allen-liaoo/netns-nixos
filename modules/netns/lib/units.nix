@@ -122,6 +122,19 @@ rec {
   # so it's the namespace's, whether or not it's defined itself.
   isInstanceOfHarvested = ns: u: templateOf u != null && harvestedNames ns ? ${templateOf u};
 
+  # Input: namespace `n` and its options `ns`. Output: the harvested units
+  # that need a unit file of their own on the host, by nested name with
+  # suffix, with their merged definitions. That's every harvested unit
+  # except two kinds, which extend a unit the host has: those that merge into
+  # the namespace's own targets (specialTargets), and instances of a
+  # harvested template, which extend the renamed template.
+  unitsNeedingOwnFile =
+    n: ns:
+    lib.filterAttrs (u: _: !(specialTargets n ? ${u}) && !isInstanceOfHarvested ns u) (
+      lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+      // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets
+    );
+
   # Unit names inside the nested evaluation -> names on the host.
   mapUnit =
     n: ns: u:

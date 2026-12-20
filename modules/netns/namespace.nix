@@ -37,6 +37,44 @@ let
         u: svc: svc.enable && !(baseline.${u}.enable or false) && !(ns.harvested ? ${u})
       ) ns.eval.config.systemd.services
     );
+
+  # A drop-in only extends a unit file of the same name, and a harvested
+  # unit's copy is renamed. So a harvested unit that NixOS made a drop-in
+  # (on a unit file systemd or a package ships) would extend nothing on the
+  # host, unless its base comes along (units.unitsNeedingOwnFile).
+  dropInMessage =
+    n: ns: u:
+    "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${units.mapUnit n ns u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
+
+  # Harvested units that NixOS always makes drop-ins (overrideStrategy =
+  # "asDropin"), known at evaluation time.
+  alwaysDropIns =
+    n: ns:
+    lib.attrNames (
+      lib.filterAttrs (_: v: v.overrideStrategy == "asDropin") (units.unitsNeedingOwnFile n ns)
+    );
+
+  # With the default overrideStrategy, NixOS makes a unit a drop-in when
+  # systemd or a package ships a unit file of that name, which is only known
+  # when the units are built (generateUnits in systemd-lib.nix). This check
+  # builds the nested evaluation's unit directory and reads NixOS's decision
+  # there: a drop-in is <unit>.d/overrides.conf.
+  dropInCheck =
+    n: ns:
+    let
+      dir = ns.eval.config.environment.etc."systemd/system".source;
+    in
+    pkgs.runCommand "netns-${n}-harvested-unit-files" { } ''
+      failed=0
+      ${lib.concatMapStrings (u: ''
+        if [ -e ${dir}/${lib.escapeShellArg u}.d/overrides.conf ]; then
+          echo ${lib.escapeShellArg (dropInMessage n ns u)} >&2
+          failed=1
+        fi
+      '') (lib.attrNames (units.unitsNeedingOwnFile n ns))}
+      if [ "$failed" != 0 ]; then exit 1; fi
+      touch "$out"
+    '';
 in
 {
   config = lib.mkIf (enabled != { }) {
@@ -57,6 +95,10 @@ in
             message = "networking.namespaces.${n}.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false.";
           }
         ]
+        ++ map (u: {
+          assertion = false;
+          message = dropInMessage n ns u;
+        }) (alwaysDropIns n ns)
       ) enabled
     );
     warnings = lib.concatLists (
@@ -173,6 +215,8 @@ in
         ]) enabled
       )
     );
+
+    system.checks = lib.mapAttrsToList dropInCheck enabled;
 
     # Bind-mounted over /run/nixos/network in every harvested service.
     systemd.tmpfiles.rules = lib.mapAttrsToList (n: _: "d /run/nixos/netns/${n}/network 0755 root root -") enabled;

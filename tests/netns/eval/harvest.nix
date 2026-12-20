@@ -13,9 +13,24 @@
 # matches it, an instance defined as a drop-in (tp-tpl@one), which extraHarvest
 # doesn't match, and a reference to an instance that isn't defined
 # (tp-tpl@two).
+# dp: a service of the user's own that NixOS makes a drop-in, because a package
+# ships a unit file of that name (built by the eval check, default.nix).
+# dd (bad host): a service of the user's own with overrideStrategy = "asDropin".
 { lib, h }:
 {
   module = {
+    networking.namespaces.dp = {
+      extraHarvest = [ "dp-.*" ];
+      config.systemd = {
+        packages = [
+          (h.pkgs.writeTextDir "lib/systemd/system/dp-pkg.service" ''
+            [Service]
+            ExecStart=/run/current-system/sw/bin/true
+          '')
+        ];
+        services.dp-pkg.wantedBy = [ "multi-user.target" ];
+      };
+    };
     networking.namespaces.tp = {
       extraHarvest = [
         "tp-tpl@"
@@ -139,8 +154,16 @@
     ];
   };
 
+  badModule.networking.namespaces.dd = {
+    extraHarvest = [ "dd-.*" ];
+    config.systemd.services.dd-dropin = {
+      overrideStrategy = "asDropin";
+      wantedBy = [ "multi-user.target" ];
+    };
+  };
+
   tests =
-    { cfg, ... }:
+    { cfg, bad }:
     let
       harvested = lib.attrNames cfg.networking.namespaces.vpn.harvested;
     in
@@ -239,6 +262,20 @@
           wants = true;
           warned = false;
         };
+      };
+
+      # A drop-in only extends a unit file of the same name, and the
+      # namespace's copy is renamed, so it would extend nothing. NixOS always
+      # makes a unit with overrideStrategy = "asDropin" a drop-in, so that
+      # fails evaluation. (dp's drop-in is only known when its units are
+      # built: the eval check builds its check, default.nix.)
+      testDropInsWithoutBaseFail = {
+        expr = lib.filter (lib.hasInfix "dd-dropin.service can't run in the namespace") (
+          h.failedWith "networking.namespaces.dd." bad
+        );
+        expected = [
+          "networking.namespaces.dd.config: dd-dropin.service can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to netns-dd-dd-dropin.service. Run the service on the host with systemd.services.<name>.networkNamespace = \"dd\" instead."
+        ];
       };
 
       # The nested evaluation isn't a container, so upstream's dhcpcd module
