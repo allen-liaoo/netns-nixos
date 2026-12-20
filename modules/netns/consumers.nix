@@ -9,7 +9,7 @@ let
 
   enabled = units.enabledNamespaces config.networking.namespaces;
 
-  # The firewall unit(s) a consumer is bound to if the namespace has
+  # The firewall target a consumer is bound to if the namespace has
   # requireFirewall (see units.requiredFirewall)
   requiredFirewall = n: units.requiredFirewall n enabled.${n};
 

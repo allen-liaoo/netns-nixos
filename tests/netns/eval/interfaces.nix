@@ -501,12 +501,12 @@ in
         };
 
       # Creator units come up after the namespace's firewall target, which
-      # comes up after its pre-network units (i.e. the firewall), whichever
-      # backend loads it: interfaces never exist without its rules. A pair
-      # between namespaces waits for both. The creator units name only the
-      # target, so a switch of firewall backend doesn't change their unit
-      # files and recreate the interfaces. A VM test can't reliably catch
-      # an interface coming up first.
+      # is active while its pre-network units (i.e. the firewall) are,
+      # whichever backend loads it: interfaces never exist without its rules.
+      # A pair between namespaces waits for both. The creator units name only
+      # the target, so a switch of firewall backend doesn't change their
+      # unit files and recreate the interfaces. A VM test can't reliably
+      # catch an interface coming up first.
       testCreatorUnitsWaitForTheFirewall = {
         expr = {
           creators =
@@ -520,7 +520,14 @@ in
               ]
               (u: lib.filter (lib.hasInfix "firewall") cfg.systemd.services.${u}.after);
           targets = lib.genAttrs [ "nic" "ipt" ] (
-            n: lib.filter (lib.hasPrefix "netns-${n}-") cfg.systemd.targets."netns-${n}-firewall".after
+            n:
+            let
+              t = cfg.systemd.targets."netns-${n}-firewall";
+            in
+            {
+              after = lib.filter (lib.hasPrefix "netns-${n}-") t.after;
+              bindsTo = lib.filter (lib.hasPrefix "netns-${n}-") t.bindsTo;
+            }
           );
         };
         expected = {
@@ -535,8 +542,14 @@ in
             wireguard-wg2 = [ "netns-wg-firewall.target" ];
           };
           targets = {
-            nic = [ "netns-nic-nftables.service" ];
-            ipt = [ "netns-ipt-firewall.service" ];
+            nic = {
+              after = [ "netns-nic-nftables.service" ];
+              bindsTo = [ "netns-nic-nftables.service" ];
+            };
+            ipt = {
+              after = [ "netns-ipt-firewall.service" ];
+              bindsTo = [ "netns-ipt-firewall.service" ];
+            };
           };
         };
       };

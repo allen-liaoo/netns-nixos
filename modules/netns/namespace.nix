@@ -134,12 +134,13 @@ in
               bindsTo = [ (anchor n) ];
               after = [ (anchor n) ];
             };
-            # Started with the pre target, so it orders the creator units
-            # after the firewall whenever the namespace comes up.
+            # Active while the firewall is. Started with the pre target, so
+            # it orders the creator units after the firewall whenever the
+            # namespace comes up.
             "netns-${n}-firewall" = {
               description = "netns ${n}'s firewall is loaded";
               wantedBy = [ (preTarget n) ];
-              bindsTo = [ (anchor n) ];
+              bindsTo = [ (anchor n) ] ++ units.preNetworkUnits n ns;
               after = [ (anchor n) ] ++ units.preNetworkUnits n ns;
             };
             "netns-${n}-network" = {

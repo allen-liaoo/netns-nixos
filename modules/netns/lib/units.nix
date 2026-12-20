@@ -63,9 +63,9 @@ rec {
     );
 
   preTarget = n: "netns-${n}-pre.target";
-  # Reached once the namespace's pre-network units (i.e. the firewall) have
-  # started. Creator units are ordered after it rather than after those
-  # units, so their unit files don't change with the firewall backend.
+  # Active while the namespace's pre-network units (i.e. the firewall) are.
+  # Units that depend on the firewall name this target, not those units, so
+  # their unit files don't change with the firewall backend.
   firewallTarget = n: "netns-${n}-firewall.target";
   networkTarget = n: "netns-${n}-network.target";
   onlineTarget = n: "netns-${n}-online.target";
@@ -121,8 +121,8 @@ rec {
 
   # A namespace's pre-network units: the harvested services upstream orders
   # before network-pre.target, as host unit names (i.e. the firewall:
-  # nftables, or firewall for iptables). Interfaces created in or moved into
-  # the namespace come up after them, so they never exist without the rules.
+  # nftables, or firewall for iptables). Only the namespace's firewall target
+  # names them.
   preNetworkUnits =
     n: ns:
     map (u: "netns-${n}-${u}.service") (
@@ -130,8 +130,8 @@ rec {
     );
 
   # What services and sockets attached to namespace n (networkNamespace) are
-  # bound to, to enforce requireFirewall: the namespace's pre-network units
-  # (i.e. the firewall), or nothing when requireFirewall is false.
+  # bound to, to enforce requireFirewall: the namespace's firewall target, or
+  # nothing when requireFirewall is false.
   #
   # Callers put these in both bindsTo and after. With BindsTo= alone, systemd
   # would stop the attached unit when the firewall stops, but could still
@@ -139,7 +139,7 @@ rec {
   # BindsTo= together with After= on the same unit means the firewall must be
   # active for the attached unit to be active, so it fails closed: no
   # firewall, no service.
-  requiredFirewall = n: ns: lib.optionals ns.requireFirewall (preNetworkUnits n ns);
+  requiredFirewall = n: ns: lib.optional ns.requireFirewall (firewallTarget n);
 
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
 

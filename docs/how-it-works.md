@@ -185,7 +185,7 @@ The harvested units cover what NixOS's networking modules do. On the host, some 
 | `netns-vpn-move-eth1.service` | Moves `eth1` into the namespace, and back when it stops | the kernel and udev: a NIC appears when it's found |
 | `netns-vpn-sysctl-ve-vpn.service`, `netns-vpn-sysctl-eth1.service` | Each applies one interface's sysctls (`net.ipv4.conf.<if>.*`), whenever the interface is created | a udev rule that applies them when an interface appears |
 | `netns-vpn-nsncd.service` | The namespace's name service cache (see [DNS](#dns)) | `nscd.service` |
-| `netns-vpn-firewall.target` | Reached once the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)) | nothing: a NIC appears when it's found |
+| `netns-vpn-firewall.target` | Active while the namespace's firewall is loaded. The units that create or move in interfaces wait for it (see [Interfaces after the firewall](#services-ordering)), and services attached to the namespace stop with it, unless `requireFirewall` is off | nothing: a NIC appears when it's found |
 | `netns-vpn-pre.target`, `netns-vpn-network.target`, `netns-vpn-online.target`, `netns-vpn.target` | The namespace's network targets (see [Renaming dependencies](#renaming-dependencies)) | systemd's `network-pre.target`, `network.target`, `network-online.target`, `multi-user.target` |
 
 ### Services Ordering
@@ -224,7 +224,7 @@ flowchart TD
   net --> online
   nsncd --> online
   online --> svc
-  fw -. "stops it when the firewall stops" .-> svc
+  fwt -. "stops it when the firewall stops" .-> svc
 
   classDef added stroke-dasharray: 5 3
   class ns,sysctl,fwt,veth,move,pre,linksVeth,linksEth,net,nsncd,online added
