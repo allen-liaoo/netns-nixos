@@ -68,7 +68,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 8
+          "seconds": 10
         }
       ],
       "expectation": "works",
@@ -1605,7 +1605,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 67
+          "seconds": 58
         }
       ],
       "expectation": "works",
@@ -1681,6 +1681,14 @@
       "suite": "netns",
       "type": "vm"
     },
+    "vm/netns-switch": {
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/switch.nix"
+      ],
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
     "vm/netns-tuntap": {
       "attempts": [
         {
@@ -1695,6 +1703,14 @@
       "outcome": "passed",
       "repo": "netns-nixos",
       "suite": "netns",
+      "type": "vm"
+    },
+    "vm/netns-veth": {
+      "expectation": "works",
+      "files": [
+        "tests/netns/vm/veth.nix"
+      ],
+      "repo": "netns-nixos",
       "type": "vm"
     },
     "vm/netns-wireguard": {
@@ -1740,7 +1756,9 @@
           "vm/netns-lifecycle",
           "vm/netns-mdns",
           "vm/netns-sockets",
+          "vm/netns-switch",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -1762,7 +1780,9 @@
           "vm/netns-lifecycle",
           "vm/netns-mdns",
           "vm/netns-sockets",
+          "vm/netns-switch",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -1969,6 +1989,7 @@
       },
       "networking.namespaces.<name>.sysctl": {
         "cases": [
+          "eval/netns-eval",
           "vm/netns-firewall"
         ],
         "declaredIn": [
@@ -1991,6 +2012,8 @@
           "vm/netns-lifecycle",
           "vm/netns-mdns",
           "vm/netns-sockets",
+          "vm/netns-switch",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -2170,13 +2193,15 @@
       },
       "networking.bridges": {
         "cases": [
+          "eval/netns-eval",
           "upstream/networking.networkd.bridge",
           "upstream/networking.networkd.gre",
           "upstream/networking.networkd.naughtyInterfaceNames",
           "upstream/networking.scripted.bridge",
           "upstream/networking.scripted.gre",
           "upstream/networking.scripted.naughtyInterfaceNames",
-          "upstream/rstp"
+          "upstream/rstp",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -2188,13 +2213,15 @@
       },
       "networking.bridges.<name>.interfaces": {
         "cases": [
+          "eval/netns-eval",
           "upstream/networking.networkd.bridge",
           "upstream/networking.networkd.gre",
           "upstream/networking.networkd.naughtyInterfaceNames",
           "upstream/networking.scripted.bridge",
           "upstream/networking.scripted.gre",
           "upstream/networking.scripted.naughtyInterfaceNames",
-          "upstream/rstp"
+          "upstream/rstp",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -2455,7 +2482,9 @@
         ]
       },
       "networking.dhcpcd.setHostname": {
-        "cases": [],
+        "cases": [
+          "eval/netns-eval"
+        ],
         "declaredIn": [
           "nixos/modules/services/networking/dhcpcd.nix"
         ],
@@ -3444,6 +3473,7 @@
           "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -3527,6 +3557,7 @@
           "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -3611,6 +3642,7 @@
           "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -3697,6 +3729,7 @@
           "vm/netns-mdns",
           "vm/netns-sockets",
           "vm/netns-tuntap",
+          "vm/netns-veth",
           "vm/netns-wireguard"
         ],
         "declaredIn": [
@@ -4170,7 +4203,8 @@
       "networking.interfaces.<name>.proxyARP": {
         "cases": [
           "eval/netns-eval",
-          "vm/netns-firewall"
+          "vm/netns-firewall",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -5494,7 +5528,8 @@
           "upstream/networking.scripted.sit-fou",
           "upstream/wireguard.wireguard-amneziawg-quick-linux-latest",
           "upstream/wireguard.wireguard-wg-quick-linux-latest",
-          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest"
+          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest",
+          "vm/netns-switch"
         ],
         "declaredIn": [
           "nixos/modules/services/networking/nftables.nix"
@@ -6708,10 +6743,12 @@
       },
       "networking.vlans": {
         "cases": [
+          "eval/netns-eval",
           "upstream/networking.networkd.vlan",
           "upstream/networking.networkd.vlan-ping",
           "upstream/networking.scripted.vlan",
-          "upstream/networking.scripted.vlan-ping"
+          "upstream/networking.scripted.vlan-ping",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -6723,10 +6760,12 @@
       },
       "networking.vlans.<name>.id": {
         "cases": [
+          "eval/netns-eval",
           "upstream/networking.networkd.vlan",
           "upstream/networking.networkd.vlan-ping",
           "upstream/networking.scripted.vlan",
-          "upstream/networking.scripted.vlan-ping"
+          "upstream/networking.scripted.vlan-ping",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -6740,10 +6779,12 @@
       },
       "networking.vlans.<name>.interface": {
         "cases": [
+          "eval/netns-eval",
           "upstream/networking.networkd.vlan",
           "upstream/networking.networkd.vlan-ping",
           "upstream/networking.scripted.vlan",
-          "upstream/networking.scripted.vlan-ping"
+          "upstream/networking.scripted.vlan-ping",
+          "vm/netns-veth"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -8310,7 +8351,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "cbcc03143ecccd3e512d551a3c1221e42b9a51f7",
+    "netns-nixos": "d8bb05fe71d9196dbd6762e798c8da218b2b6d2d",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8322,9 +8363,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-18T07:23:39Z",
+      "finished": "2026-12-20T18:27:00Z",
       "revisions": {
-        "netns-nixos": "264db962f448ea8327b55383548265cb913fea36",
+        "netns-nixos": "d8bb05fe71d9196dbd6762e798c8da218b2b6d2d",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
