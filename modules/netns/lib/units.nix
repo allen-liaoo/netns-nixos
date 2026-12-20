@@ -58,7 +58,7 @@ rec {
       ++ lib.pipe ns.eval.config.networking.wireguard.interfaces [
         lib.attrNames
         (lib.filter (i: ns.harvested ? "wireguard-${i}"))
-        (map (i: creator i "netns-${n}-wireguard-${i}"))
+        (map (i: creator i (lib.removeSuffix ".service" (mapUnit n ns "wireguard-${i}.service"))))
       ]
     );
 
@@ -80,17 +80,22 @@ rec {
     "multi-user.target" = upTarget n;
   };
 
+  # Input: namespace `n` and its options `ns`. Output: the names the
+  # namespace's harvested units have in the nested evaluation, and the
+  # names they get on the host, as { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
+  renamedUnits =
+    n: ns:
+    let
+      withPrefix = type: u: _: lib.nameValuePair "${u}.${type}" "netns-${n}-${u}.${type}";
+    in
+    lib.mapAttrs' (withPrefix "service") ns.harvested
+    // lib.mapAttrs' (withPrefix "target") ns.harvestedTargets;
+
   # Unit names inside the nested evaluation -> names on the host.
-  mapUnit =
-    n: ns: u:
-    if specialTargets n ? ${u} then
-      (specialTargets n).${u}
-    else if lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u} then
-      "netns-${n}-${u}"
-    else if lib.hasSuffix ".target" u && ns.harvestedTargets ? ${lib.removeSuffix ".target" u} then
-      "netns-${n}-${u}"
-    else
-      u;
+  mapUnit = n: ns: u: (specialTargets n).${u} or (renamedUnits n ns).${u} or u;
+
+  # Whether nested unit name `u` is a harvested service.
+  isHarvestedService = ns: u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
 
   # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
   # when udev reports interface <if>. 
@@ -125,8 +130,7 @@ rec {
   mapWantedBy =
     n: ns: svc:
     let
-      isHarvestedService = u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
-      isBuiltOn = u: isHarvestedService u && lib.elem u svc.bindsTo;
+      isBuiltOn = u: isHarvestedService ns u && lib.elem u svc.bindsTo;
     in
     lib.unique (
       lib.concatMap (
@@ -149,7 +153,7 @@ rec {
   # names them.
   preNetworkUnits =
     n: ns:
-    map (u: "netns-${n}-${u}.service") (
+    map (u: mapUnit n ns "${u}.service") (
       lib.attrNames (lib.filterAttrs (_: svc: lib.elem "network-pre.target" svc.before) ns.harvested)
     );
 
@@ -309,7 +313,7 @@ rec {
             "/run/${perNs hit}/"
             + lib.removePrefix "/run/${hit}/" (lib.removePrefix "/var/run/${hit}/" p);
       in
-      lib.nameValuePair "netns-${n}-${u}" (
+      lib.nameValuePair (lib.removeSuffix ".service" (mapUnit n ns "${u}.service")) (
         {
           inherit (svc)
             description
@@ -355,9 +359,7 @@ rec {
           let
             # The harvested services it's bound to (a VLAN over br0 to
             # br0-netdev). Upstream binds to them without wanting them.
-            boundHarvested = lib.filter (
-              d: lib.hasSuffix ".service" d && ns.harvested ? ${lib.removeSuffix ".service" d}
-            ) svc.bindsTo;
+            boundHarvested = lib.filter (isHarvestedService ns) svc.bindsTo;
           in
           {
             after = lib.unique (deps "after" ++ [ (anchor n) ] ++ follow);

@@ -79,7 +79,7 @@ let
       # NixOS creates i, with the unit upstream names <if>-netdev: as a unit
       # bound to a harvested unit.
       let
-        u = "netns-${n}-${netdev}.service";
+        u = units.mapUnit n ns "${netdev}.service";
       in
       {
         bindsTo = [ u ];
