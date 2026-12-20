@@ -46,7 +46,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 22
+          "seconds": 76
         }
       ],
       "expectation": "works",
@@ -1577,7 +1577,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 58
+          "seconds": 149
         }
       ],
       "expectation": "works",
@@ -1593,7 +1593,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 45
+          "seconds": 134
         }
       ],
       "expectation": "works",
@@ -1625,7 +1625,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 39
+          "seconds": 187
         }
       ],
       "expectation": "works",
@@ -1641,7 +1641,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 55
+          "seconds": 250
         }
       ],
       "expectation": "works",
@@ -1657,7 +1657,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 34
+          "seconds": 103
         }
       ],
       "expectation": "works",
@@ -1673,7 +1673,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 33
+          "seconds": 64
         }
       ],
       "expectation": "works",
@@ -1689,7 +1689,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 76
+          "seconds": 325
         }
       ],
       "expectation": "works",
@@ -1705,7 +1705,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 31
+          "seconds": 136
         }
       ],
       "expectation": "works",
@@ -1721,7 +1721,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 47
+          "seconds": 218
         }
       ],
       "expectation": "works",
@@ -1737,7 +1737,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 111
         }
       ],
       "expectation": "works",
@@ -8376,9 +8376,9 @@
   },
   "suites": {
     "netns": {
-      "finished": "2026-12-20T18:30:30Z",
+      "finished": "2026-12-20T23:55:23Z",
       "revisions": {
-        "netns-nixos": "d8bb05fe71d9196dbd6762e798c8da218b2b6d2d",
+        "netns-nixos": "ab51d22d51b23cb9bf452a2ba99bf45a48379ac3",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
