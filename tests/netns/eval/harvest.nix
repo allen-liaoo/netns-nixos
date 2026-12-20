@@ -7,9 +7,33 @@
 # dh: DHCP on a veth end, so dhcpcd is harvested.
 # ud: directives that name units, set through unitConfig, on an upstream unit
 # (nftables) and on a service of the user's own (ud-helper).
+# ala, alb: the same alias on a service of the user's own in two namespaces,
+# a reference to it, and an alias on a harvested upstream target.
 { lib, h }:
 {
   module = {
+    networking.namespaces.ala = {
+      extraHarvest = [ "al-.*" ];
+      config.systemd = {
+        services.al-helper = {
+          script = "true";
+          aliases = [ "al-alias.service" ];
+        };
+        services.al-user = {
+          script = "true";
+          wants = [ "al-alias.service" ];
+          wantedBy = [ "multi-user.target" ];
+        };
+        targets.networking-scripted.aliases = [ "al-net.target" ];
+      };
+    };
+    networking.namespaces.alb = {
+      extraHarvest = [ "al-.*" ];
+      config.systemd.services.al-helper = {
+        script = "true";
+        aliases = [ "al-alias.service" ];
+      };
+    };
     networking.namespaces.ud = {
       extraHarvest = [ "ud-.*" ];
       config.systemd.services = {
@@ -154,6 +178,26 @@
             Description = "Set through unitConfig";
           };
         };
+
+      # An alias is another name of the namespace's unit, so it gets the
+      # namespace's prefix, like the unit's own name. Unprefixed, two
+      # namespaces would claim one name (NixOS keeps the last silently), and
+      # the host's references to it would reach into a namespace. A
+      # reference to the alias follows it into the namespace.
+      testAliasesBelongToTheNamespace = {
+        expr = {
+          ala = cfg.systemd.services.netns-ala-al-helper.aliases;
+          alb = cfg.systemd.services.netns-alb-al-helper.aliases;
+          target = cfg.systemd.targets.netns-ala-networking-scripted.aliases;
+          wants = lib.elem "netns-ala-al-alias.service" (h.directive cfg.systemd.services.netns-ala-al-user "Wants");
+        };
+        expected = {
+          ala = [ "netns-ala-al-alias.service" ];
+          alb = [ "netns-alb-al-alias.service" ];
+          target = [ "netns-ala-al-net.target" ];
+          wants = true;
+        };
+      };
 
       # The nested evaluation isn't a container, so upstream's dhcpcd module
       # picks its udev build, which waits for udev to report each interface.

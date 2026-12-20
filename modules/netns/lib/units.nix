@@ -80,22 +80,44 @@ rec {
     "multi-user.target" = upTarget n;
   };
 
-  # Input: namespace `n` and its options `ns`. Output: the names the
-  # namespace's harvested units have in the nested evaluation, and the
-  # names they get on the host, as { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
-  renamedUnits =
-    n: ns:
+  # Input: a namespace's options `ns`. Output: every name its harvested units
+  # have in the nested evaluation (their own names and their aliases, with
+  # suffix), each with the unit's own name:
+  # { "<name or alias>.<type>" = "<name>.<type>"; }.
+  harvestedNames =
+    ns:
     let
-      withPrefix = type: u: _: lib.nameValuePair "${u}.${type}" "netns-${n}-${u}.${type}";
+      namesOf =
+        type: u: unit:
+        map (name: lib.nameValuePair name "${u}.${type}") ([ "${u}.${type}" ] ++ unit.aliases);
     in
-    lib.mapAttrs' (withPrefix "service") ns.harvested
-    // lib.mapAttrs' (withPrefix "target") ns.harvestedTargets;
+    lib.listToAttrs (
+      lib.concatLists (
+        lib.mapAttrsToList (namesOf "service") ns.harvested
+        ++ lib.mapAttrsToList (namesOf "target") ns.harvestedTargets
+      )
+    );
+
+  # Nested unit name `u`, with an alias of a harvested unit replaced by the
+  # unit's own name.
+  canonicalName = ns: u: (harvestedNames ns).${u} or u;
+
+  # Input: namespace `n` and its options `ns`. Output: every name the
+  # namespace's harvested units have in the nested evaluation, aliases
+  # included, and the name it gets on the host:
+  # { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
+  renamedUnits = n: ns: lib.mapAttrs (name: _: "netns-${n}-${name}") (harvestedNames ns);
 
   # Unit names inside the nested evaluation -> names on the host.
   mapUnit = n: ns: u: (specialTargets n).${u} or (renamedUnits n ns).${u} or u;
 
-  # Whether nested unit name `u` is a harvested service.
-  isHarvestedService = ns: u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
+  # Whether nested unit name `u` is a harvested service, or an alias of one.
+  isHarvestedService =
+    ns: u:
+    let
+      c = canonicalName ns u;
+    in
+    lib.hasSuffix ".service" c && ns.harvested ? ${lib.removeSuffix ".service" c};
 
   # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
   # when udev reports interface <if>. 
@@ -180,7 +202,10 @@ rec {
   mapWantedBy =
     n: ns: svc:
     let
-      isBuiltOn = u: isHarvestedService ns u && lib.elem u (directiveUnits svc.unitConfig "BindsTo");
+      isBuiltOn =
+        u:
+        isHarvestedService ns u
+        && lib.elem (canonicalName ns u) (map (canonicalName ns) (directiveUnits svc.unitConfig "BindsTo"));
     in
     lib.unique (
       lib.concatMap (
@@ -262,16 +287,19 @@ rec {
         // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
       isHarvested = x: units ? ${x};
       # The units a unit is installed in: starting one of them starts it.
-      installedIn = v: v.wantedBy ++ v.requiredBy ++ v.upheldBy;
+      # Aliases are replaced by the units' own names, as in pulledIn.
+      installedIn = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
       # The units a unit starts when it starts.
       pulledIn =
         v:
-        lib.concatMap (directiveUnits v.unitConfig) [
-          "Wants"
-          "Requires"
-          "Upholds"
-          "BindsTo"
-        ];
+        map (canonicalName ns) (
+          lib.concatMap (directiveUnits v.unitConfig) [
+            "Wants"
+            "Requires"
+            "Upholds"
+            "BindsTo"
+          ]
+        );
       # Unit name -> the harvested units installed in it (installedIn,
       # reversed).
       installedInto = lib.pipe units [
@@ -345,8 +373,9 @@ rec {
             reloadIfChanged
             stopIfChanged
             notSocketActivated
-            aliases
             ;
+          # Names of the namespace's unit, so they get its prefix too.
+          aliases = map (mapUnit n ns) svc.aliases;
           unitConfig =
             let
               copied = mapDirectives n ns svc.unitConfig;
@@ -438,6 +467,7 @@ rec {
             // lib.optionalAttrs (t.unitConfig ? Description) {
               Description = lib.mkDefault t.unitConfig.Description;
             };
+          aliases = map (mapUnit n ns) t.aliases;
         }
         // lib.genAttrs installLists (o: mapDeps n ns t.${o})
       )
