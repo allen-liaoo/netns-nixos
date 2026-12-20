@@ -33,6 +33,13 @@ These can't work, because of how the kernel, systemd or the program itself works
 | podman, `virtualisation.oci-containers`, QEMU taps | No options yet. Joining `/run/netns/<name>` by hand is untested. |
 | A namespace created outside NixOS | The module always creates, and deletes, its own namespaces. |
 
+## When an interface goes away
+
+In a namespace, each veth end, moved NIC and WireGuard interface is created, or moved in, by a systemd unit, such as `veth-<pair>.service` or `netns-<name>-move-<nic>.service`. Everything configured on the interface, such as its addresses, a bridge or VLAN over it, and its sysctls, stops when that unit stops, and starts again when the unit starts again. Two limitations follow from that.
+
+- **A bridge or bond is up only while all of its members exist.** For example, suppose a bridge in namespace `a` has veths to namespaces `b` and `c` as members. Stopping `b` takes the whole bridge down, including its traffic to `c`, and the bridge comes back when `b` starts again. A member that leaves and rejoins a bridge on its own isn't supported yet.
+- **An interface that goes away while its unit keeps running isn't followed.** If a moved NIC is unplugged, or an interface is deleted by hand with `ip link del`, the unit that created it stays active. So nothing configured on the interface stops, and nothing starts again when the NIC is plugged back in. To bring the interface back, restart its unit, for example `systemctl restart netns-vpn-move-eth1.service`.
+
 ## Untested
 
 | Configuration | What's known |
