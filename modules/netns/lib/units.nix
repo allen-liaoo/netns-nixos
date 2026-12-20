@@ -108,16 +108,40 @@ rec {
     n: ns: deps:
     map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
 
-  # A harvested unit's wantedBy, mapped to host names. Upstream's address
-  # units are wanted by their interface's device, so that they run whenever
-  # the interface appears; in a container, upstream has them wanted by
-  # network.target instead. A device here is replaced by the namespace's
-  # network target, the container behaviour, so those units still start and
-  # the target waits for them. For a netdev unit wanted by its own device,
-  # that's a target it's already wanted by.
+  # Input: namespace `n`, its options `ns`, and a harvested unit's merged
+  # definition `svc`. Output: its wantedBy, mapped to host names.
+  #
+  # Upstream has an address unit wanted by the interface it's built on: the
+  # interface's device unit, or the netdev unit NixOS creates it with. In a
+  # container, upstream has network.target want it as well (for a device,
+  # instead). Here too, an entry that names the unit's interface also makes
+  # the namespace's network target want the unit, so the target waits for it:
+  #   - a device unit is replaced by the target (it would name a host
+  #     interface);
+  #   - a harvested service the unit is also bound to is kept, and the
+  #     target added.
+  # For a netdev unit wanted by its own device, that's a target it's
+  # already wanted by.
   mapWantedBy =
-    n: ns: deps:
-    lib.unique (map (u: if isNetDevice u then networkTarget n else mapUnit n ns u) deps);
+    n: ns: svc:
+    let
+      isHarvestedService = u: lib.hasSuffix ".service" u && ns.harvested ? ${lib.removeSuffix ".service" u};
+      isBuiltOn = u: isHarvestedService u && lib.elem u svc.bindsTo;
+    in
+    lib.unique (
+      lib.concatMap (
+        u:
+        if isNetDevice u then
+          [ (networkTarget n) ]
+        else if isBuiltOn u then
+          [
+            (mapUnit n ns u)
+            (networkTarget n)
+          ]
+        else
+          [ (mapUnit n ns u) ]
+      ) svc.wantedBy
+    );
 
   # A namespace's pre-network units: the harvested services upstream orders
   # before network-pre.target, as host unit names (i.e. the firewall:
@@ -344,7 +368,7 @@ rec {
             # stop it with them. A unit started on demand isn't: wantedBy
             # would start it on its own.
             wantedBy = lib.unique (
-              mapWantedBy n ns svc.wantedBy
+              mapWantedBy n ns svc
               ++ lib.optionals (followsNamespaceStart ? "${u}.service") (
                 followed ++ map (mapUnit n ns) boundHarvested
               )

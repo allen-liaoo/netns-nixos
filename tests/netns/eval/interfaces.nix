@@ -259,6 +259,27 @@ in
           };
         };
 
+      # Upstream has the address unit of an interface NixOS creates (br0,
+      # tun0) wanted by its netdev unit, and, in a container, by
+      # network.target too. The namespace's network target wants it as well,
+      # so it waits for the addresses at bring-up, as for a veth end's.
+      testAddressUnitsOfCreatedInterfacesAreWantedByTheNetworkTarget = {
+        expr = {
+          bridge = lib.sort lib.lessThan cfg.systemd.services.netns-nic-network-addresses-br0.wantedBy;
+          tun = lib.sort lib.lessThan cfg.systemd.services.netns-tt-network-addresses-tun0.wantedBy;
+        };
+        expected = {
+          bridge = [
+            "netns-nic-br0-netdev.service"
+            "netns-nic-network.target"
+          ];
+          tun = [
+            "netns-tt-network.target"
+            "netns-tt-tun0-netdev.service"
+          ];
+        };
+      };
+
       # A unit built on an interface with a creator unit (eth1: its move
       # unit; ve-s1, ve-s2, ve-cross: their veth units) follows the creator
       # unit in place of the device: it starts again when the creator unit
