@@ -192,14 +192,17 @@ in
               ns:
               lib.concatMap (
                 u:
-                lib.concatMap (o: cfg.systemd.services."netns-${ns}-${u}".${o}) [
-                  "wantedBy"
-                  "wants"
-                  "after"
-                  "bindsTo"
-                  "requires"
-                  "partOf"
-                  "requisite"
+                let
+                  unit = cfg.systemd.services."netns-${ns}-${u}";
+                in
+                unit.wantedBy
+                ++ lib.concatMap (h.directive unit) [
+                  "Wants"
+                  "After"
+                  "BindsTo"
+                  "Requires"
+                  "PartOf"
+                  "Requisite"
                 ]
               ) (lib.attrNames cfg.networking.namespaces.${ns}.harvested)
             )
@@ -237,9 +240,9 @@ in
               externalWantedBy = lib.elem ext0 (nested "tt" "network-addresses-ext0").wantedBy;
             };
             host = {
-              tunBindsTo = (host "tt" "tun0-netdev").bindsTo;
+              tunBindsTo = h.directive (host "tt" "tun0-netdev") "BindsTo";
               externalWantedBy = (host "tt" "network-addresses-ext0").wantedBy;
-              externalBindsTo = (host "tt" "network-addresses-ext0").bindsTo;
+              externalBindsTo = h.directive (host "tt" "network-addresses-ext0") "BindsTo";
             };
           };
           expected = {
@@ -300,14 +303,12 @@ in
             let
               s = cfg.systemd.services."netns-nic-${u}";
             in
-            lib.mapAttrs (_: sorted) {
-              inherit (s)
-                wantedBy
-                requisite
-                partOf
-                bindsTo
-                ;
-              after = lib.filter (x: lib.elem x (creators ++ [ pre ])) s.after;
+            {
+              wantedBy = sorted s.wantedBy;
+              requisite = h.directive s "Requisite";
+              partOf = h.directive s "PartOf";
+              bindsTo = h.directive s "BindsTo";
+              after = lib.filter (x: lib.elem x (creators ++ [ pre ])) (h.directive s "After");
             };
         in
         {
@@ -410,7 +411,8 @@ in
       # it want vl9: when br0 comes back with a veth end, vl9 wouldn't.
       testUnitsBoundToHarvestedUnitsAreWantedByThem = {
         expr = {
-          inherit (cfg.systemd.services.netns-nic-vl9-netdev) bindsTo wantedBy;
+          inherit (cfg.systemd.services.netns-nic-vl9-netdev) wantedBy;
+          bindsTo = h.directive cfg.systemd.services.netns-nic-vl9-netdev "BindsTo";
         };
         expected = {
           bindsTo = [
@@ -429,18 +431,16 @@ in
       # creator unit and never starts it.
       testUnitsStartedOnDemandDontFollowStarts = {
         expr = {
-          inherit (cfg.systemd.services.netns-nic-manual-br0)
-            wantedBy
-            requisite
-            partOf
-            bindsTo
-            ;
+          inherit (cfg.systemd.services.netns-nic-manual-br0) wantedBy;
+          requisite = h.directive cfg.systemd.services.netns-nic-manual-br0 "Requisite";
+          partOf = h.directive cfg.systemd.services.netns-nic-manual-br0 "PartOf";
+          bindsTo = h.directive cfg.systemd.services.netns-nic-manual-br0 "BindsTo";
         };
         expected = {
           wantedBy = [ ];
           requisite = [
-            "veth-same.service"
             "netns-nic-pre.target"
+            "veth-same.service"
           ];
           partOf = [ "veth-same.service" ];
           bindsTo = [
@@ -477,10 +477,17 @@ in
       # either deletes and recreates the interface.
       testWireGuardAddressUnitsFollowTheirInterface =
         let
-          follows = u: creator: {
-            inherit (cfg.systemd.services."netns-wg-network-addresses-${u}") wantedBy requisite partOf;
-            after = lib.filter (x: x == creator) cfg.systemd.services."netns-wg-network-addresses-${u}".after;
-          };
+          follows =
+            u: creator:
+            let
+              s = cfg.systemd.services."netns-wg-network-addresses-${u}";
+            in
+            {
+              inherit (s) wantedBy;
+              requisite = h.directive s "Requisite";
+              partOf = h.directive s "PartOf";
+              after = lib.filter (x: x == creator) (h.directive s "After");
+            };
         in
         {
           expr = {
@@ -494,8 +501,8 @@ in
                 "netns-wg-wireguard-wg1.service"
               ];
               requisite = [
-                "netns-wg-wireguard-wg1.service"
                 "netns-wg-pre.target"
+                "netns-wg-wireguard-wg1.service"
               ];
               partOf = [
                 "netns-wg-networking-scripted.target"
@@ -509,8 +516,8 @@ in
                 "wireguard-wg2.service"
               ];
               requisite = [
-                "wireguard-wg2.service"
                 "netns-wg-pre.target"
+                "wireguard-wg2.service"
               ];
               partOf = [
                 "netns-wg-networking-scripted.target"

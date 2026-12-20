@@ -5,9 +5,25 @@
 # xh: a networking service of the user's own (xh-route), harvested because
 # extraHarvest matches it.
 # dh: DHCP on a veth end, so dhcpcd is harvested.
+# ud: directives that name units, set through unitConfig, on an upstream unit
+# (nftables) and on a service of the user's own (ud-helper).
 { lib, h }:
 {
   module = {
+    networking.namespaces.ud = {
+      extraHarvest = [ "ud-.*" ];
+      config.systemd.services = {
+        nftables.unitConfig = {
+          Wants = [ "ud-helper.service" ];
+          PropagatesReloadTo = "ud-helper.service";
+        };
+        ud-helper = {
+          script = "true";
+          unitConfig.Description = "Set through unitConfig";
+          serviceConfig.Slice = "system.slice";
+        };
+      };
+    };
     networking.veths.dh = {
       ve-dh.namespace = "dh";
       ve-dh-host = { };
@@ -113,6 +129,31 @@
           warned = false;
         };
       };
+
+      # A directive that names units is renamed whether it was set through a
+      # NixOS option (wants) or through unitConfig directly, and whether or
+      # not NixOS has an option for it (PropagatesReloadTo). A name that
+      # isn't harvested (a slice) keeps its host meaning. Description= set
+      # only through unitConfig is kept.
+      testDirectivesNamingUnits =
+        let
+          nftables = cfg.systemd.services.netns-ud-nftables;
+          helper = cfg.systemd.services.netns-ud-ud-helper;
+        in
+        {
+          expr = {
+            wants = lib.elem "netns-ud-ud-helper.service" (h.directive nftables "Wants");
+            propagatesReloadTo = h.directive nftables "PropagatesReloadTo";
+            slice = helper.serviceConfig.Slice;
+            inherit (helper.unitConfig) Description;
+          };
+          expected = {
+            wants = true;
+            propagatesReloadTo = [ "netns-ud-ud-helper.service" ];
+            slice = [ "system.slice" ];
+            Description = "Set through unitConfig";
+          };
+        };
 
       # The nested evaluation isn't a container, so upstream's dhcpcd module
       # picks its udev build, which waits for udev to report each interface.
