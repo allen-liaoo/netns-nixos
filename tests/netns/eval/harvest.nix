@@ -20,6 +20,8 @@
 # (sc-helper), and one that stays the host's (libvirtd).
 # hs: install lists that name host units: the iptables firewall (wantedBy
 # sysinit.target), and a service of the user's own wanted by a host service.
+# rq (bad host): a service of the user's own that requires a unit only the
+# host has (resolvconf, which the namespace turns off).
 { lib, h }:
 {
   module = {
@@ -186,6 +188,13 @@
       wantedBy = [ "multi-user.target" ];
     };
   };
+  badModule.networking.namespaces.rq = {
+    extraHarvest = [ "rq-.*" ];
+    config.systemd.services.rq-user = {
+      script = "true";
+      requires = [ "resolvconf.service" ];
+    };
+  };
 
   tests =
     { cfg, bad }:
@@ -332,6 +341,41 @@
         expr = lib.filter (lib.hasPrefix "networking.namespaces.sc.config: the scripts") cfg.warnings;
         expected = [
           "networking.namespaces.sc.config: the scripts of sc-user.service refer to sc-helper.service, so they can't reach the namespace's sc-helper.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-helper.service on the host. To reach it, use that name in the script."
+        ];
+      };
+
+      # A name in a harvested unit means the unit in upstream's system. The
+      # namespace turns resolvconf off, so upstream's dhcpcd wants and is
+      # ordered after a unit that doesn't exist there, which does nothing.
+      # On the host it would start the host's resolvconf, so it's dropped.
+      # A unit both systems have (systemd-modules-load) or that comes from
+      # systemd itself (sysinit.target) is the same unit on the host, so it's
+      # kept.
+      testReferencesMeanUpstreamsUnits =
+        let
+          dhcpcd = cfg.systemd.services.netns-dh-dhcpcd;
+        in
+        {
+          expr = {
+            dhcpcd = lib.any (lib.hasPrefix "resolvconf") (h.directive dhcpcd "Wants" ++ h.directive dhcpcd "After");
+            nftables = lib.elem "sysinit.target" (h.directive cfg.systemd.services.netns-dh-nftables "After");
+            firewall = lib.elem "systemd-modules-load.service" (h.directive cfg.systemd.services.netns-hs-firewall "After");
+          };
+          expected = {
+            dhcpcd = false;
+            nftables = true;
+            firewall = true;
+          };
+        };
+
+      # Requires= on a unit upstream's system doesn't have would make the
+      # unit fail there, so dropping it would change what the unit does,
+      # and keeping it would tie the unit to the host's. That fails
+      # evaluation.
+      testRequiredHostOnlyUnitFails = {
+        expr = h.failedWith "networking.namespaces.rq." bad;
+        expected = [
+          "networking.namespaces.rq.config: rq-user.service depends on resolvconf.service through Requires=, but the namespace's config doesn't enable resolvconf.service; only the host's does. Keeping the dependency would tie rq-user.service to the host's resolvconf.service, and dropping it would change what rq-user.service does, because Requires= doesn't ignore a missing unit. Remove the dependency from rq-user.service, or run the service on the host with systemd.services.<name>.networkNamespace = \"rq\"."
         ];
       };
 

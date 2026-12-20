@@ -99,6 +99,10 @@ in
           assertion = false;
           message = dropInMessage n ns u;
         }) (alwaysDropIns n ns)
+        ++ map (i: {
+          assertion = false;
+          message = "networking.namespaces.${n}.config: ${i.unit} depends on ${i.entry} through ${i.directive}=, but the namespace's config doesn't enable ${i.entry}; only the host's does. Keeping the dependency would tie ${i.unit} to the host's ${i.entry}, and dropping it would change what ${i.unit} does, because ${i.directive}= doesn't ignore a missing unit. Remove the dependency from ${i.unit}, or run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\".";
+        }) (units.missingRequired (units.hostOnlyUnits config ns) n ns)
       ) enabled
     );
     warnings = lib.concatLists (
@@ -174,7 +178,7 @@ in
       ]
       ++ lib.mapAttrsToList (
         n: ns:
-        units.harvestedServices (units.useNsncd config) (units.interfaceCreators utils config n ns) n ns
+        units.harvestedServices (units.hostOnlyUnits config ns) (units.useNsncd config) (units.interfaceCreators utils config n ns) n ns
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";
@@ -191,7 +195,7 @@ in
     systemd.targets = lib.mkMerge (
       lib.concatLists (
         lib.mapAttrsToList (n: ns: [
-          (units.harvestedTargetUnits n ns)
+          (units.harvestedTargetUnits (units.hostOnlyUnits config ns) n ns)
           {
             "netns-${n}-pre" = {
               description = "Before netns ${n} interfaces are configured";

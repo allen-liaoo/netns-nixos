@@ -238,13 +238,90 @@ rec {
   # Output: the unit names the directive holds, as a list.
   directiveUnits = section: key: lib.concatMap asList (lib.toList (section.${key} or [ ]));
 
+  # The directives in unitNameDirectives that do nothing for a unit that
+  # doesn't exist: Wants= says so (systemd.unit(5)), Upholds= is a lasting
+  # Wants=, and the others only relate to the named unit if it runs. The rest
+  # (Requires=, Requisite= and BindsTo= fail; systemd doesn't document
+  # Sockets= and Slice=) can't drop a missing unit without changing meaning.
+  toleratesMissingUnits = [
+    "Wants"
+    "Upholds"
+    "After"
+    "Before"
+    "PartOf"
+    "Conflicts"
+    "OnFailure"
+    "OnSuccess"
+    "PropagatesReloadTo"
+    "ReloadPropagatedFrom"
+    "PropagatesStopTo"
+    "StopPropagatedFrom"
+    "JoinsNamespaceOf"
+  ];
+
+  # Input: the host's config and a namespace's options `ns`. Output: the
+  # units the host's config enables and the nested evaluation's doesn't, as
+  # { "<name>.<type>" = true; }. Upstream's system doesn't have them, so a
+  # harvested unit's reference to one means nothing upstream, while on the
+  # host it would name the host's unit.
+  hostOnlyUnits =
+    hostConfig: ns:
+    let
+      enabledNames = units: lib.attrNames (lib.filterAttrs (_: u: u.enable) units);
+    in
+    removeAttrs (lib.genAttrs (enabledNames hostConfig.systemd.units) (_: true)) (
+      enabledNames ns.eval.config.systemd.units
+    );
+
+  # Whether nested unit name `u`, which keeps its host meaning, names a unit
+  # only the host has (hostOnlyUnits `hostOnly`).
+  isHostOnly =
+    hostOnly: n: ns: u:
+    hostOnly ? ${u} && mapUnit n ns u == u;
+
   # A harvested unit's section (unitConfig or serviceConfig), with every
-  # directive that names units mapped to host names (mapDeps).
+  # directive that names units mapped to host names (mapDeps). A directive
+  # that tolerates a missing unit drops the units only the host has
+  # (`hostOnly`, see hostOnlyUnits), which is what it does with them in
+  # upstream's system. In the other directives they fail evaluation
+  # (missingRequired).
   mapDirectives =
-    n: ns: section:
+    hostOnly: n: ns: section:
     lib.mapAttrs (
-      key: v: if lib.elem key unitNameDirectives then mapDeps n ns (directiveUnits section key) else v
+      key: v:
+      if !lib.elem key unitNameDirectives then
+        v
+      else if lib.elem key toleratesMissingUnits then
+        mapDeps n ns (lib.filter (u: !isHostOnly hostOnly n ns u) (directiveUnits section key))
+      else
+        mapDeps n ns (directiveUnits section key)
     ) section;
+
+  # Input: the units only the host has (`hostOnly`), namespace `n` and its
+  # options `ns`. Output: the references to them in directives that don't
+  # tolerate a missing unit, as
+  # [ { unit = "<name>.<type>"; directive = "Requires"; entry = "<unit>"; } ].
+  missingRequired =
+    hostOnly: n: ns:
+    let
+      # The directives that don't tolerate a missing unit.
+      checked = lib.subtractLists toleratesMissingUnits unitNameDirectives;
+      # Every harvested unit, by nested name with suffix.
+      harvestedUnits =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      # The units only the host has that harvested unit `unit` (merged
+      # definition `v`) names in `directive`. Targets have no serviceConfig.
+      hostOnlyIn =
+        unit: v: directive:
+        lib.pipe (directiveUnits v.unitConfig directive ++ directiveUnits (v.serviceConfig or { }) directive) [
+          (lib.filter (isHostOnly hostOnly n ns))
+          (map (entry: { inherit unit directive entry; }))
+        ];
+    in
+    lib.concatLists (
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostOnlyIn unit v) checked) harvestedUnits
+    );
 
   # Directive `key` of a mapped section (mapDirectives), with this module's
   # own units `added`.
@@ -438,11 +515,12 @@ rec {
     in
     lib.genAttrs (map (x: x.key) started) (_: true);
 
+  # `hostOnly`: the units only the host has (hostOnlyUnits).
   # `nsncd`: whether the host uses nsncd (useNsncd), so the namespace has one.
   # `creators`: device unit -> creator unit, for the interfaces a unit of this
   # module puts in the namespace (namespace.nix).
   harvestedServices =
-    nsncd: creators: n: ns:
+    hostOnly: nsncd: creators: n: ns:
     let
       followsNamespaceStart = unitsFollowingNamespaceStart ns;
     in
@@ -503,7 +581,7 @@ rec {
           aliases = map (mapUnit n ns) svc.aliases;
           unitConfig =
             let
-              copied = mapDirectives n ns svc.unitConfig;
+              copied = mapDirectives hostOnly n ns svc.unitConfig;
               withAdded = withAddedUnits copied;
             in
             copied
@@ -520,7 +598,7 @@ rec {
             removeAttrs svc.environment [ "PATH" ]
             // lib.optionalAttrs (svc.environment ? PATH) { PATH = lib.mkForce svc.environment.PATH; };
           serviceConfig =
-            mapDirectives n ns (
+            mapDirectives hostOnly n ns (
               removeAttrs sc [
                 "RuntimeDirectory"
                 "StateDirectory"
@@ -575,14 +653,14 @@ rec {
   # that maps to a special target (network.target) merges into the
   # namespace's copy of it, whose own description wins.
   harvestedTargetUnits =
-    n: ns:
+    hostOnly: n: ns:
     lib.mapAttrs' (
       u: t:
       lib.nameValuePair (lib.removeSuffix ".target" (mapUnit n ns "${u}.target")) (
         {
           unitConfig =
             let
-              copied = mapDirectives n ns t.unitConfig;
+              copied = mapDirectives hostOnly n ns t.unitConfig;
             in
             copied
             // {
