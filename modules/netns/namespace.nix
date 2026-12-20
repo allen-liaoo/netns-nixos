@@ -130,7 +130,7 @@ in
               .${i.option};
           in
           "networking.namespaces.${n}.config: ${i.unit} is ${relation} ${i.entry}, a host unit, but a host unit can't start the namespace's units. Starting one would also bring up the namespace, so ${units.upTarget n} starts ${i.unit} instead, whenever the namespace comes up. To start it with ${i.entry}, run it on the host with systemd.services.<name>.networkNamespace = \"${n}\"."
-        ) (units.installedInHostUnits n ns)
+        ) (units.pulledInByHostUnits n ns)
         ++ lib.concatLists (
           lib.mapAttrsToList (
             u: refs:

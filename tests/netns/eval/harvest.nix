@@ -18,7 +18,7 @@
 # dd (bad host): a service of the user's own with overrideStrategy = "asDropin".
 # sc: services of the user's own whose scripts name units: a harvested one
 # (sc-helper), and one that stays the host's (libvirtd).
-# hs: install lists that name host units: the iptables firewall (wantedBy
+# hs: units started by host units: the iptables firewall (wanted by
 # sysinit.target), and a service of the user's own wanted by a host service.
 # rq (bad host): a service of the user's own that requires a unit only the
 # host has (resolvconf, which the namespace turns off).
@@ -313,8 +313,8 @@
       };
 
       # Only the namespace starts its units: a host unit that started one
-      # would also bring up the namespace. Upstream installs the iptables
-      # firewall in the host's sysinit.target, to start it as the system
+      # would also bring up the namespace. Upstream has the host's
+      # sysinit.target want the iptables firewall, to start it as the system
       # comes up; in the namespace, that's the namespace's up target. A
       # service wanted by a host service has no counterpart, so it starts
       # with the namespace too, with a warning.

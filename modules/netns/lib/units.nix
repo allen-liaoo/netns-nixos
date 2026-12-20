@@ -327,55 +327,62 @@ rec {
   # own units `added`.
   withAddedUnits = section: key: added: lib.unique ((section.${key} or [ ]) ++ added);
 
-  # The options NixOS turns into symlinks rather than unitConfig keys: the
-  # units a unit is installed in.
-  installLists = [
+  # The options that name the units that pull a unit in: each listed unit
+  # wants, requires or upholds it. NixOS turns them into symlinks
+  # (<unit>.wants/, ...), not unitConfig keys.
+  pulledInByOptions = [
     "wantedBy"
     "requiredBy"
     "upheldBy"
   ];
 
-  # An install-list entry (a unit that starts this one), mapped to a host
-  # name. A name that keeps its host meaning would have a host unit start
-  # the namespace's unit, and with it the namespace, which only the namespace
-  # decides. So the namespace's up target takes its place. For a host boot
-  # target (sysinit.target), that keeps upstream's meaning: start the unit as
-  # the system comes up.
-  mapInstalledIn =
+  # A unit that pulls a harvested unit in (an entry of pulledInByOptions),
+  # mapped to a host name. A name that keeps its host meaning would have a
+  # host unit start the namespace's unit, and with it the namespace, which
+  # only the namespace decides. So the namespace's up target takes its
+  # place. For a host boot target (sysinit.target), that keeps upstream's
+  # meaning: start the unit as the system comes up.
+  mapPulledInBy =
     n: ns: u:
     let
       m = mapUnit n ns u;
     in
     if m == u then upTarget n else m;
 
-  # A harvested unit's install list (requiredBy, upheldBy, or a target's
-  # wantedBy), mapped to host names. Device units are dropped, as in mapDeps.
-  mapInstallList =
-    n: ns: list:
-    lib.unique (map (mapInstalledIn n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) list));
+  # The value of one of a harvested unit's pulledInByOptions (requiredBy,
+  # upheldBy, or a target's wantedBy), mapped to host names. Device units
+  # are dropped, as in mapDeps.
+  mapPulledInByUnits =
+    n: ns: units:
+    lib.unique (map (mapPulledInBy n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) units));
 
-  # Input: namespace `n` and its options `ns`. Output: the install-list
-  # entries of harvested units that name a host unit other than a target,
-  # as [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
+  # Input: namespace `n` and its options `ns`. Output: the units that pull a
+  # harvested unit in and are host units other than targets, as
+  # [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
   # The namespace has no counterpart for "start with that host service", so
-  # mapInstalledIn starts such a unit with the namespace instead.
-  installedInHostUnits =
+  # mapPulledInBy starts such a unit with the namespace instead.
+  pulledInByHostUnits =
     n: ns:
     let
-      entriesOf =
-        unit: v:
-        lib.concatMap (
-          option:
-          map (entry: { inherit unit option entry; }) (
-            lib.filter (
-              u: !isNetDevice u && !isTunDevice u && !lib.hasSuffix ".target" u && mapUnit n ns u == u
-            ) v.${option}
-          )
-        ) installLists;
+      # Every harvested unit, by nested name with suffix.
+      harvestedUnits =
+        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      # Whether nested unit name `u` keeps its host meaning and isn't a
+      # target or a device.
+      isHostNonTarget =
+        u: !isNetDevice u && !isTunDevice u && !lib.hasSuffix ".target" u && mapUnit n ns u == u;
+      # The host units other than targets that harvested unit `unit` (merged
+      # definition `v`) names in `option`.
+      hostUnitsIn =
+        unit: v: option:
+        lib.pipe v.${option} [
+          (lib.filter isHostNonTarget)
+          (map (entry: { inherit unit option entry; }))
+        ];
     in
     lib.concatLists (
-      lib.mapAttrsToList (u: entriesOf "${u}.service") ns.harvested
-      ++ lib.mapAttrsToList (u: entriesOf "${u}.target") ns.harvestedTargets
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostUnitsIn unit v) pulledInByOptions) harvestedUnits
     );
 
   # Input: namespace `n`, its options `ns`, and a harvested unit's merged
@@ -411,7 +418,7 @@ rec {
             (networkTarget n)
           ]
         else
-          [ (mapInstalledIn n ns u) ]
+          [ (mapPulledInBy n ns u) ]
       ) svc.wantedBy
     );
 
@@ -448,7 +455,7 @@ rec {
   # A harvested service is rebuilt on the host from the nested evaluation's
   # merged systemd.services.<u> value. We copy exactly the fields that
   # systemd-lib's serviceToUnit/commonUnitText read to produce the unit file
-  # (unitConfig, serviceConfig, environment, the X-* flags, install lists),
+  # (unitConfig, serviceConfig, environment, the X-* flags, pulledInByOptions),
   # in the form systemd reads:
   #   - unitConfig and serviceConfig are copied with the directives that name
   #     units mapped (mapDirectives). The high-level dependency options,
@@ -470,7 +477,7 @@ rec {
   # Every name that isn't harvested counts as started: the special targets
   # become the namespace's target chain, device units are interfaces that
   # exist once it's up, and other names are host units. A harvested unit
-  # starts if it's installed in a started unit, or a started unit pulls it in.
+  # starts if a started unit pulls it in, through either side's options.
   unitsFollowingNamespaceStart =
     ns:
     let
@@ -483,11 +490,12 @@ rec {
       # the template's definition.
       unitOf = x: units.${x} or (if templateOf x != null then units.${templateOf x} or null else null);
       isHarvested = x: unitOf x != null;
-      # The units a unit is installed in: starting one of them starts it.
-      # Aliases are replaced by the units' own names, as in pulledIn.
-      installedIn = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
-      # The units a unit starts when it starts.
-      pulledIn =
+      # The units that pull unit `v` in (its pulledInByOptions): starting
+      # one of them starts it. Aliases are replaced by the units' own names,
+      # as in pullsIn.
+      pulledInBy = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
+      # The units that unit `v` pulls in through its own directives.
+      pullsIn =
         v:
         map (canonicalName ns) (
           lib.concatMap (directiveUnits v.unitConfig) [
@@ -497,17 +505,16 @@ rec {
             "BindsTo"
           ]
         );
-      # Unit name -> the harvested units installed in it (installedIn,
-      # reversed).
-      installedInto = lib.pipe units [
-        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (installedIn v)))
+      # Unit name -> the harvested units whose pulledInBy names it.
+      reversePulledInBy = lib.pipe units [
+        (lib.mapAttrsToList (u: v: map (x: { ${x} = u; }) (pulledInBy v)))
         lib.concatLists
         lib.zipAttrs
       ];
-      # Started directly: installed in a unit that isn't harvested.
-      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (installedIn v)) units);
+      # Started directly: pulled in by a unit that isn't harvested.
+      first = lib.attrNames (lib.filterAttrs (_: v: lib.any (x: !isHarvested x) (pulledInBy v)) units);
       # The harvested units that harvested unit `u` starts in turn.
-      startedBy = u: lib.filter isHarvested (pulledIn (unitOf u)) ++ installedInto.${u} or [ ];
+      startedBy = u: lib.filter isHarvested (pullsIn (unitOf u)) ++ reversePulledInBy.${u} or [ ];
       started = lib.genericClosure {
         startSet = map (key: { inherit key; }) first;
         operator = { key }: map (k: { key = k; }) (startedBy key);
@@ -532,10 +539,10 @@ rec {
         hasCreator = d: creators ? ${d};
         # The creator units of the interfaces this unit is built on: those
         # whose device unit appears in any of its directives that name
-        # units, or its install lists.
+        # units, or its pulledInByOptions.
         followed = lib.pipe unitNameDirectives [
           (lib.concatMap (directiveUnits svc.unitConfig))
-          (names: names ++ lib.concatMap (o: svc.${o}) installLists)
+          (names: names ++ lib.concatMap (o: svc.${o}) pulledInByOptions)
           (lib.filter hasCreator)
           (map (d: creators.${d}))
           lib.unique
@@ -631,7 +638,7 @@ rec {
             boundHarvested = lib.filter (isHarvestedService ns) (directiveUnits svc.unitConfig "BindsTo");
           in
           {
-            # Upstream's install lists, mapped. A unit that starts with the
+            # Upstream's pulledInByOptions, mapped. A unit that starts with the
             # namespace is also started by its creator units and by the
             # harvested services it's bound to, since partOf/bindsTo already
             # stop it with them. A unit started on demand isn't: wantedBy
@@ -642,8 +649,8 @@ rec {
                 followed ++ map (mapUnit n ns) boundHarvested
               )
             );
-            requiredBy = mapInstallList n ns svc.requiredBy;
-            upheldBy = mapInstallList n ns svc.upheldBy;
+            requiredBy = mapPulledInByUnits n ns svc.requiredBy;
+            upheldBy = mapPulledInByUnits n ns svc.upheldBy;
           }
         )
       )
@@ -673,7 +680,7 @@ rec {
           aliases = map (mapUnit n ns) t.aliases;
           inherit (t) overrideStrategy;
         }
-        // lib.genAttrs installLists (o: mapInstallList n ns t.${o})
+        // lib.genAttrs pulledInByOptions (o: mapPulledInByUnits n ns t.${o})
       )
     ) ns.harvestedTargets;
 }
