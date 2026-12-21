@@ -173,8 +173,9 @@ rec {
     (specialTargets n).${u} or (if isNamespaceUnitName ns u then "netns-${n}-${u}" else u);
 
   # Input: namespace `n` and its options `ns`. Output: for each harvested
-  # service whose scripts name one of the namespace's own units
-  # (isNamespaceUnitName), the names they use (nested names, with suffix):
+  # service whose scripts name a unit that has another name on the host (one
+  # of the root targets the namespace has its own copy of, or one of the
+  # namespace's own units), the names they use (nested names, with suffix):
   # { "<name>.service" = [ "<unit>" ... ]; }.
   #
   # A script reaches a unit by name at runtime (systemctl), and the host's
@@ -205,6 +206,8 @@ rec {
       # The words of a text that could be unit names: runs of the characters
       # unit names are made of.
       wordsOf = text: lib.filter builtins.isString (builtins.split "[^A-Za-z0-9:_.@\\-]+" text);
+      # Whether word `w` names a unit that has another name on the host.
+      isRenamed = w: specialTargets n ? ${w} || isNamespaceUnitName ns w;
     in
     lib.filterAttrs (_: refs: refs != [ ]) (
       lib.mapAttrs' (
@@ -212,7 +215,7 @@ rec {
         lib.nameValuePair "${u}.service" (
           lib.pipe (textsOf svc) [
             (lib.concatMap wordsOf)
-            (lib.filter (isNamespaceUnitName ns))
+            (lib.filter isRenamed)
             lib.unique
           ]
         )

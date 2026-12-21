@@ -58,7 +58,7 @@
           aliases = [ "sc-alias.service" ];
         };
         "sc-tpl@".script = "true";
-        sc-names.script = "systemctl start sc-alias.service sc-tpl@x.service";
+        sc-names.script = "systemctl start sc-alias.service sc-tpl@x.service network-online.target";
         sc-user = {
           script = "systemctl restart sc-helper.service";
           serviceConfig.ExecStartPost = "systemctl reload 'sc-helper.service'";
@@ -391,13 +391,16 @@
       # renamed unit reaches the host's unit of that name, or none. That
       # warns, once per name. Every name of the namespace's units is renamed,
       # so an alias (sc-alias) or an instance of a harvested template
-      # (sc-tpl@x) warns too. A name that isn't renamed (libvirtd) means the
-      # host's unit, as upstream meant, so it doesn't.
+      # (sc-tpl@x) warns too, and so does a root target the namespace has its
+      # own copy of (network-online.target), which would reach the host's.
+      # A name that isn't renamed (libvirtd) means the host's unit, as
+      # upstream meant, so it doesn't.
       testScriptsNamingRenamedUnitsWarn = {
         expr = lib.filter (lib.hasPrefix "networking.namespaces.sc.config: the scripts") cfg.warnings;
         expected = [
           "networking.namespaces.sc.config: the scripts of sc-names.service refer to sc-alias.service, so they can't reach the namespace's sc-alias.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-alias.service on the host. To reach it, use that name in the script."
           "networking.namespaces.sc.config: the scripts of sc-names.service refer to sc-tpl@x.service, so they can't reach the namespace's sc-tpl@x.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-tpl@x.service on the host. To reach it, use that name in the script."
+          "networking.namespaces.sc.config: the scripts of sc-names.service refer to network-online.target, so they can't reach the namespace's network-online.target. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-online.target on the host. To reach it, use that name in the script."
           "networking.namespaces.sc.config: the scripts of sc-user.service refer to sc-helper.service, so they can't reach the namespace's sc-helper.service. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named netns-sc-sc-helper.service on the host. To reach it, use that name in the script."
         ];
       };
