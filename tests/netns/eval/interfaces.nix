@@ -11,7 +11,8 @@
 # same: a veth with both ends in nic.
 # off: a disabled namespace, with a veth to the host.
 # tt: a tun interface (virtual), whose upstream netdev unit names a device
-# unit, and an interface no unit creates (ext0), with an address.
+# unit, an interface no unit creates (ext0), with an address, and a harvested
+# unit wanted by /dev/net/tun (tun-user).
 # wg: a WireGuard interface in its config (wg1), and a host WireGuard
 # interface moved in with interfaceNamespace (wg2), each with an address.
 { lib, h }:
@@ -22,12 +23,19 @@ let
 in
 {
   module = {
-    networking.namespaces.tt.config.networking.interfaces = {
-      tun0 = {
-        virtual = true;
-        virtualType = "tun";
+    networking.namespaces.tt = {
+      extraHarvest = [ "tun-.*" ];
+      config.systemd.services.tun-user = {
+        script = "true";
+        wantedBy = [ "dev-net-tun.device" ];
       };
-      ext0 = addr "198.51.100.1" 24;
+      config.networking.interfaces = {
+        tun0 = {
+          virtual = true;
+          virtualType = "tun";
+        };
+        ext0 = addr "198.51.100.1" 24;
+      };
     };
     networking.namespaces.nic = {
       interfaces = [ "eth1" ];
@@ -222,6 +230,8 @@ in
       # /dev/net/tun. On the host, a device without a creator unit becomes
       # the namespace's network target in wantedBy (ext0's address unit), as
       # upstream does in a container, and is dropped from other lists.
+      # /dev/net/tun, which upstream names nowhere in a container, is dropped
+      # from every list, wantedBy included (tun-user).
       testDeviceDependenciesAreTranslated =
         let
           nested = ns: u: cfg.networking.namespaces.${ns}.eval.config.systemd.services.${u};
@@ -243,6 +253,7 @@ in
               tunBindsTo = h.directive (host "tt" "tun0-netdev") "BindsTo";
               externalWantedBy = (host "tt" "network-addresses-ext0").wantedBy;
               externalBindsTo = h.directive (host "tt" "network-addresses-ext0") "BindsTo";
+              tunWantedBy = (host "tt" "tun-user").wantedBy;
             };
           };
           expected = {
@@ -258,6 +269,7 @@ in
               tunBindsTo = [ "netns@tt.service" ];
               externalWantedBy = [ "netns-tt-network.target" ];
               externalBindsTo = [ "netns@tt.service" ];
+              tunWantedBy = [ ];
             };
           };
         };

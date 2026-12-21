@@ -197,7 +197,8 @@ rec {
   isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
 
   # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
-  # wait for on a host (not in a container)
+  # wait for on a host. In a container, upstream names it nowhere, so it's
+  # dropped from every list.
   isTunDevice = u: u == "dev-net-tun.device";
 
   # A harvested unit's list of unit names, mapped to host names. Device units
@@ -398,7 +399,7 @@ rec {
   #   - a harvested service the unit is also bound to is kept, and the
   #     target added.
   # For a netdev unit wanted by its own device, that's a target it's
-  # already wanted by.
+  # already wanted by. /dev/net/tun is dropped (isTunDevice).
   mapWantedBy =
     n: ns: svc:
     let
@@ -412,6 +413,8 @@ rec {
         u:
         if isNetDevice u then
           [ (networkTarget n) ]
+        else if isTunDevice u then
+          [ ]
         else if isBuiltOn u then
           [
             (mapUnit n ns u)
