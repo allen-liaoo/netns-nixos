@@ -80,6 +80,15 @@ rec {
     "multi-user.target" = upTarget n;
   };
 
+  # Input: a namespace's options `ns`. Output: its harvested services and
+  # targets, by nested name with suffix, with their merged definitions:
+  # { "<name>.<type>" = <definition>; }. ns.harvested and
+  # ns.harvestedTargets are keyed without suffix, as in systemd.services.
+  harvestedUnits =
+    ns:
+    lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
+    // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+
   # Input: a namespace's options `ns`. Output: every name its harvested units
   # have in the nested evaluation (their own names and their aliases, with
   # suffix), each with the unit's own name:
@@ -87,16 +96,15 @@ rec {
   harvestedNames =
     ns:
     let
-      namesOf =
-        type: u: unit:
-        map (name: lib.nameValuePair name "${u}.${type}") ([ "${u}.${type}" ] ++ unit.aliases);
+      # Harvested unit `name`'s names (its own and its aliases), each paired
+      # with its own name.
+      namesOf = name: unit: map (alias: lib.nameValuePair alias name) ([ name ] ++ unit.aliases);
     in
-    lib.listToAttrs (
-      lib.concatLists (
-        lib.mapAttrsToList (namesOf "service") ns.harvested
-        ++ lib.mapAttrsToList (namesOf "target") ns.harvestedTargets
-      )
-    );
+    lib.pipe (harvestedUnits ns) [
+      (lib.mapAttrsToList namesOf)
+      lib.concatLists
+      lib.listToAttrs
+    ];
 
   # Nested unit name `u`, with an alias of a harvested unit replaced by the
   # unit's own name.
@@ -172,8 +180,7 @@ rec {
   unitsNeedingOwnFile =
     n: ns:
     lib.filterAttrs (u: _: !(specialTargets n ? ${u}) && !isInstanceOfHarvested ns u) (
-      lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
-      // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets
+      harvestedUnits ns
     );
 
   # Unit names inside the nested evaluation -> names on the host.
@@ -308,10 +315,6 @@ rec {
     let
       # The directives that don't tolerate a missing unit.
       checked = lib.subtractLists toleratesMissingUnits unitNameDirectives;
-      # Every harvested unit, by nested name with suffix.
-      harvestedUnits =
-        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
-        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
       # The units only the host has that harvested unit `unit` (merged
       # definition `v`) names in `directive`. Targets have no serviceConfig.
       hostOnlyIn =
@@ -322,7 +325,7 @@ rec {
         ];
     in
     lib.concatLists (
-      lib.mapAttrsToList (unit: v: lib.concatMap (hostOnlyIn unit v) checked) harvestedUnits
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostOnlyIn unit v) checked) (harvestedUnits ns)
     );
 
   # Directive `key` of a mapped section (mapDirectives), with this module's
@@ -366,10 +369,6 @@ rec {
   pulledInByHostUnits =
     n: ns:
     let
-      # Every harvested unit, by nested name with suffix.
-      harvestedUnits =
-        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
-        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
       # Whether nested unit name `u` keeps its host meaning and isn't a
       # target or a device.
       isHostNonTarget =
@@ -384,7 +383,9 @@ rec {
         ];
     in
     lib.concatLists (
-      lib.mapAttrsToList (unit: v: lib.concatMap (hostUnitsIn unit v) pulledInByOptions) harvestedUnits
+      lib.mapAttrsToList (unit: v: lib.concatMap (hostUnitsIn unit v) pulledInByOptions) (
+        harvestedUnits ns
+      )
     );
 
   # Input: namespace `n`, its options `ns`, and a harvested unit's merged
@@ -488,10 +489,7 @@ rec {
   unitsFollowingNamespaceStart =
     ns:
     let
-      # Every harvested service and target, by its name with suffix.
-      units =
-        lib.mapAttrs' (u: lib.nameValuePair "${u}.service") ns.harvested
-        // lib.mapAttrs' (u: lib.nameValuePair "${u}.target") ns.harvestedTargets;
+      units = harvestedUnits ns;
       # A harvested unit's merged definition, by nested name. An instance
       # that isn't defined itself is loaded from its template, so it has
       # the template's definition.
