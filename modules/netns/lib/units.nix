@@ -110,12 +110,6 @@ rec {
   # unit's own name.
   canonicalName = ns: u: (harvestedNames ns).${u} or u;
 
-  # Input: namespace `n` and its options `ns`. Output: every name the
-  # namespace's harvested units have in the nested evaluation, aliases
-  # included, and the name it gets on the host:
-  # { "<name>.<type>" = "netns-<n>-<name>.<type>"; }.
-  renamedUnits = n: ns: lib.mapAttrs (name: _: "netns-${n}-${name}") (harvestedNames ns);
-
   # The template unit name `u` is an instance of ("foo@bar.service" ->
   # "foo@.service"), or null.
   templateOf =
@@ -130,9 +124,59 @@ rec {
   # so it's the namespace's, whether or not it's defined itself.
   isInstanceOfHarvested = ns: u: templateOf u != null && harvestedNames ns ? ${templateOf u};
 
+  # ------------------------------------------------------ what a name names
+
+  # Whether nested unit name `u` is a name of the namespace's own units: a
+  # harvested unit, an alias of one, or an instance of a harvested template.
+  # These names get the netns-<n>- prefix on the host.
+  isNamespaceUnitName = ns: u: harvestedNames ns ? ${u} || isInstanceOfHarvested ns u;
+
+  # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
+  # when udev reports interface <if>.
+  isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
+
+  # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
+  # wait for on a host. In a container, upstream names it nowhere, so it's
+  # dropped from every list.
+  isTunDevice = u: u == "dev-net-tun.device";
+
+  # Input: the units only the host has (`hostOnly`, see hostOnlyUnits),
+  # namespace `n`, its options `ns`, and nested unit name `u`. Output: what
+  # `u` names, one of:
+  #   "special"   one of root's targets that the namespace has its own copy
+  #               of (specialTargets);
+  #   "harvested" one of the namespace's own units (isNamespaceUnitName);
+  #   "netDevice" an interface's device unit (isNetDevice);
+  #   "tunDevice" /dev/net/tun (isTunDevice);
+  #   "hostOnly"  a unit only the host has;
+  #   "host"      any other unit, which keeps its host meaning.
+  # "hostOnly" is tested after the names the namespace renames, because a
+  # renamed name never means the host's unit.
+  kindOf =
+    hostOnly: n: ns: u:
+    if specialTargets n ? ${u} then
+      "special"
+    else if isNamespaceUnitName ns u then
+      "harvested"
+    else if isNetDevice u then
+      "netDevice"
+    else if isTunDevice u then
+      "tunDevice"
+    else if hostOnly ? ${u} then
+      "hostOnly"
+    else
+      "host";
+
+  # Nested unit name `u` -> its name on the host. Only the special targets
+  # and the namespace's own units are renamed.
+  mapUnit =
+    n: ns: u:
+    (specialTargets n).${u} or (if isNamespaceUnitName ns u then "netns-${n}-${u}" else u);
+
   # Input: namespace `n` and its options `ns`. Output: for each harvested
-  # service whose scripts name a renamed unit, the names they use (nested
-  # names, with suffix): { "<name>.service" = [ "<unit>" ... ]; }.
+  # service whose scripts name one of the namespace's own units
+  # (isNamespaceUnitName), the names they use (nested names, with suffix):
+  # { "<name>.service" = [ "<unit>" ... ]; }.
   #
   # A script reaches a unit by name at runtime (systemctl), and the host's
   # systemd knows the renamed unit only by its host name, so these names
@@ -162,12 +206,17 @@ rec {
       # The words of a text that could be unit names: runs of the characters
       # unit names are made of.
       wordsOf = text: lib.filter builtins.isString (builtins.split "[^A-Za-z0-9:_.@\\-]+" text);
-      isRenamed = w: (renamedUnits n ns) ? ${w} || isInstanceOfHarvested ns w;
     in
     lib.filterAttrs (_: refs: refs != [ ]) (
       lib.mapAttrs' (
         u: svc:
-        lib.nameValuePair "${u}.service" (lib.unique (lib.filter isRenamed (lib.concatMap wordsOf (textsOf svc))))
+        lib.nameValuePair "${u}.service" (
+          lib.pipe (textsOf svc) [
+            (lib.concatMap wordsOf)
+            (lib.filter (isNamespaceUnitName ns))
+            lib.unique
+          ]
+        )
       ) ns.harvested
     );
 
@@ -183,12 +232,6 @@ rec {
       harvestedUnits ns
     );
 
-  # Unit names inside the nested evaluation -> names on the host.
-  mapUnit =
-    n: ns: u:
-    (specialTargets n).${u} or (renamedUnits n ns).${u}
-      or (if isInstanceOfHarvested ns u then "netns-${n}-${u}" else u);
-
   # Whether nested unit name `u` is a harvested service, an alias of one, or
   # an instance of a harvested template.
   isHarvestedService =
@@ -198,15 +241,6 @@ rec {
     in
     lib.hasSuffix ".service" c
     && (ns.harvested ? ${lib.removeSuffix ".service" c} || isInstanceOfHarvested ns c);
-
-  # sys-subsystem-net-devices-<if>.device is the device unit systemd creates
-  # when udev reports interface <if>. 
-  isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
-
-  # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
-  # wait for on a host. In a container, upstream names it nowhere, so it's
-  # dropped from every list.
-  isTunDevice = u: u == "dev-net-tun.device";
 
   # A harvested unit's list of unit names, mapped to host names. Device units
   # are dropped: those of interfaces with a creator unit are handled before
@@ -282,12 +316,6 @@ rec {
       enabledNames ns.eval.config.systemd.units
     );
 
-  # Whether nested unit name `u`, which keeps its host meaning, names a unit
-  # only the host has (hostOnlyUnits `hostOnly`).
-  isHostOnly =
-    hostOnly: n: ns: u:
-    hostOnly ? ${u} && mapUnit n ns u == u;
-
   # A harvested unit's section (unitConfig or serviceConfig), with every
   # directive that names units mapped to host names (mapDeps). A directive
   # that tolerates a missing unit drops the units only the host has
@@ -301,7 +329,7 @@ rec {
       if !lib.elem key unitNameDirectives then
         v
       else if lib.elem key toleratesMissingUnits then
-        mapDeps n ns (lib.filter (u: !isHostOnly hostOnly n ns u) (directiveUnits section key))
+        mapDeps n ns (lib.filter (u: kindOf hostOnly n ns u != "hostOnly") (directiveUnits section key))
       else
         mapDeps n ns (directiveUnits section key)
     ) section;
@@ -320,7 +348,7 @@ rec {
       hostOnlyIn =
         unit: v: directive:
         lib.pipe (directiveUnits v.unitConfig directive ++ directiveUnits (v.serviceConfig or { }) directive) [
-          (lib.filter (isHostOnly hostOnly n ns))
+          (lib.filter (u: kindOf hostOnly n ns u == "hostOnly"))
           (map (entry: { inherit unit directive entry; }))
         ];
     in
