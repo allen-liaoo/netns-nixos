@@ -135,9 +135,8 @@ rec {
   # when udev reports interface <if>.
   isNetDevice = u: lib.hasPrefix "sys-subsystem-net-devices-" u && lib.hasSuffix ".device" u;
 
-  # dev-net-tun.device is /dev/net/tun, which upstream's tun/tap netdev units
-  # wait for on a host. In a container, upstream names it nowhere, so it's
-  # dropped from every list.
+  # dev-net-tun.device is the device unit of /dev/net/tun, the host device
+  # that tun/tap interfaces are created through.
   isTunDevice = u: u == "dev-net-tun.device";
 
   # Input: the units only the host has (`hostOnly`, see hostOnlyUnits),
@@ -232,23 +231,11 @@ rec {
       harvestedUnits ns
     );
 
-  # Whether nested unit name `u` is a harvested service, an alias of one, or
-  # an instance of a harvested template.
+  # Whether nested unit name `u` is a name of one of the namespace's own
+  # services (isNamespaceUnitName). An alias names the unit it's an alias
+  # of, so the type is read from the unit's own name.
   isHarvestedService =
-    ns: u:
-    let
-      c = canonicalName ns u;
-    in
-    lib.hasSuffix ".service" c
-    && (ns.harvested ? ${lib.removeSuffix ".service" c} || isInstanceOfHarvested ns c);
-
-  # A harvested unit's list of unit names, mapped to host names. Device units
-  # are dropped: those of interfaces with a creator unit are handled before
-  # (harvestedServices), the others would name a host interface, and
-  # upstream names /dev/net/tun nowhere in a container.
-  mapDeps =
-    n: ns: deps:
-    map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
+    ns: u: isNamespaceUnitName ns u && lib.hasSuffix ".service" (canonicalName ns u);
 
   # The directives whose value names units (systemd.unit(5),
   # systemd.service(5), systemd.resource-control(5)). NixOS writes its
@@ -316,23 +303,89 @@ rec {
       enabledNames ns.eval.config.systemd.units
     );
 
-  # A harvested unit's section (unitConfig or serviceConfig), with every
-  # directive that names units mapped to host names (mapDeps). A directive
-  # that tolerates a missing unit drops the units only the host has
-  # (`hostOnly`, see hostOnlyUnits), which is what it does with them in
-  # upstream's system. In the other directives they fail evaluation
-  # (missingRequired).
+  # The options that name the units that pull a unit in: each listed unit
+  # wants, requires or upholds it. NixOS turns them into symlinks
+  # (<unit>.wants/, ...), not unitConfig keys.
+  pulledInByOptions = [
+    "wantedBy"
+    "requiredBy"
+    "upheldBy"
+  ];
+
+  # Input: the units only the host has (`hostOnly`), namespace `n`, its
+  # options `ns`, a harvested unit's merged definition `unit`, a relation
+  # through which `unit` names other units, and a name `u` it names there. A
+  # relation is a directive in unitNameDirectives (After, Requires, ...) or
+  # one of pulledInByOptions (wantedBy, requiredBy, upheldBy). Output: the
+  # host names that take `u`'s place in that relation: none, one or two.
+  mapEntry =
+    hostOnly: n: ns: unit: relation: u:
+    let
+      kind = kindOf hostOnly n ns u;
+      # Whether `unit` is bound to `u` (BindsTo=), by any of `u`'s names, and
+      # `u` is a harvested service: `unit` is built on what `u` creates.
+      isBuiltOn =
+        isHarvestedService ns u
+        && lib.elem (canonicalName ns u) (map (canonicalName ns) (directiveUnits unit.unitConfig "BindsTo"));
+    in
+    # A device unit stands for a device the host's udev reports. udev never
+    # reports the namespace's interfaces, so the name means a host interface
+    # of the same name, or nothing; /dev/net/tun is a host device. A
+    # dependency on either would let host device events start or stop the
+    # namespace's units, so it's dropped. The interfaces the module provides
+    # have creator units, which `unit` follows instead (harvestedServices).
+    if kind == "tunDevice" || (kind == "netDevice" && relation != "wantedBy") then
+      [ ]
+    # A unit wanted by an interface's device configures that interface,
+    # which is part of the namespace's networking. So the namespace's
+    # network target wants it
+    else if kind == "netDevice" then
+      [ (networkTarget n) ]
+    # The same holds for a unit wanted by a harvested service it's built on
+    # (a VLAN by its bridge's netdev unit): the network target wants it too.
+    else if relation == "wantedBy" && isBuiltOn then
+      [
+        (mapUnit n ns u)
+        (networkTarget n)
+      ]
+    # A name means the unit of that name in the namespace's own system,
+    # which doesn't have this unit. This relation does nothing for a
+    # missing unit, so dropping the name keeps its meaning. In the other
+    # directives, it fails evaluation (missingRequired).
+    else if kind == "hostOnly" && lib.elem relation toleratesMissingUnits then
+      [ ]
+    # A host unit that pulls `unit` in would start it, and with it the
+    # namespace, since every harvested unit is bound to netns@<n>. Only the
+    # namespace decides when it comes up, so the namespace's up target takes
+    # the host unit's place. For a boot target (sysinit.target), that keeps
+    # the meaning "start as the system comes up". A unit only the host has
+    # is handled the same way, rather than dropped like a missing unit in a
+    # directive: `unit` was meant to be started, so it still starts once the
+    # namespace is up.
+    else if (kind == "host" || kind == "hostOnly") && lib.elem relation pulledInByOptions then
+      [ (upTarget n) ]
+    else
+      [ (mapUnit n ns u) ];
+
+  # A section of harvested unit `unit` (its unitConfig or serviceConfig),
+  # with every directive that names units mapped (mapEntry). The section's
+  # other settings are kept as they are.
   mapDirectives =
-    hostOnly: n: ns: section:
+    hostOnly: n: ns: unit: section:
     lib.mapAttrs (
       key: v:
-      if !lib.elem key unitNameDirectives then
-        v
-      else if lib.elem key toleratesMissingUnits then
-        mapDeps n ns (lib.filter (u: kindOf hostOnly n ns u != "hostOnly") (directiveUnits section key))
+      if lib.elem key unitNameDirectives then
+        lib.concatMap (mapEntry hostOnly n ns unit key) (directiveUnits section key)
       else
-        mapDeps n ns (directiveUnits section key)
+        v
     ) section;
+
+  # One of harvested unit `unit`'s pulledInByOptions (`option`), mapped
+  # (mapEntry). Several host units can each become the namespace's up
+  # target, so the result is deduplicated.
+  mapPulledInBy =
+    hostOnly: n: ns: unit: option:
+    lib.unique (lib.concatMap (mapEntry hostOnly n ns unit option) unit.${option});
 
   # Input: the units only the host has (`hostOnly`), namespace `n` and its
   # options `ns`. Output: the references to them in directives that don't
@@ -360,40 +413,11 @@ rec {
   # own units `added`.
   withAddedUnits = section: key: added: lib.unique ((section.${key} or [ ]) ++ added);
 
-  # The options that name the units that pull a unit in: each listed unit
-  # wants, requires or upholds it. NixOS turns them into symlinks
-  # (<unit>.wants/, ...), not unitConfig keys.
-  pulledInByOptions = [
-    "wantedBy"
-    "requiredBy"
-    "upheldBy"
-  ];
-
-  # A unit that pulls a harvested unit in (an entry of pulledInByOptions),
-  # mapped to a host name. A name that keeps its host meaning would have a
-  # host unit start the namespace's unit, and with it the namespace, which
-  # only the namespace decides. So the namespace's up target takes its
-  # place. For a host boot target (sysinit.target), that keeps upstream's
-  # meaning: start the unit as the system comes up.
-  mapPulledInBy =
-    n: ns: u:
-    let
-      m = mapUnit n ns u;
-    in
-    if m == u then upTarget n else m;
-
-  # The value of one of a harvested unit's pulledInByOptions (requiredBy,
-  # upheldBy, or a target's wantedBy), mapped to host names. Device units
-  # are dropped, as in mapDeps.
-  mapPulledInByUnits =
-    n: ns: units:
-    lib.unique (map (mapPulledInBy n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) units));
-
   # Input: namespace `n` and its options `ns`. Output: the units that pull a
   # harvested unit in and are host units other than targets, as
   # [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
   # The namespace has no counterpart for "start with that host service", so
-  # mapPulledInBy starts such a unit with the namespace instead.
+  # mapEntry starts such a unit with the namespace instead.
   pulledInByHostUnits =
     n: ns:
     let
@@ -414,46 +438,6 @@ rec {
       lib.mapAttrsToList (unit: v: lib.concatMap (hostUnitsIn unit v) pulledInByOptions) (
         harvestedUnits ns
       )
-    );
-
-  # Input: namespace `n`, its options `ns`, and a harvested unit's merged
-  # definition `svc`. Output: its wantedBy, mapped to host names.
-  #
-  # Upstream has an address unit wanted by the interface it's built on: the
-  # interface's device unit, or the netdev unit NixOS creates it with. In a
-  # container, upstream has network.target want it as well (for a device,
-  # instead). Here too, an entry that names the unit's interface also makes
-  # the namespace's network target want the unit, so the target waits for it:
-  #   - a device unit is replaced by the target (it would name a host
-  #     interface);
-  #   - a harvested service the unit is also bound to is kept, and the
-  #     target added.
-  # For a netdev unit wanted by its own device, that's a target it's
-  # already wanted by. /dev/net/tun is dropped, as from every list: upstream
-  # names it nowhere in a container.
-  mapWantedBy =
-    n: ns: svc:
-    let
-      isBuiltOn =
-        u:
-        isHarvestedService ns u
-        && lib.elem (canonicalName ns u) (map (canonicalName ns) (directiveUnits svc.unitConfig "BindsTo"));
-    in
-    lib.unique (
-      lib.concatMap (
-        u:
-        if isNetDevice u then
-          [ (networkTarget n) ]
-        else if isTunDevice u then
-          [ ]
-        else if isBuiltOn u then
-          [
-            (mapUnit n ns u)
-            (networkTarget n)
-          ]
-        else
-          [ (mapPulledInBy n ns u) ]
-      ) svc.wantedBy
     );
 
   # A namespace's pre-network units: the harvested services upstream orders
@@ -623,7 +607,7 @@ rec {
           aliases = map (mapUnit n ns) svc.aliases;
           unitConfig =
             let
-              copied = mapDirectives hostOnly n ns svc.unitConfig;
+              copied = mapDirectives hostOnly n ns svc svc.unitConfig;
               withAdded = withAddedUnits copied;
             in
             copied
@@ -640,7 +624,7 @@ rec {
             removeAttrs svc.environment [ "PATH" ]
             // lib.optionalAttrs (svc.environment ? PATH) { PATH = lib.mkForce svc.environment.PATH; };
           serviceConfig =
-            mapDirectives hostOnly n ns (
+            mapDirectives hostOnly n ns svc (
               removeAttrs sc [
                 "RuntimeDirectory"
                 "StateDirectory"
@@ -679,13 +663,13 @@ rec {
             # stop it with them. A unit started on demand isn't: wantedBy
             # would start it on its own.
             wantedBy = lib.unique (
-              mapWantedBy n ns svc
+              mapPulledInBy hostOnly n ns svc "wantedBy"
               ++ lib.optionals (followsNamespaceStart ? "${u}.service") (
                 followed ++ map (mapUnit n ns) boundHarvested
               )
             );
-            requiredBy = mapPulledInByUnits n ns svc.requiredBy;
-            upheldBy = mapPulledInByUnits n ns svc.upheldBy;
+            requiredBy = mapPulledInBy hostOnly n ns svc "requiredBy";
+            upheldBy = mapPulledInBy hostOnly n ns svc "upheldBy";
           }
         )
       )
@@ -702,7 +686,7 @@ rec {
         {
           unitConfig =
             let
-              copied = mapDirectives hostOnly n ns t.unitConfig;
+              copied = mapDirectives hostOnly n ns t t.unitConfig;
             in
             copied
             // {
@@ -715,7 +699,7 @@ rec {
           aliases = map (mapUnit n ns) t.aliases;
           inherit (t) overrideStrategy;
         }
-        // lib.genAttrs pulledInByOptions (o: mapPulledInByUnits n ns t.${o})
+        // lib.genAttrs pulledInByOptions (mapPulledInBy hostOnly n ns t)
       )
     ) ns.harvestedTargets;
 }
