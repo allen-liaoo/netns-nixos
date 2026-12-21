@@ -203,7 +203,8 @@ rec {
 
   # A harvested unit's list of unit names, mapped to host names. Device units
   # are dropped: those of interfaces with a creator unit are handled before
-  # (harvestedServices), the others would name a host interface.
+  # (harvestedServices), the others would name a host interface, and
+  # upstream names /dev/net/tun nowhere in a container.
   mapDeps =
     n: ns: deps:
     map (mapUnit n ns) (lib.filter (u: !isNetDevice u && !isTunDevice u) deps);
@@ -399,7 +400,8 @@ rec {
   #   - a harvested service the unit is also bound to is kept, and the
   #     target added.
   # For a netdev unit wanted by its own device, that's a target it's
-  # already wanted by. /dev/net/tun is dropped (isTunDevice).
+  # already wanted by. /dev/net/tun is dropped, as from every list: upstream
+  # names it nowhere in a container.
   mapWantedBy =
     n: ns: svc:
     let
@@ -479,8 +481,10 @@ rec {
   #
   # Every name that isn't harvested counts as started: the special targets
   # become the namespace's target chain, device units are interfaces that
-  # exist once it's up, and other names are host units. A harvested unit
-  # starts if a started unit pulls it in, through either side's options.
+  # exist once it's up, and other names are host units. /dev/net/tun is the
+  # exception: it's dropped from every list (isTunDevice), so it starts
+  # nothing. A harvested unit starts if a started unit pulls it in, through
+  # either side's options.
   unitsFollowingNamespaceStart =
     ns:
     let
@@ -495,8 +499,10 @@ rec {
       isHarvested = x: unitOf x != null;
       # The units that pull unit `v` in (its pulledInByOptions): starting
       # one of them starts it. Aliases are replaced by the units' own names,
-      # as in pullsIn.
-      pulledInBy = v: map (canonicalName ns) (v.wantedBy ++ v.requiredBy ++ v.upheldBy);
+      # as in pullsIn. /dev/net/tun is left out: it's dropped from every list
+      # on the host, so it never starts the unit there.
+      pulledInBy =
+        v: map (canonicalName ns) (lib.filter (u: !isTunDevice u) (v.wantedBy ++ v.requiredBy ++ v.upheldBy));
       # The units that unit `v` pulls in through its own directives.
       pullsIn =
         v:

@@ -472,7 +472,14 @@ in
             started = units.unitsFollowingNamespaceStart ns;
           in
           map (u: "${n}: ${u}") (
-            lib.filter (u: !(started ? "${u}.service")) (lib.attrNames (removeAttrs ns.harvested [ "manual-br0" ]))
+            lib.filter (u: !(started ? "${u}.service")) (
+              lib.attrNames (
+                removeAttrs ns.harvested [
+                  "manual-br0"
+                  "tun-user"
+                ]
+              )
+            )
           )
         ) [
           "tt"
@@ -481,6 +488,15 @@ in
           "wg"
         ];
         expected = [ ];
+      };
+
+      # /dev/net/tun is dropped from every list, so nothing on the host
+      # starts tun-user, which only /dev/net/tun pulls in. It mustn't count
+      # as starting with the namespace either, or it would be wanted by
+      # what it's built on.
+      testTunDeviceStartsNothing = {
+        expr = units.unitsFollowingNamespaceStart cfg.networking.namespaces.tt ? "tun-user.service";
+        expected = false;
       };
 
       # WireGuard interfaces have creator units too: the harvested
