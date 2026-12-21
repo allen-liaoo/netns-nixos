@@ -413,18 +413,24 @@ rec {
   # own units `added`.
   withAddedUnits = section: key: added: lib.unique ((section.${key} or [ ]) ++ added);
 
-  # Input: namespace `n` and its options `ns`. Output: the units that pull a
-  # harvested unit in and are host units other than targets, as
+  # Input: the units only the host has (`hostOnly`), namespace `n` and its
+  # options `ns`. Output: the units that pull a harvested unit in and are
+  # host units other than targets, as
   # [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
   # The namespace has no counterpart for "start with that host service", so
   # mapEntry starts such a unit with the namespace instead.
   pulledInByHostUnits =
-    n: ns:
+    hostOnly: n: ns:
     let
-      # Whether nested unit name `u` keeps its host meaning and isn't a
-      # target or a device.
+      # Whether nested unit name `u` is a host unit (kindOf) other than a
+      # target. A target such as sysinit.target keeps its meaning under the
+      # namespace's up target, so it isn't warned about.
       isHostNonTarget =
-        u: !isNetDevice u && !isTunDevice u && !lib.hasSuffix ".target" u && mapUnit n ns u == u;
+        u:
+        let
+          kind = kindOf hostOnly n ns u;
+        in
+        (kind == "host" || kind == "hostOnly") && !lib.hasSuffix ".target" u;
       # The host units other than targets that harvested unit `unit` (merged
       # definition `v`) names in `option`.
       hostUnitsIn =
