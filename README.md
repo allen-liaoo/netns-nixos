@@ -22,7 +22,7 @@ networking.veths.vpn = {
 systemd.services.torrent.networkNamespace = "vpn";
 ```
 
-> **LLM Disclaimer:** This project was implemented by an LLM. I have fully reviewed the modules code.
+> **LLM Disclaimer:** This project was implemented by an LLM. I have fully reviewed the modules code.  
 > **Status: MVP, unstable.** 
 
 ## Why
@@ -78,13 +78,13 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 | `portForwards` | With `nixosModules.netns-extras`: forward ports from the host to the namespace |
 
 
-`networking.veths.<pair>.<namespace>` declares one end of a veth pair. `<namespace>` is the namespace the end is in, or `_host` for the host, and a pair has exactly two ends. Each end has these options:
+`networking.veths.<pair>.<namespace>` declares one end of a veth pair. `<namespace>` is the namespace the end is in, or `_host` for the host, and a veth has exactly two ends. Each end has these options:
 
 | Option | What it does |
 |---|---|
 | `interface` | The end's interface name, `ve-<pair>` by default |
 | `config` | Configure the end's interface, as in `networking.interfaces.<name>` |
-| `address`, `routes`, `masquerade` | With `nixosModules.netns-extras`: the end's IPv4 address, subnets reached through the other end, and masquerading of what the other end sends through it |
+| `addresses`, `routes`, `masquerade` | With `nixosModules.netns-extras`: the end's addresses, routes, and whether to masquerading traffic forwarded through a namespace |
 
 ### Running services in a namespace
 

@@ -58,20 +58,20 @@ pkgs.testers.runNixOSTest {
       networking.veths = {
         ks = {
           ks = {
-            address = "10.240.0.2/30";
+            addresses = [ "10.240.0.2/30" ];
             routes = [ "192.168.1.0/24" ];
           };
           _host = {
-            address = "10.240.0.1/30";
+            addresses = [ "10.240.0.1/30" ];
             masquerade = true;
           };
         };
         tun = {
           ks = {
-            address = "10.252.0.1/30";
+            addresses = [ "10.252.0.1/30" ];
             routes = [ "0.0.0.0/0" ];
           };
-          tun.address = "10.252.0.2/30";
+          tun.addresses = [ "10.252.0.2/30" ];
         };
       };
 

@@ -1,7 +1,8 @@
-# Shorthand on the ends of networking.veths: an end's IPv4 address, routes
+# Shorthand on the ends of networking.veths: an end's IP addresses, routes
 # through its peer, and masquerading of what the peer sends through it. Each
 # goes where the end is, the host's or its namespace's networking:
-#   - `address` and `routes` into the end's networking.interfaces.<name>.ipv4,
+#   - `addresses` and `routes` into the end's networking.interfaces.<name>,
+#     ipv4 or ipv6 by the address's family,
 #   - `masquerade` into networking.nat.internalInterfaces.
 { config, lib, ... }:
 let
@@ -11,6 +12,16 @@ let
   hostConfig = config;
 
   ipv4Subnet = types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}/([0-9]|[12][0-9]|3[0-2])";
+  ipv6Subnet = types.strMatching "[0-9a-fA-F:.]*:[0-9a-fA-F:.]*/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])";
+  ipSubnet = types.either ipv4Subnet ipv6Subnet;
+
+  isIPv6 = lib.hasInfix ":";
+  # The entries of `subnets` in family `family` ("ipv4" or "ipv6").
+  inFamily = family: lib.filter (subnet: isIPv6 subnet == (family == "ipv6"));
+  families = [
+    "ipv4"
+    "ipv6"
+  ];
 
   # "192.168.15.1/24" as { address = "192.168.15.1"; prefixLength = 24; }.
   parseSubnet =
@@ -23,61 +34,80 @@ let
       prefixLength = lib.toInt (lib.elemAt parts 1);
     };
 
-  # An end's `address` and `routes`, as networking.interfaces.<name>. A route
-  # goes through the peer's address; without one, an assertion reports it.
-  interfaceOf =
-    end:
+  # The peer's first address in `family`, the gateway of this end's routes
+  # in that family, or null (an assertion reports routes without one).
+  gatewayOf =
+    end: family:
     let
-      gateway = if end.peer.address == null then null else (parseSubnet end.peer.address).address;
+      peerAddresses = inFamily family end.peer.addresses;
+    in
+    if peerAddresses == [ ] then null else (parseSubnet (lib.head peerAddresses)).address;
+
+  # An end's `addresses` and `routes` in `family`, as
+  # networking.interfaces.<name>.<family>.
+  familyOf =
+    end: family:
+    let
+      gateway = gatewayOf end family;
       routeThroughPeer = subnet: parseSubnet subnet // { via = gateway; };
     in
     {
-      ipv4.addresses = lib.optional (end.address != null) (parseSubnet end.address);
-      ipv4.routes = lib.optionals (gateway != null) (map routeThroughPeer end.routes);
+      addresses = map parseSubnet (inFamily family end.addresses);
+      routes = lib.optionals (gateway != null) (map routeThroughPeer (inFamily family end.routes));
     };
+
+  # An end's `addresses` and `routes`, as networking.interfaces.<name>.
+  interfaceOf = end: lib.genAttrs families (familyOf end);
 
   # The networking the ends in namespace `nsName` (null: the host) add there.
   networkingOf =
     nsName:
     let
       # The ends there that set any of the options.
-      ends = lib.filter (end: end.address != null || end.routes != [ ] || end.masquerade) (
+      ends = lib.filter (end: end.addresses != [ ] || end.routes != [ ] || end.masquerade) (
         veths.endsIn hostConfig nsName
       );
       masqueraded = lib.filter (end: end.masquerade) ends;
+      # IPv6 traffic arrives from a peer with an IPv6 address.
+      masqueradesIPv6 = lib.any (end: inFamily "ipv6" end.peer.addresses != [ ]) masqueraded;
     in
     {
       networking.interfaces = lib.listToAttrs (map (end: lib.nameValuePair end.name (interfaceOf end)) ends);
       networking.nat = lib.mkIf (masqueraded != [ ]) {
         enable = true;
+        enableIPv6 = lib.mkIf masqueradesIPv6 true;
         internalInterfaces = map (end: end.name) masqueraded;
       };
     };
 
   endOpts = {
     options = {
-      address = mkOption {
-        type = types.nullOr ipv4Subnet;
-        default = null;
-        example = "192.168.15.1/24";
+      addresses = mkOption {
+        type = types.listOf ipSubnet;
+        default = [ ];
+        example = [
+          "192.168.15.1/24"
+          "fd00:15::1/64"
+        ];
         description = ''
-          This end's IPv4 address and prefix length. It's added to this end's
-          `config.ipv4.addresses`.
+          This end's IPv4 and IPv6 addresses, each with its prefix length. They're added to
+          this end's `config.ipv4.addresses` and `config.ipv6.addresses`.
         '';
       };
       routes = mkOption {
-        type = types.listOf ipv4Subnet;
+        type = types.listOf ipSubnet;
         default = [ ];
         example = [ "192.168.1.0/24" ];
         description = ''
           Subnets that this end sends traffic to through the other end. This end gets a
-          route to each subnet, with the other end's `address` as the gateway, so the other
-          end must set `address`. `"0.0.0.0/0"` sends all traffic through the other end.
+          route to each subnet, with the other end's first address of the same family as the
+          gateway, so the other end must have an address of that family in `addresses`.
+          `"0.0.0.0/0"` and `"::/0"` send all IPv4 and all IPv6 traffic through the other end.
 
           For example, a namespace's end with `routes = [ "192.168.1.0/24" ]` reaches the
           LAN through the host's end, as the diagram in `masquerade` shows. The other end
-          passes the traffic on only if IPv4 forwarding is on there, which `masquerade` on
-          the other end turns on.
+          passes the traffic on only if forwarding is on there, which `masquerade` on the
+          other end turns on.
         '';
       };
       masquerade = mkOption {
@@ -101,7 +131,10 @@ let
           ```
 
           This end's namespace gets `networking.nat`, with this end in
-          `networking.nat.internalInterfaces`, which also turns on IPv4 forwarding.
+          `networking.nat.internalInterfaces`, which also turns on IPv4 forwarding. If the
+          other end has an IPv6 address, the namespace also gets
+          `networking.nat.enableIPv6`, which masquerades IPv6 traffic too and turns on IPv6
+          forwarding.
         '';
       };
     };
@@ -115,6 +148,16 @@ let
     {
       config.config = networkingOf name;
     };
+
+  # Routes in `family` through an end's peer, which has no address in that
+  # family to be their gateway.
+  routesWithoutGateway =
+    end: family: inFamily family end.routes != [ ] && gatewayOf end family == null;
+  familyName = family: if family == "ipv6" then "IPv6" else "IPv4";
+  routeAssertion = end: family: {
+    assertion = !routesWithoutGateway end family;
+    message = "${end.opt}.routes has ${familyName family} subnets, but the other end of networking.veths.${end.pair} has no ${familyName family} address in `addresses`. The ${familyName family} routes go through that address, so they aren't added. Add an ${familyName family} address to the other end's `addresses`.";
+  };
 in
 {
   options.networking.veths = mkOption {
@@ -134,10 +177,7 @@ in
   config = lib.mkMerge [
     (networkingOf null)
     {
-      assertions = map (end: {
-        assertion = end.routes == [ ] || end.peer.address != null;
-        message = "${end.opt}.routes is set, but the other end of networking.veths.${end.pair} has no `address`. The routes go through that address, so they aren't added. Set `address` on the other end.";
-      }) (veths.ends config);
+      assertions = lib.concatMap (end: map (routeAssertion end) families) (veths.ends config);
     }
   ];
 }
