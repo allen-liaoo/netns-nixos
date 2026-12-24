@@ -21,8 +21,8 @@ networking.veths.vpn = {
 systemd.services.torrent.networkNamespace = "vpn";
 ```
 
-> **LLM Disclaimer:** This project was written by a clanker, with a **human in the loop**, reviewing code and testing.  
-> **Status: MVP, unstable.** Most networking features work.
+> **LLM Disclaimer:** This project was implemented by an LLM. I have fully reviewed the modules code.
+> **Status: MVP, unstable.** 
 
 ## Why
 
@@ -31,13 +31,6 @@ NixOS has no declarative way to create a network namespace and configure its net
 The aim of this project is to allow the user to **declaratively** configure network namespaces in NixOS while not adding networking code[^1]. We reuse the scripted networking backend (`networking.useNetworkd = false`) of NixOS without copying its code or carrying patches. Things should *just work*... mostly. :)
 
 [^1]: While we technically do have networking code, it is no more than 10 lines total.
-
-## Compared with other approaches
-**Units by hand.** The usual recipe is a `netns@` template unit that runs `ip netns add`, a script that sets up interfaces with `ip`, and services with `NetworkNamespacePath=`. netns-nixos replaces each piece with an option. It also handles what such units tend to get wrong, such as the [order units start in](docs/how-it-works.md#services-ordering), keeping services from running without the namespace's firewall, and warning at build time about [configuration that can't work](docs/limitations.md). Units by hand cost no evaluation time, though, and they can run any daemon inside the namespace, use a namespace created elsewhere, and put podman or QEMU in a namespace.
-
-**ifstate** (`networking.ifstate`, since NixOS 25.11) configures all of a host's networking, namespaces included, from one declarative state. It has no firewall and doesn't attach services. It also replaces the host's networking, so it can't be combined with NetworkManager or `networking.useDHCP`. ifstate can configure interfaces in the initrd, though, and it can link interfaces across namespaces, such as a tunnel whose underlying interface stays on the host. In netns-nixos, an interface's parent has to be in the same namespace, except for WireGuard with `interfaceNamespace`.
-
-**VPN-Confinement** runs services in a namespace whose traffic goes through a WireGuard tunnel. netns-nixos isn't limited to WireGuard, and it can attach sockets and containers too. VPN-Confinement is quicker to set up than base `netns` module.
 
 ## How it works
 
@@ -114,6 +107,11 @@ A namespace starts with only a loopback interface. You can add other interfaces 
 - **Moved interfaces** (`interfaces = [ "eth1" ]`): a host interface, such as a physical NIC, moves into the namespace when the namespace starts, and back to the host when it stops. Set its MAC address and MTU on the host (`networking.interfaces.eth1.mtu`), and its addresses in `config`.
 - **Interfaces created in `config`**: VLANs, bonds, bridges, macvlans, tunnels, WireGuard and tun/tap (`virtual = true`). They're built on interfaces in the same namespace, i.e. a VLAN's parent must be a veth or a moved interface in the same namespace.
 - **WireGuard with its socket on the host**: `networking.wireguard.interfaces.<name>.interfaceNamespace = "vpn"` on the host puts the interface in the namespace, while its encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)).
+
+## Compared with other approaches
+**ifstate** (`networking.ifstate`) configures all of a host's networking, namespaces included, from one declarative state. It has no firewall and doesn't attach services. It also replaces the host's networking, so it can't be combined with NetworkManager or `networking.useDHCP`. ifstate can configure interfaces in the initrd, though, which we don't support.
+
+**VPN-Confinement** runs services in a namespace whose traffic goes through a WireGuard tunnel. netns-nixos isn't limited to WireGuard, and it can attach sockets and containers too.
 
 ## Testing
 [![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
