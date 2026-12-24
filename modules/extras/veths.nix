@@ -8,31 +8,17 @@
 let
   inherit (lib) mkOption types;
   veths = import ../netns/lib/veths.nix { inherit lib; };
+  addressLib = import ./lib/addresses.nix { inherit lib; };
+  inherit (addressLib) ipSubnet isIPv6 parseSubnet;
 
   hostConfig = config;
 
-  ipv4Subnet = types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}/([0-9]|[12][0-9]|3[0-2])";
-  ipv6Subnet = types.strMatching "[0-9a-fA-F:.]*:[0-9a-fA-F:.]*/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])";
-  ipSubnet = types.either ipv4Subnet ipv6Subnet;
-
-  isIPv6 = lib.hasInfix ":";
   # The entries of `subnets` in family `family` ("ipv4" or "ipv6").
   inFamily = family: lib.filter (subnet: isIPv6 subnet == (family == "ipv6"));
   families = [
     "ipv4"
     "ipv6"
   ];
-
-  # "192.168.15.1/24" as { address = "192.168.15.1"; prefixLength = 24; }.
-  parseSubnet =
-    subnet:
-    let
-      parts = lib.splitString "/" subnet;
-    in
-    {
-      address = lib.elemAt parts 0;
-      prefixLength = lib.toInt (lib.elemAt parts 1);
-    };
 
   # The peer's first address in `family`, the gateway of this end's routes
   # in that family, or null (an assertion reports routes without one).

@@ -7,15 +7,13 @@
 let
   inherit (lib) mkOption types;
   namespaces = import ../netns/lib/namespaces.nix { inherit lib; };
+  addressLib = import ./lib/addresses.nix { inherit lib; };
+  inherit (addressLib) ipAddressOrSubnet isIPv6;
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
   # The enabled namespaces that set killSwitch.interfaces.
   switched = lib.filterAttrs (_: ns: ns.killSwitch.interfaces != [ ]) enabled;
 
-  ipv4Subnet = types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}(/([0-9]|[12][0-9]|3[0-2]))?";
-  ipv6Subnet = types.strMatching "[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/[0-9]{1,3})?";
-
-  isIPv6 = lib.hasInfix ":";
   quote = name: ''"${name}"'';
   # An nftables set of `elements`, as written in a rule.
   nftSet = elements: "{ ${lib.concatStringsSep ", " elements} }";
@@ -76,7 +74,7 @@ let
           '';
         };
         allowedEgress = mkOption {
-          type = types.listOf (types.either ipv4Subnet ipv6Subnet);
+          type = types.listOf ipAddressOrSubnet;
           default = [ ];
           example = [ "192.168.1.0/24" ];
           description = ''
