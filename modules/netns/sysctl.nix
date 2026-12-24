@@ -14,7 +14,7 @@ let
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
-  unitsLib = import ./lib/units.nix { inherit lib; };
+  unitsLib = import ./lib/unit { inherit lib; };
   nsUnits = lib.mapAttrs (
     n: _:
     unitsLib {
@@ -63,7 +63,7 @@ let
 
   # Input: namespace `n`, its options `ns`, and an interface `i` in it.
   # Output: dependency lists that make a unit built on `i` follow it, the
-  # way harvested units follow their interfaces (lib/units.nix,
+  # way harvested units follow their interfaces (lib/unit/rebuilding.nix,
   # harvestedServices).
   followInterface =
     n: ns: i:

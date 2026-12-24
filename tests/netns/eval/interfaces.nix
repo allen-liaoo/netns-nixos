@@ -18,7 +18,7 @@
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
-  unitsOf = hostConfig: nsName: import ../../../modules/netns/lib/units.nix { inherit lib; } { inherit hostConfig nsName; };
+  unitsOf = hostConfig: nsName: import ../../../modules/netns/lib/unit { inherit lib; } { inherit hostConfig nsName; };
   invalidIfname = "isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
 in
 {

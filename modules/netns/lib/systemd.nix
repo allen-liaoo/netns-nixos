@@ -89,7 +89,7 @@ rec {
   # spaces.
   asList = x: if builtins.isList x then x else lib.filter (w: w != "") (lib.splitString " " (toString x));
 
-  # Directive `key` of a mapped section (mapDirectives in units.nix), with
-  # this module's own units `added`.
+  # Directive `key` of a mapped section (mapDirectives in
+  # unit/directives.nix), with this module's own units `added`.
   withAddedUnits = section: key: added: lib.unique ((section.${key} or [ ]) ++ added);
 }

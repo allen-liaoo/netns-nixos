@@ -15,7 +15,7 @@ let
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
-  unitsLib = import ./lib/units.nix { inherit lib; };
+  unitsLib = import ./lib/unit { inherit lib; };
 
   hostConfig = config;
 

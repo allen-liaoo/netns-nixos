@@ -10,7 +10,7 @@ let
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
-  unitsLib = import ./lib/units.nix { inherit lib; };
+  unitsLib = import ./lib/unit { inherit lib; };
   nsUnits = lib.mapAttrs (
     n: _:
     unitsLib {
@@ -20,7 +20,7 @@ let
   ) enabled;
 
   # The firewall target a consumer is bound to if the namespace has
-  # requireFirewall (see requiredFirewall in lib/units.nix)
+  # requireFirewall (see requiredFirewall in lib/unit/rebuilding.nix)
   requiredFirewall = n: nsUnits.${n}.requiredFirewall;
 
   consumer = n: {

@@ -22,7 +22,7 @@ let
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
-  unitsLib = import ./lib/units.nix { inherit lib; };
+  unitsLib = import ./lib/unit { inherit lib; };
   nsUnits = lib.mapAttrs (
     n: _:
     unitsLib {

@@ -11,7 +11,7 @@
 #      the nested evaluation, and redefines them on the host with the
 #      namespace name prefixed, NetworkNamespacePath= added, and their
 #      hard-coded /run and /var/lib paths bind-mounted per namespace
-#      (namespace.nix, lib/harvest.nix, lib/units.nix),
+#      (namespace.nix, lib/harvest.nix, lib/unit),
 #   3. applies the nested evaluation's net.* sysctls inside the namespace
 #      (sysctl.nix),
 #   4. creates veth pairs and moves host interfaces in, since no upstream

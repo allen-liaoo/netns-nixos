@@ -19,7 +19,7 @@ let
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
 
-  unitsLib = import ./lib/units.nix { inherit lib; };
+  unitsLib = import ./lib/unit { inherit lib; };
   nsUnits = lib.mapAttrs (
     n: _:
     unitsLib {
@@ -50,7 +50,7 @@ let
   # A drop-in only extends a unit file of the same name, and a harvested
   # unit's copy is renamed. So a harvested unit that NixOS made a drop-in
   # (on a unit file systemd or a package ships) would extend nothing on the
-  # host, unless its base comes along (unitsNeedingOwnFile in lib/units.nix).
+  # host, unless its base comes along (unitsNeedingOwnFile in lib/unit/checks.nix).
   dropInMessage =
     n: ns: u:
     "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${nsUnits.${n}.mapUnit u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
