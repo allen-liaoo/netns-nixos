@@ -10,14 +10,23 @@
   ...
 }:
 let
-  units = import ./lib/units.nix { inherit lib; };
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
-  inherit (units) anchor preTarget networkTarget onlineTarget;
+  inherit (namespaces) anchor preTarget networkTarget onlineTarget;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
+
+  unitsLib = import ./lib/units.nix { inherit lib; };
+  nsUnits = lib.mapAttrs (
+    n: _:
+    unitsLib {
+      hostConfig = config;
+      nsName = n;
+    }
+  ) enabled;
 
   # The nested evaluation with no user modules. The base module only reads
   # host-wide values, so one baseline serves every namespace. It is only
@@ -41,17 +50,17 @@ let
   # A drop-in only extends a unit file of the same name, and a harvested
   # unit's copy is renamed. So a harvested unit that NixOS made a drop-in
   # (on a unit file systemd or a package ships) would extend nothing on the
-  # host, unless its base comes along (units.unitsNeedingOwnFile).
+  # host, unless its base comes along (unitsNeedingOwnFile in lib/units.nix).
   dropInMessage =
     n: ns: u:
-    "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${units.mapUnit n ns u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
+    "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${nsUnits.${n}.mapUnit u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
 
   # Harvested units that NixOS always makes drop-ins (overrideStrategy =
   # "asDropin"), known at evaluation time.
   alwaysDropIns =
     n: ns:
     lib.attrNames (
-      lib.filterAttrs (_: v: v.overrideStrategy == "asDropin") (units.unitsNeedingOwnFile n ns)
+      lib.filterAttrs (_: v: v.overrideStrategy == "asDropin") nsUnits.${n}.unitsNeedingOwnFile
     );
 
   # With the default overrideStrategy, NixOS makes a unit a drop-in when
@@ -71,7 +80,7 @@ let
           echo ${lib.escapeShellArg (dropInMessage n ns u)} >&2
           failed=1
         fi
-      '') (lib.attrNames (units.unitsNeedingOwnFile n ns))}
+      '') (lib.attrNames nsUnits.${n}.unitsNeedingOwnFile)}
       if [ "$failed" != 0 ]; then exit 1; fi
       touch "$out"
     '';
@@ -104,7 +113,7 @@ in
         ++ map (i: {
           assertion = false;
           message = "networking.namespaces.${n}.config: ${i.unit} depends on ${i.entry} through ${i.directive}=, but the namespace's config doesn't enable ${i.entry}; only the host's does. Keeping the dependency would tie ${i.unit} to the host's ${i.entry}, and dropping it would change what ${i.unit} does, because ${i.directive}= doesn't ignore a missing unit. Remove the dependency from ${i.unit}, or run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\".";
-        }) (units.missingRequired (units.hostOnlyUnits config ns) n ns)
+        }) nsUnits.${n}.missingRequired
       )
     );
     warnings = lib.concatLists (
@@ -131,16 +140,16 @@ in
               }
               .${i.option};
           in
-          "networking.namespaces.${n}.config: ${i.unit} is ${relation} ${i.entry}, a host unit, but a host unit can't start the namespace's units. Starting one would also bring up the namespace, so ${units.upTarget n} starts ${i.unit} instead, whenever the namespace comes up. To start it with ${i.entry}, run it on the host with systemd.services.<name>.networkNamespace = \"${n}\"."
-        ) (units.pulledInByHostUnits (units.hostOnlyUnits config ns) n ns)
+          "networking.namespaces.${n}.config: ${i.unit} is ${relation} ${i.entry}, a host unit, but a host unit can't start the namespace's units. Starting one would also bring up the namespace, so ${namespaces.upTarget n} starts ${i.unit} instead, whenever the namespace comes up. To start it with ${i.entry}, run it on the host with systemd.services.<name>.networkNamespace = \"${n}\"."
+        ) nsUnits.${n}.pulledInByHostUnits
         ++ lib.concatLists (
           lib.mapAttrsToList (
             u: refs:
             map (
               r:
-              "networking.namespaces.${n}.config: the scripts of ${u} refer to ${r}, so they can't reach the namespace's ${r}. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named ${units.mapUnit n ns r} on the host. To reach it, use that name in the script."
+              "networking.namespaces.${n}.config: the scripts of ${u} refer to ${r}, so they can't reach the namespace's ${r}. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named ${nsUnits.${n}.mapUnit r} on the host. To reach it, use that name in the script."
             ) refs
-          ) (units.scriptReferences n ns)
+          ) nsUnits.${n}.scriptReferences
         )
       )
     );
@@ -180,7 +189,7 @@ in
       ]
       ++ forEachNamespace (
         n: ns:
-        units.harvestedServices (units.hostOnlyUnits config ns) (units.useNsncd config) (units.interfaceCreators utils config n ns) n ns
+        nsUnits.${n}.harvestedServices (namespaces.useNsncd config) (nsUnits.${n}.interfaceCreators utils)
         // {
           "netns@${n}" = {
             overrideStrategy = "asDropin";
@@ -197,7 +206,7 @@ in
     systemd.targets = lib.mkMerge (
       lib.concatLists (
         forEachNamespace (n: ns: [
-          (units.harvestedTargetUnits (units.hostOnlyUnits config ns) n ns)
+          nsUnits.${n}.harvestedTargetUnits
           {
             "netns-${n}-pre" = {
               description = "Before netns ${n} interfaces are configured";
@@ -210,8 +219,8 @@ in
             "netns-${n}-firewall" = {
               description = "netns ${n}'s firewall is loaded";
               wantedBy = [ (preTarget n) ];
-              bindsTo = [ (anchor n) ] ++ units.preNetworkUnits n ns;
-              after = [ (anchor n) ] ++ units.preNetworkUnits n ns;
+              bindsTo = [ (anchor n) ] ++ nsUnits.${n}.preNetworkUnits;
+              after = [ (anchor n) ] ++ nsUnits.${n}.preNetworkUnits;
             };
             "netns-${n}-network" = {
               description = "netns ${n} network";

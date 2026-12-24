@@ -13,12 +13,12 @@
 { config, lib, ... }:
 let
   inherit (lib) mkOption types;
-  units = import ../netns/lib/units.nix { inherit lib; };
+  namespaces = import ../netns/lib/namespaces.nix { inherit lib; };
   veths = import ../netns/lib/veths.nix { inherit lib; };
 
   nat = config.networking.nat;
   nft = config.networking.nftables.enable;
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
   forwardOpts =
     { config, ... }:

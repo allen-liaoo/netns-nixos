@@ -18,7 +18,7 @@
 { lib, h }:
 let
   addr = address: prefixLength: { ipv4.addresses = [ { inherit address prefixLength; } ]; };
-  units = import ../../../modules/netns/lib/units.nix { inherit lib; };
+  unitsOf = hostConfig: nsName: import ../../../modules/netns/lib/units.nix { inherit lib; } { inherit hostConfig nsName; };
   invalidIfname = "isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
 in
 {
@@ -469,7 +469,7 @@ in
           n:
           let
             ns = cfg.networking.namespaces.${n};
-            started = units.unitsFollowingNsStart ns;
+            started = (unitsOf cfg n).unitsFollowingNsStart;
           in
           map (u: "${n}: ${u}") (
             lib.filter (u: !(started ? "${u}.service")) (
@@ -495,7 +495,7 @@ in
       # as starting with the namespace either, or it would be wanted by
       # what it's built on.
       testTunDeviceStartsNothing = {
-        expr = units.unitsFollowingNsStart cfg.networking.namespaces.tt ? "tun-user.service";
+        expr = (unitsOf cfg "tt").unitsFollowingNsStart ? "tun-user.service";
         expected = false;
       };
 

@@ -8,10 +8,10 @@
   ...
 }:
 let
-  units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor onlineTarget;
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
+  inherit (namespaces) anchor onlineTarget;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
   nscd = config.systemd.services.nscd;
 in
 {
@@ -27,7 +27,7 @@ in
       ) enabled
     );
 
-    systemd.services = lib.mkIf (units.useNsncd config) (
+    systemd.services = lib.mkIf (namespaces.useNsncd config) (
       lib.mapAttrs' (
         n: ns:
         lib.nameValuePair "netns-${n}-nsncd" {
@@ -44,9 +44,9 @@ in
             inherit (nscd.serviceConfig) ExecStart User Group Environment;
             Type = "notify";
             Restart = "always";
-            NetworkNamespacePath = units.nsPath n;
+            NetworkNamespacePath = namespaces.nsPath n;
             # Created by tmpfiles below, not RuntimeDirectory= (see nscdDir).
-            BindPaths = [ "${units.nscdDir n}:/run/nscd" ];
+            BindPaths = [ "${namespaces.nscdDir n}:/run/nscd" ];
             BindReadOnlyPaths = [
               # Without the host's resolved or other NSS modules that would
               # resolve on the host.
@@ -61,9 +61,9 @@ in
       ) enabled
     );
 
-    systemd.tmpfiles.rules = lib.mkIf (units.useNsncd config) (
+    systemd.tmpfiles.rules = lib.mkIf (namespaces.useNsncd config) (
       lib.mapAttrsToList (
-        n: _: "d ${units.nscdDir n} 0755 ${nscd.serviceConfig.User} ${nscd.serviceConfig.Group} -"
+        n: _: "d ${namespaces.nscdDir n} 0755 ${nscd.serviceConfig.User} ${nscd.serviceConfig.Group} -"
       ) enabled
     );
   };

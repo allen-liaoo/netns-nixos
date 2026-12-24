@@ -10,11 +10,12 @@
 }:
 let
   inherit (lib) mkOption types;
-  units = import ./lib/units.nix { inherit lib; };
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
+  unitsLib = import ./lib/units.nix { inherit lib; };
 
   hostConfig = config;
 
@@ -96,12 +97,18 @@ let
           readOnly = true;
           internal = true;
           default =
+            let
+              units = unitsLib {
+                inherit hostConfig;
+                nsName = name;
+              };
+            in
             lib.mapAttrs' (
-              u: _: lib.nameValuePair u (lib.removeSuffix ".service" (units.mapUnit name config "${u}.service"))
+              u: _: lib.nameValuePair u (lib.removeSuffix ".service" (units.mapUnit "${u}.service"))
             ) config.harvested
             // removeAttrs (lib.genAttrs (
-              lib.attrNames (units.specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
-            ) (units.mapUnit name config)) [ "multi-user.target" ];
+              lib.attrNames (namespaces.specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
+            ) units.mapUnit) [ "multi-user.target" ];
           description = ''
             Unit names in the nested evaluation (services without `.service`, targets with
             `.target`) -> unit names on the host. The same renaming harvested units'

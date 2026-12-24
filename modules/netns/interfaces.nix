@@ -11,9 +11,9 @@
   ...
 }:
 let
-  units = import ./lib/units.nix { inherit lib; };
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
-  inherit (units)
+  inherit (namespaces)
     anchor
     preTarget
     firewallTarget
@@ -21,7 +21,7 @@ let
     vethUnit
     ;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
   ip = "${pkgs.iproute2}/bin/ip";
 
   # How each end of a pair orders the pair's unit. An end in a namespace:

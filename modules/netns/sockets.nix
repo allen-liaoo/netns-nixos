@@ -17,10 +17,19 @@
 { config, lib, ... }:
 let
   inherit (lib) mkOption types;
-  units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor upTarget;
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
+  inherit (namespaces) anchor upTarget;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
+
+  unitsLib = import ./lib/units.nix { inherit lib; };
+  nsUnits = lib.mapAttrs (
+    n: _:
+    unitsLib {
+      hostConfig = config;
+      nsName = n;
+    }
+  ) enabled;
 
   # Dependencies of a socket unit in namespace n.
   #
@@ -47,13 +56,13 @@ let
   socketConsumer =
     n:
     let
-      firewall = units.requiredFirewall n enabled.${n};
+      firewall = nsUnits.${n}.requiredFirewall;
     in
     {
       bindsTo = [ (anchor n) ] ++ firewall;
       wants = [ (upTarget n) ];
       after = [ (anchor n) ] ++ firewall;
-      socketConfig.NetworkNamespacePath = units.nsPath n;
+      socketConfig.NetworkNamespacePath = namespaces.nsPath n;
     };
 
   # The service socket unit s activates, as its systemd.services attribute
