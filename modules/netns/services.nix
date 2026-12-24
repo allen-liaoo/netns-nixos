@@ -1,6 +1,6 @@
 # systemd.services.<name>.networkNamespace: runs a host service inside a
-# declared namespace (a "consumer"), seeing what the namespace's own
-# services see.
+# declared namespace (an "attached service"), seeing what the namespace's
+# own services see.
 { config, lib, ... }:
 let
   inherit (lib) mkOption types;
@@ -19,11 +19,12 @@ let
     }
   ) enabled;
 
-  # The firewall target a consumer is bound to if the namespace has
+  # The firewall target an attached service is bound to if the namespace has
   # requireFirewall (see requiredFirewall in lib/unit/rebuilding.nix)
   requiredFirewall = n: nsUnits.${n}.requiredFirewall;
 
-  consumer = n: {
+  # The definitions that attach a service to namespace n
+  attachService = n: {
     bindsTo = [ (anchor n) ] ++ requiredFirewall n;
     # The whole namespace, including its firewall, not only what's needed
     # to be online.
@@ -96,14 +97,14 @@ in
             '';
           };
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (
-            consumer config.networkNamespace
+            attachService config.networkNamespace
           );
         }
       )
     );
   };
 
-  # A name that isn't an enabled namespace gets no consumer config above, so
+  # A name that isn't an enabled namespace isn't attached above, so
   # the service would silently run on the host, unconfined.
   config.assertions = lib.mapAttrsToList (s: svc: {
     assertion = enabled ? ${svc.networkNamespace};

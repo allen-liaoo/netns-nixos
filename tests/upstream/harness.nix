@@ -123,7 +123,7 @@ let
           ) me.harvested;
         };
 
-      # The test shell runs as a consumer, so every machine.succeed() runs in
+      # The test shell is an attached service, so every machine.succeed() runs in
       # the namespace, with its resolv.conf, nsncd and /run directories.
       shellInNamespace = {
         systemd.services.backdoor.networkNamespace = ns;

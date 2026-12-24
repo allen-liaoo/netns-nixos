@@ -11,7 +11,7 @@
 #
 # So this sets NetworkNamespacePath= on the socket unit, and binds it to the
 # namespace and its firewall, like a service with networkNamespace
-# (consumers.nix). The service the socket activates must be attached to the
+# (services.nix). The service the socket activates must be attached to the
 # same namespace. Otherwise it would accept connections in the namespace but
 # make its own outgoing connections, DNS lookups included, from the host.
 { config, lib, ... }:
@@ -53,7 +53,7 @@ let
   # wants: the whole namespace (netns-<n>.target), so starting the socket
   # alone also brings up its interfaces and addresses. That's without
   # ordering, so it doesn't make a cycle.
-  socketConsumer =
+  attachSocket =
     n:
     let
       firewall = nsUnits.${n}.requiredFirewall;
@@ -134,7 +134,7 @@ in
           # Only for an enabled namespace. For any other name, the assertions
           # below fail evaluation.
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (
-            socketConsumer config.networkNamespace
+            attachSocket config.networkNamespace
           );
         }
       )

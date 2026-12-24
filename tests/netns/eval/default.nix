@@ -56,7 +56,7 @@ import ../../lib/eval.nix { inherit nixpkgs system module; } {
       harvested = lib.mapAttrs (_: ns: lib.attrNames ns.harvested) cfg.networking.namespaces;
       inherit (cfg) warnings;
       # Forces evaluation of every unit this module generates, plus a
-      # consumer (attach.nix). Not the whole system: on some platforms
+      # attached service (attach.nix). Not the whole system: on some platforms
       # (armv6l, armv7l, powerpc64le) nixpkgs' default NixOS system doesn't
       # evaluate, for reasons unrelated to this module.
       units = map (u: builtins.unsafeDiscardStringContext cfg.systemd.units.${u}.unit.drvPath) (
