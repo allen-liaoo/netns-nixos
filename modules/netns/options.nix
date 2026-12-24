@@ -14,6 +14,7 @@ let
   harvest = import ./lib/harvest.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
   unsupported = import ./lib/unsupported.nix { inherit lib; };
+  sysctlKeys = import ./lib/sysctl.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
   unitsLib = import ./lib/unit { inherit lib; };
 
@@ -194,9 +195,17 @@ let
           };
           description = ''
             Extra `net.*` sysctls to set inside this namespace, on top of the `net.*` entries
-            of `config.boot.kernel.sysctl`. Where both set a key, this option wins. Other
-            keys are ignored, because only `net.*` sysctls are per namespace.
+            of `config.boot.kernel.sysctl`. Where both set a key, this option wins, and
+            `null` leaves the key unset. Only `net.*` sysctls are per namespace, so other
+            keys fail an assertion. Other keys in `config.boot.kernel.sysctl` are ignored.
           '';
+        };
+        appliedSysctl = mkOption {
+          type = types.raw;
+          readOnly = true;
+          internal = true;
+          default = sysctlKeys.appliedOf config;
+          description = "The sysctls applied inside the namespace: the `net.*` keys of `config.boot.kernel.sysctl` and `sysctl`, without keys set to null.";
         };
         nameservers = mkOption {
           type = types.listOf types.str;

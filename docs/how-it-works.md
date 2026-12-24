@@ -239,7 +239,7 @@ The units in the diagram do the following:
 - `netns-vpn-firewall.target` is active while the namespace's firewall is loaded. The creator units wait for it (see Interfaces after the firewall below), and services attached to the namespace stop with it, unless `requireFirewall` is off.
 - `veth-vpn` and `netns-vpn-move-eth1` are the creator units of `ve-vpn` and `eth1`. The move unit waits for the host's device unit of `eth1`, because `eth1` has to appear on the host before it can be moved. It moves `eth1` back to the host when it stops.
 - `netns-vpn-network-addresses-ve-vpn` and `netns-vpn-network-addresses-eth1` set the addresses and routes of `ve-vpn` and `eth1`.
-- `netns-vpn-sysctl-ve-vpn` and `netns-vpn-sysctl-eth1` each apply one interface's sysctls (`net.ipv4.conf.<if>.*`) whenever the interface is created. On a host, a udev rule applies them when an interface appears.
+- `netns-vpn-sysctl-ve-vpn` and `netns-vpn-sysctl-eth1` each apply one interface's sysctls (`net.ipv4.conf.<if>.*`, `net.ipv4.neigh.<if>.*` and their IPv6 counterparts) whenever the interface is created. On a host, a udev rule applies them when an interface appears.
 - `netns-vpn-pre.target`, `netns-vpn-network.target` and `netns-vpn-online.target` are reached in that order: once the firewall is loaded and the interfaces exist, once addresses and routes are set, and once the namespace is online.
 - `netns-vpn-nsncd` is the namespace's name service cache (see [DNS](#dns)). On a host, `nscd.service` is the cache.
 - `netns-vpn.target` brings the namespace up. The host's `multi-user.target` wants it, so the namespace comes up at boot. It wants the units that upstream starts with the system, such as the firewall and dhcpcd, and it's reached once everything in the namespace is up.

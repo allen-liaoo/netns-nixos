@@ -1,5 +1,8 @@
-# A namespace's net.* sysctls: those from its nested evaluation's
-# boot.kernel.sysctl, plus networking.namespaces.<name>.sysctl.
+# A namespace's net.* sysctls (networking.namespaces.<name>.appliedSysctl),
+# applied with systemd-sysctl the way the host applies its own: every key
+# when the namespace is created (systemd-sysctl.service on the host), and an
+# interface's keys whenever the interface is created (a udev rule on the
+# host, which never fires inside a namespace).
 {
   config,
   lib,
@@ -10,7 +13,7 @@
 let
   namespaces = import ./lib/namespaces.nix { inherit lib; };
   inherit (namespaces) anchor preTarget networkTarget;
-  inherit (import ./lib/systemd.nix { inherit lib; }) netDevice;
+  sysctlKeys = import ./lib/sysctl.nix { inherit lib; };
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
@@ -32,34 +35,42 @@ let
     else
       toString v;
 
-  nsSysctl =
-    ns:
-    lib.filterAttrs (k: v: lib.hasPrefix "net." k && v != null) ns.eval.config.boot.kernel.sysctl
-    // ns.sysctl;
+  # Input: namespace `n` and its options `ns`. Output: a sysctl.d(5) file
+  # with its applied sysctls.
+  sysctlFile =
+    n: ns:
+    pkgs.writeText "netns-${n}-sysctl.conf" (
+      lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${sysctlValue v}\n") ns.appliedSysctl)
+    );
 
-  # Sysctl key -> the interface it's for, or null for a key that isn't
-  # per-interface. net.ipv{4,6}.conf.<if>.* needs the interface; root
-  # re-applies these from a udev rule, which never fires inside a namespace.
-  # sysctl writes "." in an interface name as "/" (eth0.7: conf.eth0/7).
-  linkInterface =
-    k:
+  # Input: namespace `n` and its options `ns`. Output: the interfaces that get
+  # a unit applying their keys, as a list of names.
+  interfacesWithKeys =
+    n: ns:
     let
-      m = builtins.match "net\\.ipv[46]\\.conf\\.([^.]+)\\..*" k;
+      # The interfaces the keys are for, globs included.
+      keyInterfaces = lib.pipe ns.appliedSysctl [
+        lib.attrNames
+        (map sysctlKeys.interfaceOf)
+        (lib.filter (i: i != null))
+        lib.unique
+      ];
+      # Interfaces named by a key.
+      named = lib.filter (i: !sysctlKeys.isGlob i) keyInterfaces;
+      # Interfaces created by a known unit: a creator unit, or the
+      # <if>-netdev unit NixOS creates it with (as in followInterface).
+      created =
+        lib.attrNames nsUnits.${n}.creatorsByInterface
+        ++ lib.pipe ns.harvested [
+          lib.attrNames
+          (lib.filter (lib.hasSuffix "-netdev"))
+          (map (lib.removeSuffix "-netdev"))
+        ];
+      # A glob may match any created interface. Whether it does is left to
+      # systemd-sysctl, as on the host.
+      hasGlob = lib.any sysctlKeys.isGlob keyInterfaces;
     in
-    if m == null || lib.elem (lib.head m) [ "all" "default" ] then
-      null
-    else
-      lib.replaceStrings [ "/" ] [ "." ] (lib.head m);
-
-  # Input: a namespace's options. Output: its per-interface keys, by
-  # interface, as { "<if>" = { "<key>" = <value>; }; }.
-  linkKeysByInterface =
-    ns:
-    lib.pipe (nsSysctl ns) [
-      (lib.filterAttrs (k: _: linkInterface k != null))
-      (lib.mapAttrsToList (k: v: { ${linkInterface k}.${k} = v; }))
-      (lib.foldl' lib.recursiveUpdate { })
-    ];
+    lib.unique (named ++ lib.optionals hasGlob created);
 
   # Input: namespace `n`, its options `ns`, and an interface `i` in it.
   # Output: dependency lists that make a unit built on `i` follow it, the
@@ -68,7 +79,7 @@ let
   followInterface =
     n: ns: i:
     let
-      creator = (nsUnits.${n}.interfaceCreators utils).${netDevice utils i} or null;
+      creator = nsUnits.${n}.creatorsByInterface.${i} or null;
       netdev = "${i}-netdev";
     in
     if creator != null then
@@ -100,8 +111,11 @@ let
       # Nothing known creates i (local commands): applied once.
       { };
 
+  # Input: namespace `n`, its options `ns`, the unit's name suffix, the
+  # systemd-sysctl options, and more unit definitions. Output: a unit that
+  # runs systemd-sysctl with the namespace's sysctl file inside it.
   sysctlUnit =
-    n: suffix: attrs: extra:
+    n: ns: suffix: options: extra:
     lib.mkMerge [
       {
         description = "net.* sysctls of netns ${n} (${suffix})";
@@ -112,45 +126,53 @@ let
           Type = "oneshot";
           RemainAfterExit = true;
           NetworkNamespacePath = namespaces.nsPath n;
-          # -e: skip keys that do not exist in a non-init namespace.
-          ExecStart = "${pkgs.procps}/bin/sysctl -e -p ${pkgs.writeText "netns-${n}-sysctl-${suffix}.conf" (
-            lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${sysctlValue v}\n") attrs)
-          )}";
+          ExecStart = utils.escapeSystemdExecArgs (
+            [ "${config.systemd.package}/lib/systemd/systemd-sysctl" ] ++ options ++ [ (sysctlFile n ns) ]
+          );
         };
       }
       extra
     ];
+
+  # Input: namespace `n` and its options `ns`. Output: the keys of its
+  # `sysctl` option that aren't net.* sysctls.
+  nonNetKeys = ns: lib.filter (key: !sysctlKeys.isNetKey key) (lib.attrNames ns.sysctl);
 in
 {
   config = lib.mkIf (enabled != { }) {
+    assertions = lib.mapAttrsToList (n: ns: {
+      assertion = nonNetKeys ns == [ ];
+      message = "networking.namespaces.${n}.sysctl sets ${lib.concatStringsSep ", " (nonNetKeys ns)}, but only net.* sysctls belong to a network namespace. Any other sysctl is shared by the whole host, so setting it inside the namespace would change it for the host too. To set it for the host, use boot.kernel.sysctl.";
+    }) enabled;
+
     systemd.services = lib.mkMerge (
       lib.mapAttrsToList (
         n: ns:
         {
-          # Global sysctls, before any interface appears.
-          "netns-${n}-sysctl" =
-            sysctlUnit n "global" (lib.filterAttrs (k: _: linkInterface k == null) (nsSysctl ns))
-              {
-                before = [ (preTarget n) ];
-                wantedBy = [ (preTarget n) ];
-              };
+          # Every key, before any interface appears.
+          "netns-${n}-sysctl" = sysctlUnit n ns "global" [ ] {
+            before = [ (preTarget n) ];
+            wantedBy = [ (preTarget n) ];
+          };
         }
-        # Each interface's sysctls, whenever the interface is created.
-        // lib.mapAttrs' (
-          i: keys:
-          lib.nameValuePair "netns-${n}-sysctl-${i}" (
-            sysctlUnit n i keys (
-              lib.mkMerge [
-                {
-                  after = [ (preTarget n) ];
-                  before = [ (networkTarget n) ];
-                  wantedBy = [ (networkTarget n) ];
-                }
-                (followInterface n ns i)
-              ]
+        # Each interface's keys, whenever the interface is created.
+        // lib.listToAttrs (
+          map (
+            i:
+            lib.nameValuePair "netns-${n}-sysctl-${i}" (
+              sysctlUnit n ns i (map (prefix: "--prefix=${prefix}") (sysctlKeys.interfacePrefixes i)) (
+                lib.mkMerge [
+                  {
+                    after = [ (preTarget n) ];
+                    before = [ (networkTarget n) ];
+                    wantedBy = [ (networkTarget n) ];
+                  }
+                  (followInterface n ns i)
+                ]
+              )
             )
-          )
-        ) (linkKeysByInterface ns)
+          ) (interfacesWithKeys n ns)
+        )
       ) enabled
     );
   };

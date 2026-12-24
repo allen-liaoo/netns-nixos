@@ -25,13 +25,11 @@ let
   config = hostConfig.networking.namespaces.${nsName};
 in
 rec {
-  # Input: `utils` (the NixOS module argument). Output: the creator units of
-  # the interfaces this module puts in the namespace, as
-  # { "<device unit>" = "<creator unit>.service"; }.
-  interfaceCreators =
-    utils:
+  # The interfaces this module puts in the namespace, each with the unit that
+  # creates or moves it in, as { "<if>" = "<creator unit>.service"; }.
+  creatorsByInterface =
     let
-      creator = i: u: lib.nameValuePair (netDevice utils i) "${u}.service";
+      creator = i: u: lib.nameValuePair i "${u}.service";
     in
     lib.listToAttrs (
       # Veth ends in the namespace.
@@ -51,6 +49,12 @@ rec {
         (map (i: creator i (lib.removeSuffix ".service" (mapUnitName "wireguard-${i}.service"))))
       ]
     );
+
+  # Input: `utils` (the NixOS module argument). Output: creatorsByInterface
+  # by each interface's device unit, as
+  # { "<device unit>" = "<creator unit>.service"; }.
+  interfaceCreators =
+    utils: lib.mapAttrs' (i: unit: lib.nameValuePair (netDevice utils i) unit) creatorsByInterface;
 
   # The namespace's harvested services and targets, by nested name with
   # suffix, with their merged definitions: { "<name>.<type>" = <definition>; }.

@@ -6,6 +6,9 @@
 # arp: proxyARP on a veth end (ve-arp), on a bridge (br9) and on a VLAN
 # (ve-arp.5), a key for an interface nothing known creates (lc0), and IPv6
 # off.
+# sglob: a glob key for every interface, a neigh key, and keys the module
+# filters out or leaves unset.
+# sbad (bad): a sysctl outside net in the sysctl option.
 { lib, h, ... }:
 {
   module = {
@@ -27,14 +30,106 @@
         enableIPv6 = false;
       };
     };
+
+    networking.veths.sglob = {
+      ve-sglob.namespace = "sglob";
+      ve-sglob-host = { };
+    };
+    networking.namespaces.sglob = {
+      sysctl = {
+        "net.ipv4.conf.*.rp_filter" = 2;
+        "net.ipv6.neigh.nb0.gc_stale_time" = 30;
+        "net.ipv4.tcp_fin_timeout" = null;
+        "-net.ipv4.tcp_syn_retries" = 4;
+        "net/ipv4/tcp_keepalive_time" = 600;
+      };
+      config = {
+        networking.bridges.br8.interfaces = [ ];
+        boot.kernel.sysctl."net.ipv4.tcp_fin_timeout" = 17;
+        boot.kernel.sysctl."kernel.yama.ptrace_scope" = 1;
+      };
+    };
+  };
+
+  badModule = {
+    networking.namespaces.sbad.sysctl."kernel.yama.ptrace_scope" = 3;
   };
 
   tests =
-    { cfg, ... }:
+    { cfg, bad }:
     let
       sysctl = cfg.networking.namespaces.arp.eval.config.boot.kernel.sysctl;
+      applied = cfg.networking.namespaces.sglob.appliedSysctl;
+      # The arguments systemd-sysctl gets in unit `u`, without the program
+      # and the sysctl file.
+      sysctlOptions =
+        u:
+        lib.pipe cfg.systemd.services.${u}.serviceConfig.ExecStart [
+          (lib.splitString " ")
+          lib.tail
+          lib.init
+        ];
     in
     {
+      # Keys outside net aren't per namespace, so they're never applied, and
+      # null leaves a key the nested config sets unset. A key keeps its "-"
+      # (ignore a failure) and its "/" form, which systemd-sysctl reads.
+      testAppliedSysctlKeys = {
+        expr = {
+          tcp = lib.filterAttrs (k: _: lib.hasInfix "tcp_" k) applied;
+          outsideNet = lib.filter (k: !lib.hasPrefix "net" (lib.removePrefix "-" k)) (lib.attrNames applied);
+        };
+        expected = {
+          tcp = {
+            "-net.ipv4.tcp_syn_retries" = 4;
+            "net/ipv4/tcp_keepalive_time" = 600;
+          };
+          outsideNet = [ ];
+        };
+      };
+
+      # A glob for every interface gets a unit on each interface a known unit
+      # creates, a veth end and a bridge here; systemd-sysctl decides what it
+      # matches. A neigh key is per interface too, as on the host.
+      testGlobAndNeighKeysArePerInterface = {
+        expr = lib.sort lib.lessThan (
+          lib.filter (lib.hasPrefix "netns-sglob-sysctl") (lib.attrNames cfg.systemd.services)
+        );
+        expected = [
+          "netns-sglob-sysctl"
+          "netns-sglob-sysctl-br8"
+          "netns-sglob-sysctl-nb0"
+          "netns-sglob-sysctl-ve-sglob"
+        ];
+      };
+
+      # An interface's unit applies what systemd's udev rule applies when the
+      # interface appears on the host. The global unit applies every key.
+      testSysctlUnitPrefixes = {
+        expr = {
+          global = sysctlOptions "netns-sglob-sysctl";
+          veth = sysctlOptions "netns-sglob-sysctl-ve-sglob";
+        };
+        expected = {
+          global = [ ];
+          veth = [
+            ''"--prefix=/net/ipv4/conf/ve-sglob"''
+            ''"--prefix=/net/ipv4/neigh/ve-sglob"''
+            ''"--prefix=/net/ipv6/conf/ve-sglob"''
+            ''"--prefix=/net/ipv6/neigh/ve-sglob"''
+          ];
+        };
+      };
+
+      # A sysctl outside net is shared by the whole host, so setting it
+      # inside a namespace would change it for the host.
+      testNonNetSysctlFails = {
+        expr = h.failedWith "networking.namespaces.sbad.sysctl" bad;
+        expected = [
+          "networking.namespaces.sbad.sysctl sets kernel.yama.ptrace_scope, but only net.* sysctls belong to a network namespace. Any other sysctl is shared by the whole host, so setting it inside the namespace would change it for the host too. To set it for the host, use boot.kernel.sysctl."
+        ];
+      };
+
       # proxyARP also turns on IPv4 forwarding. The namespace's own default
       # turns it off (a new namespace copies the host's), and must give way,
       # or the two definitions conflict.

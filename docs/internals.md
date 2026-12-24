@@ -53,13 +53,13 @@ For a namespace `<ns>`:
 | Unit | Purpose |
 |---|---|
 | `netns@<ns>.service` | Creates `/run/netns/<ns>` and brings `lo` up. It's a config-independent template, so a config change never restarts the namespace |
-| `netns-<ns>-sysctl.service` | Global `net.*` sysctls, applied before interfaces come up |
+| `netns-<ns>-sysctl.service` | Applies all of the namespace's `net.*` sysctls with `systemd-sysctl`, before interfaces come up, as `systemd-sysctl.service` does on the host |
 | `veth-<pair>.service` | Creates the veth pair `networking.veths.<pair>`, after the firewall of each namespace it has an end in is loaded. Not `netns-<ns>-*`: a pair can span two namespaces |
 | `netns-<ns>-move-<nic>.service` | Moves a root interface listed in `interfaces` in, after the namespace's firewall is loaded, and back to root when stopped |
 | `netns-<ns>-firewall.target` | Active while the namespace's pre-network units (its firewall) are. Creator units are ordered after it. With `requireFirewall`, attached services are bound to it |
 | `netns-<ns>-pre.target` | The namespace's `network-pre.target`: reached when its interfaces exist; addressing starts after it |
 | `netns-<ns>-<service>.service`, `netns-<ns>-<target>.target` | Harvested upstream services (`nftables`, `network-addresses-*`, …) and targets (`wireguard-<if>`, …) |
-| `netns-<ns>-sysctl-<if>.service` | Interface `<if>`'s `net.ipv{4,6}.conf.<if>.*` sysctls, applied whenever it's created: it follows the interface's creator unit, or the `<if>-netdev` unit NixOS creates it with |
+| `netns-<ns>-sysctl-<if>.service` | Applies interface `<if>`'s sysctls whenever the interface is created, by running `systemd-sysctl` with the same `--prefix=` options as the host's udev rule (`net.ipv{4,6}.{conf,neigh}.<if>`). It exists for an interface a key names, and for every interface a known unit creates when a key has a glob in place of the interface. It follows the interface's creator unit, or the `<if>-netdev` unit NixOS creates it with |
 | `netns-<ns>-network.target` | The namespace's `network.target` |
 | `netns-<ns>-nsncd.service` | A per-namespace nsncd, only when the host uses nsncd |
 | `netns-<ns>-online.target` | The namespace's `network-online.target`; attached services order after it |
@@ -84,7 +84,7 @@ With `Requisite=`, both requests fail the unit, and the second makes switch-to-c
 
 **Why the check is a condition on a path.** No systemd directive checks whether another unit is active without starting it or failing: `Requires=`, `BindsTo=` and `Wants=` start the creator unit, and `Requisite=` fails. No `Condition*=` directive can name a unit either. A condition can test a path, so the creator unit exposes its state as a path, the way other units expose theirs with a runtime file. systemd's own `systemd-ask-password-console.service`, for example, has `ConditionPathExists=!/run/plymouth/pid` to run only while Plymouth isn't running. The check must also run inside PID 1, at the moment the unit's job runs, as a `Condition*=` does. An `ExecCondition=` running `systemctl is-active` would run as a separate process while the unit's job is already running. If the creator unit's start request arrived during that check, systemd would merge the creator unit's want into the running job instead of queuing another start. The check would then skip the unit, and nothing would start it again. The `veth` VM test would hit this with its bridge, whose two members come up one after the other.
 
-On the host, NixOS gets part of this from udev: an address unit is bound to its interface's device unit and wanted by it, but other units built on an interface only stop with it. An interface's sysctls are settings of that interface too, so they get a unit of their own (`netns-<ns>-sysctl-<if>`) that follows the interface the same way. On the host, a udev rule applies them whenever the interface appears.
+On the host, NixOS gets part of this from udev: an address unit is bound to its interface's device unit and wanted by it, but other units built on an interface only stop with it. An interface's sysctls are settings of that interface too, so they get a unit of their own (`netns-<ns>-sysctl-<if>`) that follows the interface the same way. On the host, a udev rule applies them whenever the interface appears. The sysctl units run `systemd-sysctl`, the program the host applies sysctls with, with the same arguments, so a key works in a namespace the way it works on the host. A glob sets every key it matches, a key set explicitly is left out of globs, a `-` before a key ignores a failure to set it, and a key that doesn't exist is skipped.
 
 A unit built on an interface NixOS creates inside the namespace, such as a VLAN over a bridge, follows the unit that creates that interface, the bridge's `br0-netdev`, by the same principle: it's bound to that unit and wanted by it. NixOS itself only binds the two.
 
