@@ -1605,7 +1605,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 165
+          "seconds": 152
         }
       ],
       "expectation": "works",
@@ -2090,7 +2090,7 @@
           "vm/netns-sockets"
         ],
         "declaredIn": [
-          "modules/netns/consumers.nix"
+          "modules/netns/services.nix"
         ],
         "loc": [
           "systemd",
@@ -8367,7 +8367,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "6dc64a3db2cdd64ec5d19cba29bd632326029e1d",
+    "netns-nixos": "625f973a0701e5a37750c7b8e57368ab999bcda8",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8379,9 +8379,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-24T05:39:52Z",
+      "finished": "2026-12-24T05:50:16Z",
       "revisions": {
-        "netns-nixos": "6dc64a3db2cdd64ec5d19cba29bd632326029e1d",
+        "netns-nixos": "625f973a0701e5a37750c7b8e57368ab999bcda8",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
