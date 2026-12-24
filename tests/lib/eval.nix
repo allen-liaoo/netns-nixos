@@ -46,6 +46,16 @@ let
           lib.toList (unit.unitConfig.${key} or [ ])
         )
       );
+    # The creator units whose runtime directories (creatorDir in
+    # lib/namespaces.nix) a unit's ConditionPathExists= checks, sorted.
+    # Other paths it checks aren't listed.
+    creatorChecks =
+      unit:
+      let
+        prefix = "/run/nixos/netns-creators/";
+        paths = lib.toList (unit.unitConfig.ConditionPathExists or [ ]);
+      in
+      lib.sort lib.lessThan (map (lib.removePrefix prefix) (lib.filter (lib.hasPrefix prefix) paths));
   };
 
   imported = map (f: import f { inherit lib h; }) pieces;

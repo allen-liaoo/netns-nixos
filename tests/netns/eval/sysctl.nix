@@ -6,7 +6,7 @@
 # arp: proxyARP on a veth end (ve-arp), on a bridge (br9) and on a VLAN
 # (ve-arp.5), a key for an interface nothing known creates (lc0), and IPv6
 # off.
-{ lib, ... }:
+{ lib, h, ... }:
 {
   module = {
     networking.veths.arp = {
@@ -70,6 +70,7 @@
                 partOf
                 bindsTo
                 ;
+              creatorChecks = h.creatorChecks cfg.systemd.services.${u};
             };
         in
         {
@@ -93,10 +94,8 @@
                 "netns-arp-network.target"
                 "veth-arp.service"
               ];
-              requisite = [
-                "veth-arp.service"
-                "netns-arp-pre.target"
-              ];
+              requisite = [ "netns-arp-pre.target" ];
+              creatorChecks = [ "veth-arp.service" ];
               partOf = [ "veth-arp.service" ];
               bindsTo = [ "netns@arp.service" ];
             };
@@ -106,6 +105,7 @@
                 "netns-arp-br9-netdev.service"
               ];
               requisite = [ ];
+              creatorChecks = [ ];
               partOf = [ ];
               bindsTo = [
                 "netns@arp.service"
@@ -118,6 +118,7 @@
                 "netns-arp-ve-arp.5-netdev.service"
               ];
               requisite = [ ];
+              creatorChecks = [ ];
               partOf = [ ];
               bindsTo = [
                 "netns@arp.service"
@@ -127,6 +128,7 @@
             unknown = {
               wantedBy = [ "netns-arp-network.target" ];
               requisite = [ ];
+              creatorChecks = [ ];
               partOf = [ ];
               bindsTo = [ "netns@arp.service" ];
             };

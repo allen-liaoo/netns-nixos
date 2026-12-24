@@ -76,14 +76,14 @@ let
       {
         wantedBy = [ creator ];
         partOf = [ creator ];
-        requisite = [
-          creator
-          (preTarget n)
-        ];
+        requisite = [ (preTarget n) ];
         after = [
           creator
           (preTarget n)
         ];
+        # Skipped, not failed, while the creator unit is down (creatorDir in
+        # lib/namespaces.nix).
+        unitConfig.ConditionPathExists = "/run/${namespaces.creatorDir creator}";
       }
     else if ns.harvested ? ${netdev} then
       # NixOS creates i, with the unit upstream names <if>-netdev: as a unit

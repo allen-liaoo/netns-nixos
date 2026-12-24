@@ -298,9 +298,13 @@ in
       # A unit built on an interface with a creator unit (eth1: its move
       # unit; ve-s1, ve-s2, ve-cross: their veth units) follows the creator
       # unit in place of the device: it starts again when the creator unit
-      # does (wantedBy), never starts it or a namespace that isn't being
-      # brought up (requisite + after, with the pre target), and stops with
-      # it (partOf). Not bindsTo: starting br0 would start the other end's
+      # does (wantedBy), and stops with it (partOf). It runs only while the
+      # creator unit is active (creatorChecks: a condition on the creator
+      # unit's runtime directory, + after), and is skipped otherwise:
+      # Requisite= would fail it when something else starts it while the
+      # creator unit restarts. It never starts the creator unit,
+      # nor a namespace that isn't being brought up (requisite on the pre
+      # target). Not bindsTo: starting br0 would start the other end's
       # namespace. Address units stay wanted by the network target too, so
       # it waits for them at bring-up.
       testUnitsFollowCreatorUnits =
@@ -318,6 +322,7 @@ in
             {
               wantedBy = sorted s.wantedBy;
               requisite = h.directive s "Requisite";
+              creatorChecks = h.creatorChecks s;
               partOf = h.directive s "PartOf";
               bindsTo = h.directive s "BindsTo";
               after = lib.filter (x: lib.elem x (creators ++ [ pre ])) (h.directive s "After");
@@ -339,10 +344,8 @@ in
                 "netns-nic-network.target"
                 move
               ];
-              requisite = [
-                move
-                pre
-              ];
+              requisite = [ pre ];
+              creatorChecks = [ move ];
               partOf = [
                 "netns-nic-networking-scripted.target"
                 move
@@ -358,10 +361,8 @@ in
                 "netns-nic-network.target"
                 "veth-same.service"
               ];
-              requisite = [
-                "veth-same.service"
-                pre
-              ];
+              requisite = [ pre ];
+              creatorChecks = [ "veth-same.service" ];
               partOf = [
                 "netns-nic-networking-scripted.target"
                 "veth-same.service"
@@ -377,10 +378,8 @@ in
                 "netns-nic-network.target"
                 move
               ];
-              requisite = [
-                move
-                pre
-              ];
+              requisite = [ pre ];
+              creatorChecks = [ move ];
               partOf = [
                 "netns-nic-network.target"
                 "netns-nic-networking-scripted.target"
@@ -398,10 +397,10 @@ in
                 "veth-same.service"
                 "veth-cross.service"
               ];
-              requisite = [
+              requisite = [ pre ];
+              creatorChecks = [
                 "veth-same.service"
                 "veth-cross.service"
-                pre
               ];
               partOf = [
                 "netns-nic-network.target"
@@ -440,20 +439,19 @@ in
 
       # manual-br0 doesn't start with the namespace, so what it's built on
       # doesn't start it either (no wantedBy). It still stops with its
-      # creator unit and never starts it.
+      # creator unit, runs only while it's active, and never starts it.
       testUnitsStartedOnDemandDontFollowStarts = {
         expr = {
           inherit (cfg.systemd.services.netns-nic-manual-br0) wantedBy;
           requisite = h.directive cfg.systemd.services.netns-nic-manual-br0 "Requisite";
+          creatorChecks = h.creatorChecks cfg.systemd.services.netns-nic-manual-br0;
           partOf = h.directive cfg.systemd.services.netns-nic-manual-br0 "PartOf";
           bindsTo = h.directive cfg.systemd.services.netns-nic-manual-br0 "BindsTo";
         };
         expected = {
           wantedBy = [ ];
-          requisite = [
-            "netns-nic-pre.target"
-            "veth-same.service"
-          ];
+          requisite = [ "netns-nic-pre.target" ];
+          creatorChecks = [ "veth-same.service" ];
           partOf = [ "veth-same.service" ];
           bindsTo = [
             "netns-nic-br0-netdev.service"
@@ -499,6 +497,36 @@ in
         expected = false;
       };
 
+      # Every kind of creator unit has the runtime directory the units built
+      # on its interface check, once, even a veth unit with an end in two
+      # namespaces (veth-cross). A harvested creator's directory isn't
+      # moved under the namespace's per-namespace /run, since the check
+      # reads it on the host.
+      testCreatorUnitsHaveRuntimeDirectories = {
+        expr =
+          lib.genAttrs
+            [
+              "veth-same"
+              "veth-cross"
+              "netns-nic-move-eth1"
+              "netns-wg-wireguard-wg1"
+              "wireguard-wg2"
+            ]
+            (
+              u:
+              lib.filter (lib.hasPrefix "nixos/netns-creators/") (
+                lib.toList cfg.systemd.services.${u}.serviceConfig.RuntimeDirectory
+              )
+            );
+        expected = {
+          veth-same = [ "nixos/netns-creators/veth-same.service" ];
+          veth-cross = [ "nixos/netns-creators/veth-cross.service" ];
+          netns-nic-move-eth1 = [ "nixos/netns-creators/netns-nic-move-eth1.service" ];
+          netns-wg-wireguard-wg1 = [ "nixos/netns-creators/netns-wg-wireguard-wg1.service" ];
+          wireguard-wg2 = [ "nixos/netns-creators/wireguard-wg2.service" ];
+        };
+      };
+
       # WireGuard interfaces have creator units too: the harvested
       # wireguard-wg1 for one in the namespace's config, and the host's
       # wireguard-wg2 for one moved in with interfaceNamespace. Restarting
@@ -513,6 +541,7 @@ in
             {
               inherit (s) wantedBy;
               requisite = h.directive s "Requisite";
+              creatorChecks = h.creatorChecks s;
               partOf = h.directive s "PartOf";
               after = lib.filter (x: x == creator) (h.directive s "After");
             };
@@ -528,10 +557,8 @@ in
                 "netns-wg-network.target"
                 "netns-wg-wireguard-wg1.service"
               ];
-              requisite = [
-                "netns-wg-pre.target"
-                "netns-wg-wireguard-wg1.service"
-              ];
+              requisite = [ "netns-wg-pre.target" ];
+              creatorChecks = [ "netns-wg-wireguard-wg1.service" ];
               partOf = [
                 "netns-wg-networking-scripted.target"
                 "netns-wg-wireguard-wg1.service"
@@ -543,10 +570,8 @@ in
                 "netns-wg-network.target"
                 "wireguard-wg2.service"
               ];
-              requisite = [
-                "netns-wg-pre.target"
-                "wireguard-wg2.service"
-              ];
+              requisite = [ "netns-wg-pre.target" ];
+              creatorChecks = [ "wireguard-wg2.service" ];
               partOf = [
                 "netns-wg-networking-scripted.target"
                 "wireguard-wg2.service"

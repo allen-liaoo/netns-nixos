@@ -187,6 +187,23 @@ in
           };
         }
       ]
+      # Every creator unit's runtime directory (creatorDir in
+      # lib/namespaces.nix). A veth unit is a creator unit in two
+      # namespaces, so the list is made unique.
+      ++ [
+        (lib.pipe enabled [
+          (lib.mapAttrsToList (n: _: lib.attrValues (nsUnits.${n}.interfaceCreators utils)))
+          lib.concatLists
+          lib.unique
+          (map (
+            c:
+            lib.nameValuePair (lib.removeSuffix ".service" c) {
+              serviceConfig.RuntimeDirectory = [ (namespaces.creatorDir c) ];
+            }
+          ))
+          lib.listToAttrs
+        ])
+      ]
       ++ forEachNamespace (
         n: ns:
         nsUnits.${n}.harvestedServices (namespaces.useNsncd config) (nsUnits.${n}.interfaceCreators utils)

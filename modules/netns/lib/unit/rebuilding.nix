@@ -44,6 +44,7 @@ let
     anchor
     preTarget
     firewallTarget
+    creatorDir
     ;
   inherit (names)
     harvestedUnits
@@ -162,8 +163,8 @@ rec {
           (map (d: creators.${d}))
           lib.unique
         ];
-        # What it's requisite on and ordered after: those creator units, and
-        # the namespace's pre target, when it has any.
+        # What it's ordered after: those creator units, and the namespace's
+        # pre target, when it has any.
         follow = lib.optionals (followed != [ ]) (followed ++ [ (preTarget nsName) ]);
 
         sc = svc.serviceConfig;
@@ -210,11 +211,14 @@ rec {
             // {
               After = withAdded "After" ([ (anchor nsName) ] ++ follow);
               BindsTo = withAdded "BindsTo" [ (anchor nsName) ];
-              # Never starts the creator unit, nor a namespace that isn't
-              # being brought up.
-              Requisite = withAdded "Requisite" follow;
+              # Never starts a namespace that isn't being brought up.
+              Requisite = withAdded "Requisite" (lib.optional (followed != [ ]) (preTarget nsName));
               # Stops and restarts with the creator unit.
               PartOf = withAdded "PartOf" followed;
+              # Skipped, not failed, while a creator unit is down (creatorDir
+              # in lib/namespaces.nix).
+              ConditionPathExists =
+                lib.toList (copied.ConditionPathExists or [ ]) ++ map (c: "/run/${creatorDir c}") followed;
             };
           environment =
             removeAttrs svc.environment [ "PATH" ]

@@ -29,6 +29,25 @@ rec {
   # with the units of a namespace named <x>.
   vethUnit = pair: "veth-${pair}";
 
+  # A unit built on u's interface checks this directory with
+  # ConditionPathExists=, so it runs only while u is active, and never
+  # starts u. Starting u could start another namespace, since a veth unit
+  # belongs to both of its namespaces. Requisite= on u would do the same,
+  # but it fails the unit when something other than u starts it while u is
+  # stopped. That happens in a switch that recreates u: switch-to-
+  # configuration starts the namespace's network target, which wants the
+  # unit, and restarts the unit if its own file changed, both while u is
+  # down. With the condition, the unit is skipped instead, which systemd
+  # doesn't count as a failure, and u starts it once u is up.
+  #
+  # The check is a path because no systemd directive checks whether a unit
+  # is active without starting it or failing, and no Condition*= can name a
+  # unit. It must be a Condition*=, which PID 1 checks when the unit's job
+  # runs. An ExecCondition= running `systemctl is-active` would run while the
+  # job is already running. A start of u arriving in the meantime would merge
+  # into that job and be lost when the check skips it.
+  creatorDir = u: "nixos/netns-creators/${u}";
+
   preTarget = n: "netns-${n}-pre.target";
   # Active while the namespace's pre-network units (i.e. the firewall) are.
   # Units that depend on the firewall name this target, not those units, so
