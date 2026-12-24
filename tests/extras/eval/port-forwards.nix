@@ -3,7 +3,8 @@
 #
 # One namespace per mistake. The host uses the iptables firewall, so the
 # masquerading forward (e) fails too, and so do forwards from another
-# interface (i) or address (k). The others don't masquerade.
+# interface (i) or address (k). The others don't masquerade. l forwards
+# over IPv4 and IPv6, correctly.
 { lib, h }:
 let
   addr = a: {
@@ -34,6 +35,7 @@ in
       vi = toHost "i" "vi";
       vj = toHost "j" "vj";
       vk = toHost "k" "vk";
+      vl = toHost "l" "vl";
       # A veth to another namespace, not the host.
       vc = {
         c.interface = "vc";
@@ -130,6 +132,23 @@ in
           }
         ];
       };
+      # Over IPv4 and IPv6: vl has an address in each family.
+      l = {
+        config.networking.interfaces.vl = lib.recursiveUpdate (addr "10.0.12.2") {
+          ipv6.addresses = [
+            {
+              address = "fd00:12::2";
+              prefixLength = 64;
+            }
+          ];
+        };
+        portForwards = [
+          {
+            port = 1012;
+            masquerade = false;
+          }
+        ];
+      };
     };
   };
 
@@ -145,12 +164,12 @@ in
           "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its other end on the host."
           "networking.namespaces.b.portForwards (tcp 1002): networking.veths.nope has no end in this namespace."
           "networking.namespaces.c.portForwards (tcp 1003): networking.veths.vc's other end is in namespace a, not on the host."
-          "networking.namespaces.d.portForwards (tcp 1004): networking.veths.vd.d needs an IPv4 address, in its `config` or in networking.namespaces.<n>.config.networking.interfaces.vd. It's the DNAT target."
+          "networking.namespaces.d.portForwards (tcp 1004): networking.veths.vd.d needs an IP address, in its `config` or in networking.namespaces.<n>.config.networking.interfaces.vd. It's the DNAT target."
           "networking.namespaces.e.portForwards (tcp 1005): `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
-          "Host port udp 2000 on eth0 is forwarded more than once, in the portForwards of namespaces g, h. Give each a different `hostAddress`, or use different ports."
-          "networking.namespaces.i.portForwards (tcp 1009): a `hostInterface` or `hostAddress` other than networking.nat.externalInterface and networking.nat.externalIP needs networking.nftables.enable on the host."
-          "networking.namespaces.k.portForwards (udp 2001): a `hostInterface` or `hostAddress` other than networking.nat.externalInterface and networking.nat.externalIP needs networking.nftables.enable on the host."
-          "Host port udp 2001 on eth0 is forwarded more than once, in the portForwards of namespaces j, k. Give each a different `hostAddress`, or use different ports."
+          "Host port udp 2000 on eth0 is forwarded more than once over IPv4, in the portForwards of namespaces g, h. Give each a different `hostAddress`, or use different ports."
+          "networking.namespaces.i.portForwards (tcp 1009): a `hostInterface`, `hostAddress` or `hostAddress6` other than networking.nat.externalInterface, networking.nat.externalIP and networking.nat.externalIPv6 needs networking.nftables.enable on the host."
+          "networking.namespaces.k.portForwards (udp 2001): a `hostInterface`, `hostAddress` or `hostAddress6` other than networking.nat.externalInterface, networking.nat.externalIP and networking.nat.externalIPv6 needs networking.nftables.enable on the host."
+          "Host port udp 2001 on eth0 is forwarded more than once over IPv4, in the portForwards of namespaces j, k. Give each a different `hostAddress`, or use different ports."
         ];
       };
 
@@ -166,9 +185,18 @@ in
             "10.0.7.2:53"
             "10.0.8.2:53"
             "10.0.10.2:53"
+            "10.0.12.2:1012"
+            "[fd00:12::2]:1012"
           ];
           bFirewall = { };
         };
+      };
+
+      # The host forwards the IPv6 traffic it redirects, so a forward over
+      # IPv6 turns on IPv6 NAT, which turns on IPv6 forwarding.
+      testIPv6ForwardTurnsOnIPv6Nat = {
+        expr = bad.networking.nat.enableIPv6;
+        expected = true;
       };
     };
 }

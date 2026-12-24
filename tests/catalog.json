@@ -131,7 +131,7 @@
           "networking.namespaces.<name>.killSwitch.interfaces",
           "networking.namespaces.<name>.requireFirewall",
           "networking.veths",
-          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.addresses",
           "networking.veths.<name>.<name>.interface",
           "networking.veths.<name>.<name>.masquerade",
           "networking.veths.<name>.<name>.routes"
@@ -3178,7 +3178,7 @@
           "networking.namespaces.<name>.killSwitch.allowedEgress",
           "networking.namespaces.<name>.killSwitch.interfaces",
           "networking.veths",
-          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.addresses",
           "networking.veths.<name>.<name>.masquerade",
           "networking.veths.<name>.<name>.routes",
           "systemd.services.<name>.networkNamespace"
@@ -3223,7 +3223,10 @@
           "networking.interfaces.<name>.ipv4.routes",
           "networking.interfaces.<name>.ipv4.routes.*.address",
           "networking.interfaces.<name>.ipv4.routes.*.prefixLength",
-          "networking.interfaces.<name>.ipv4.routes.*.via"
+          "networking.interfaces.<name>.ipv4.routes.*.via",
+          "networking.interfaces.<name>.ipv6.addresses",
+          "networking.interfaces.<name>.ipv6.addresses.*.address",
+          "networking.interfaces.<name>.ipv6.addresses.*.prefixLength"
         ]
       },
       "repo": "netns-nixos",
@@ -3239,7 +3242,7 @@
         "module": [
           "networking.namespaces",
           "networking.veths",
-          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.addresses",
           "networking.veths.<name>.<name>.interface",
           "networking.veths.<name>.<name>.masquerade",
           "networking.veths.<name>.<name>.routes"

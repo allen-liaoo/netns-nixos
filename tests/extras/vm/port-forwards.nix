@@ -8,6 +8,7 @@
 #                            10.250.0.1     10.250.0.2      10.252.0.1  10.252.0.2
 #                            ve-bare-host ── ve-bare [bare]
 #                            10.253.0.1      10.253.0.2
+#                            fd00:253::1     fd00:253::2
 #                            ve-peer-host ── ve-peer [peer]
 #                            10.254.0.1      10.254.0.2
 #
@@ -57,6 +58,15 @@ pkgs.testers.runNixOSTest {
           }
         ];
       };
+      # An IPv4 and an IPv6 address.
+      addr6 = a: a6: addr a // {
+        ipv6.addresses = [
+          {
+            address = a6;
+            prefixLength = 64;
+          }
+        ];
+      };
     in
     {
       imports = [ module ];
@@ -96,7 +106,7 @@ pkgs.testers.runNixOSTest {
           bare.interface = "ve-bare";
           _host = {
             interface = "ve-bare-host";
-            config = addr "10.253.0.1";
+            config = addr6 "10.253.0.1" "fd00:253::1";
           };
         };
         peer = {
@@ -181,8 +191,14 @@ pkgs.testers.runNixOSTest {
             hostAddress = "192.168.2.10";
             masquerade = true;
           }
+          # Over IPv6 too, since ve-bare has an IPv6 address; whoami6-8086
+          # listens on IPv6.
+          {
+            port = 8086;
+            hostPort = 9086;
+          }
         ];
-        config.networking.interfaces.ve-bare = addr "10.253.0.2";
+        config.networking.interfaces.ve-bare = addr6 "10.253.0.2" "fd00:253::2";
       };
 
       networking.namespaces.sink.config.networking.interfaces.ve-tun-in = addr "10.252.0.2";
@@ -200,13 +216,21 @@ pkgs.testers.runNixOSTest {
       systemd.services.whoami-8080 = whoami "vpn" 8080;
       systemd.services.whoami-8081 = whoami "vpn" 8081;
       systemd.services.whoami-8082 = whoami "bare" 8082;
+      systemd.services.whoami6-8086 = {
+        wantedBy = [ "multi-user.target" ];
+        networkNamespace = "bare";
+        serviceConfig.ExecStart = "${socat} TCP6-LISTEN:8086,fork,reuseaddr EXEC:${answer}";
+      };
       systemd.services.whoami-udp-5353 = whoamiUdp "vpn" 5353;
     };
 
   testScript =
     { nodes, ... }:
     ''
+      import ipaddress
+
       host_ip = "${nodes.machine.networking.primaryIPAddress}"
+      host_ip6 = "${nodes.machine.networking.primaryIPv6Address}"
       client_ip = "${nodes.client.networking.primaryIPAddress}"
 
 
@@ -216,7 +240,7 @@ pkgs.testers.runNixOSTest {
 
 
       start_all()
-      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "netns-peer.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service", "whoami-udp-5353.service"]:
+      for unit in ["netns-vpn.target", "netns-bare.target", "netns-sink.target", "netns-peer.target", "whoami-8080.service", "whoami-8081.service", "whoami-8082.service", "whoami6-8086.service", "whoami-udp-5353.service"]:
           machine.wait_for_unit(unit)
       client.wait_for_unit("multi-user.target")
 
@@ -258,6 +282,15 @@ pkgs.testers.runNixOSTest {
           assert peer == "10.253.0.1", f"the service saw {peer}, not 10.253.0.1"
           client.fail(connect("192.168.2.11", 9085))
           client.fail(connect(host_ip, 9085))
+
+      with subtest("a forward over IPv6 reaches the namespace's IPv6 address, masqueraded"):
+          # Until duplicate address detection is done, the new IPv6 addresses
+          # can't be used yet.
+          peer = client.wait_until_succeeds(
+              f"socat -u TCP6:[{host_ip6}]:9086,connect-timeout=3 STDOUT", timeout=30
+          ).strip().strip("[]")
+          # socat writes IPv6 addresses in full.
+          assert ipaddress.ip_address(peer) == ipaddress.ip_address("fd00:253::1"), f"the service saw {peer}, not fd00:253::1"
 
       with subtest("the ports are open on the veth only, not on the default route's interface"):
           machine.succeed("ip netns exec sink ping -c 1 -W 3 10.252.0.1")
