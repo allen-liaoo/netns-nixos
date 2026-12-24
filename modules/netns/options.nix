@@ -104,11 +104,11 @@ let
               };
             in
             lib.mapAttrs' (
-              u: _: lib.nameValuePair u (lib.removeSuffix ".service" (units.mapUnit "${u}.service"))
+              u: _: lib.nameValuePair u (lib.removeSuffix ".service" (units.mapUnitName "${u}.service"))
             ) config.harvested
             // removeAttrs (lib.genAttrs (
               lib.attrNames (namespaces.specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
-            ) units.mapUnit) [ "multi-user.target" ];
+            ) units.mapUnitName) [ "multi-user.target" ];
           description = ''
             Unit names in the nested evaluation (services without `.service`, targets with
             `.target`) -> unit names on the host. The same renaming harvested units'

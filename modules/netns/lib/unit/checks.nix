@@ -109,7 +109,7 @@ in
   # targets, as
   # [ { unit = "<name>.<type>"; option = "wantedBy"; entry = "<unit>"; } ].
   # The namespace has no counterpart for "start with that host service", so
-  # mapEntry starts such a unit with the namespace instead.
+  # transformDirectiveEntry starts such a unit with the namespace instead.
   pulledInByHostUnits =
     let
       # Whether nested unit name `u` is a host unit (kindOf) other than a

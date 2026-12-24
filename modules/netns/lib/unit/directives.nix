@@ -24,83 +24,97 @@ let
     kindOf
     isHarvestedService
     canonicalName
-    mapUnit
+    mapUnitName
     ;
 in
 rec {
-  # Input: a harvested unit's merged definition `unit`, a directive through
-  # which `unit` names other units, and a name `u` it names there. A directive
-  # is a directive in unitNameDirectives (After, Requires, ...) or one of
-  # pulledInByOptions (wantedBy, requiredBy, upheldBy). Output: the host
-  # names that take `u`'s place in that directive, which could none, one, or two.
-  mapEntry =
-    unit: directive: u:
+  # Input: a harvested unit's merged definition `unit`, the name of one of
+  # `unit`'s directives that list units (`directive`), and one unit name
+  # listed in that directive (`entry`). The directive is one of
+  # unitNameDirectives (After, Requires, ...) or one of pulledInByOptions
+  # (wantedBy, requiredBy, upheldBy, for systemd's WantedBy= and so on).
+  # Output: the unit names that replace `entry` in that directive on the
+  # host.
+  transformDirectiveEntry =
+    unit: directive: entry:
     let
-      kind = kindOf u;
-      # Whether `unit` is bound to `u` (BindsTo=), by any of `u`'s names, and
-      # `u` is a harvested service: `unit` is built on what `u` creates.
+      isPulledInBy = lib.elem directive pulledInByOptions;
+      # Whether `unit` is bound to `entry` (BindsTo=), by any of entry's
+      # names, and `entry` is a harvested service: `unit` is built on what
+      # `entry` creates.
       isBuiltOn =
-        isHarvestedService u
-        && lib.elem (canonicalName u) (
-          map (canonicalName) (directiveUnits unit.unitConfig "BindsTo")
-        );
+        isHarvestedService entry
+        && lib.elem (canonicalName entry) (map canonicalName (directiveUnits unit.unitConfig "BindsTo"));
     in
-    # A device unit stands for a device the host's udev reports. udev never
-    # reports the namespace's interfaces, so the name means a host interface
-    # of the same name, or nothing; /dev/net/tun is a host device. A
-    # dependency on either would let host device events start or stop the
-    # namespace's units, so it's dropped. The interfaces the module provides
-    # have creator units, which `unit` follows instead (harvestedServices).
-    if kind == "tunDevice" || (kind == "netDevice" && directive != "wantedBy") then
-      [ ]
-    # A unit wanted by an interface's device configures that interface,
-    # which is part of the namespace's networking. So the namespace's
-    # network target wants it
-    else if kind == "netDevice" then
-      [ (networkTarget nsName) ]
-    # The same holds for a unit wanted by a harvested service it's built on
-    # (a VLAN by its bridge's netdev unit): the network target wants it too.
-    else if directive == "wantedBy" && isBuiltOn then
-      [
-        (mapUnit u)
-        (networkTarget nsName)
+    {
+      # One of root's targets: the namespace's copy of it.
+      special = [ (mapUnitName entry) ];
+
+      # One of the namespace's own units: its prefixed name. A unit wanted by
+      # a harvested service it's built on (a VLAN by its bridge's netdev unit)
+      # configures part of the namespace's networking, so the namespace's
+      # network target wants it too.
+      harvested = [
+        (mapUnitName entry)
       ]
-    # A name means the unit of that name in the namespace's own system,
-    # which doesn't have this unit. This directive does nothing for a
-    # missing unit, so dropping the name keeps its meaning. In the other
-    # directives, it fails evaluation (missingRequired).
-    else if kind == "hostOnly" && lib.elem directive toleratesMissingUnits then
-      [ ]
-    # A host unit that pulls `unit` in would start it, and with it the
-    # namespace, since every harvested unit is bound to netns@<n>. Only the
-    # namespace decides when it comes up, so the namespace's up target takes
-    # the host unit's place. For a boot target (sysinit.target), that keeps
-    # the meaning "start as the system comes up". A unit only the host has
-    # is handled the same way, rather than dropped like a missing unit in a
-    # directive: `unit` was meant to be started, so it still starts once the
-    # namespace is up.
-    else if (kind == "host" || kind == "hostOnly") && lib.elem directive pulledInByOptions then
-      [ (upTarget nsName) ]
-    else
-      [ (mapUnit u) ];
+      ++ lib.optional (directive == "wantedBy" && isBuiltOn) (networkTarget nsName);
+
+      # An interface's device unit stands for a device the host's udev
+      # reports. udev never reports the namespace's interfaces, so the name
+      # means a host interface of the same name, or nothing, and a dependency
+      # on it would let host device events start or stop the namespace's
+      # units: it's dropped. The interfaces the module provides have creator
+      # units, which `unit` follows instead (harvestedServices). A unit
+      # wanted by an interface's device configures that interface, which is
+      # part of the namespace's networking, so the namespace's network target
+      # wants it instead.
+      netDevice = lib.optional (directive == "wantedBy") (networkTarget nsName);
+
+      # /dev/net/tun is a host device: dropped, as for a device unit.
+      tunDevice = [ ];
+
+      # A unit only the host has: the namespace's own system doesn't have
+      # it. A directive that does nothing for a missing unit drops it, which
+      # keeps its meaning. In a directive that pulls `unit` in, the namespace's
+      # up target takes its place, as for any host unit (below): `unit` was
+      # meant to be started, so it still starts once the namespace is up. In
+      # the other directives it stays, and evaluation fails
+      # (missingRequired).
+      hostOnly =
+        if lib.elem directive toleratesMissingUnits then
+          [ ]
+        else if isPulledInBy then
+          [ (upTarget nsName) ]
+        else
+          [ entry ];
+
+      # Any other unit keeps its host meaning, except in a directive that
+      # pulls `unit` in. A host unit there would start `unit`, and with it
+      # the namespace, since every harvested unit is bound to netns@<n>. Only
+      # the namespace decides when it comes up, so the namespace's up target
+      # takes the host unit's place. For a boot target (sysinit.target), that
+      # keeps the meaning "start as the system comes up".
+      host = if isPulledInBy then [ (upTarget nsName) ] else [ entry ];
+    }
+    .${kindOf entry};
 
   # A section of harvested unit `unit` (its unitConfig or serviceConfig),
-  # with every directive that names units mapped (mapEntry). The section's
-  # other settings are kept as they are.
+  # with every directive that names units mapped (transformDirectiveEntry).
+  # The section's other settings are kept as they are.
   mapDirectives =
     unit: section:
     lib.mapAttrs (
       key: v:
       if lib.elem key unitNameDirectives then
-        lib.concatMap (mapEntry unit key) (directiveUnits section key)
+        lib.concatMap (transformDirectiveEntry unit key) (directiveUnits section key)
       else
         v
     ) section;
 
   # One of harvested unit `unit`'s pulledInByOptions (`option`), mapped
-  # (mapEntry). Several host units can each become the namespace's up
-  # target, so the result is deduplicated.
+  # (transformDirectiveEntry). Several host units can each become the
+  # namespace's up target, so the result is deduplicated.
   mapPulledInBy =
     unit: option:
-    lib.unique (lib.concatMap (mapEntry unit option) unit.${option});
+    lib.unique (lib.concatMap (transformDirectiveEntry unit option) unit.${option});
 }

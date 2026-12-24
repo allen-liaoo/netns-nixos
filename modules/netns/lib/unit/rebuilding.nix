@@ -49,7 +49,7 @@ let
     harvestedUnits
     canonicalName
     isHarvestedService
-    mapUnit
+    mapUnitName
     ;
   inherit (directives)
     mapDirectives
@@ -64,7 +64,7 @@ rec {
   # nftables, or firewall for iptables). Only the namespace's firewall target
   # names them.
   preNetworkUnits =
-    map (u: mapUnit "${u}.service") (
+    map (u: mapUnitName "${u}.service") (
       lib.attrNames (
         lib.filterAttrs (
           _: svc: lib.elem "network-pre.target" (directiveUnits svc.unitConfig "Before")
@@ -186,7 +186,7 @@ rec {
             "/run/${perNs hit}/"
             + lib.removePrefix "/run/${hit}/" (lib.removePrefix "/var/run/${hit}/" p);
       in
-      lib.nameValuePair (lib.removeSuffix ".service" (mapUnit "${u}.service")) (
+      lib.nameValuePair (lib.removeSuffix ".service" (mapUnitName "${u}.service")) (
         {
           inherit (svc)
             restartIfChanged
@@ -200,7 +200,7 @@ rec {
             overrideStrategy
             ;
           # Names of the namespace's unit, so they get its prefix too.
-          aliases = map (mapUnit) svc.aliases;
+          aliases = map mapUnitName svc.aliases;
           unitConfig =
             let
               copied = mapDirectives svc svc.unitConfig;
@@ -261,7 +261,7 @@ rec {
             wantedBy = lib.unique (
               mapPulledInBy svc "wantedBy"
               ++ lib.optionals (followsNsStart ? "${u}.service") (
-                followed ++ map (mapUnit) boundHarvested
+                followed ++ map mapUnitName boundHarvested
               )
             );
             requiredBy = mapPulledInBy svc "requiredBy";
@@ -277,7 +277,7 @@ rec {
   harvestedTargetUnits =
     lib.mapAttrs' (
       u: t:
-      lib.nameValuePair (lib.removeSuffix ".target" (mapUnit "${u}.target")) (
+      lib.nameValuePair (lib.removeSuffix ".target" (mapUnitName "${u}.target")) (
         {
           unitConfig =
             let
@@ -291,7 +291,7 @@ rec {
             // lib.optionalAttrs (t.unitConfig ? Description) {
               Description = lib.mkDefault t.unitConfig.Description;
             };
-          aliases = map (mapUnit) t.aliases;
+          aliases = map mapUnitName t.aliases;
           inherit (t) overrideStrategy;
         }
         // lib.genAttrs pulledInByOptions (mapPulledInBy t)

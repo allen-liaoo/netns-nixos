@@ -53,7 +53,7 @@ let
   # host, unless its base comes along (unitsNeedingOwnFile in lib/unit/checks.nix).
   dropInMessage =
     n: ns: u:
-    "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${nsUnits.${n}.mapUnit u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
+    "networking.namespaces.${n}.config: ${u} can't run in the namespace, because it's a drop-in that would extend nothing there. A drop-in only extends a unit file of the same name that systemd or a package ships, and the namespace's copy is renamed to ${nsUnits.${n}.mapUnitName u}. Run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\" instead.";
 
   # Harvested units that NixOS always makes drop-ins (overrideStrategy =
   # "asDropin"), known at evaluation time.
@@ -147,7 +147,7 @@ in
             u: refs:
             map (
               r:
-              "networking.namespaces.${n}.config: the scripts of ${u} refer to ${r}, so they can't reach the namespace's ${r}. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named ${nsUnits.${n}.mapUnit r} on the host. To reach it, use that name in the script."
+              "networking.namespaces.${n}.config: the scripts of ${u} refer to ${r}, so they can't reach the namespace's ${r}. A script finds a unit by its name when the script runs (for example, with systemctl), and the namespace's unit is named ${nsUnits.${n}.mapUnitName r} on the host. To reach it, use that name in the script."
             ) refs
           ) nsUnits.${n}.scriptReferences
         )

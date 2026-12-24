@@ -48,7 +48,7 @@ rec {
       ++ lib.pipe config.eval.config.networking.wireguard.interfaces [
         lib.attrNames
         (lib.filter (i: config.harvested ? "wireguard-${i}"))
-        (map (i: creator i (lib.removeSuffix ".service" (mapUnit "wireguard-${i}.service"))))
+        (map (i: creator i (lib.removeSuffix ".service" (mapUnitName "wireguard-${i}.service"))))
       ]
     );
 
@@ -120,7 +120,7 @@ rec {
 
   # Nested unit name `u` -> its name on the host. Only the special targets and
   # the namespace's own units are renamed.
-  mapUnit =
+  mapUnitName =
     u:
     (specialTargets nsName).${u}
       or (if isNamespaceUnitName u then "netns-${nsName}-${u}" else u);
