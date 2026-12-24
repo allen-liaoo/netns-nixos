@@ -68,12 +68,13 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 13
+          "seconds": 21
         }
       ],
       "expectation": "works",
       "files": [
         "tests/extras/eval/default.nix",
+        "tests/extras/eval/kill-switch.nix",
         "tests/extras/eval/port-forwards.nix",
         "tests/extras/eval/veths.nix"
       ],
@@ -1602,11 +1603,27 @@
       "suite": "netns",
       "type": "vm"
     },
+    "vm/netns-extras-kill-switch": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 219
+        }
+      ],
+      "expectation": "works",
+      "files": [
+        "tests/extras/vm/kill-switch.nix"
+      ],
+      "outcome": "passed",
+      "repo": "netns-nixos",
+      "suite": "netns-extras",
+      "type": "vm"
+    },
     "vm/netns-extras-port-forwards": {
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 250
+          "seconds": 266
         }
       ],
       "expectation": "works",
@@ -1622,7 +1639,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 237
+          "seconds": 154
         }
       ],
       "expectation": "works",
@@ -1785,6 +1802,7 @@
           "eval/netns-extras-eval",
           "vm/netns-containers",
           "vm/netns-dns",
+          "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
           "vm/netns-extras-veths",
           "vm/netns-firewall",
@@ -1799,6 +1817,7 @@
         "declaredIn": [
           "modules/extras/veths.nix",
           "modules/extras/port-forwards.nix",
+          "modules/extras/kill-switch.nix",
           "modules/netns/options.nix"
         ],
         "loc": [
@@ -1811,6 +1830,7 @@
           "eval/netns-eval",
           "vm/netns-containers",
           "vm/netns-dns",
+          "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
@@ -1857,6 +1877,38 @@
           "networking",
           "namespaces",
           "<name>",
+          "interfaces"
+        ]
+      },
+      "networking.namespaces.<name>.killSwitch.allowedEgress": {
+        "cases": [
+          "eval/netns-extras-eval",
+          "vm/netns-extras-kill-switch"
+        ],
+        "declaredIn": [
+          "modules/extras/kill-switch.nix"
+        ],
+        "loc": [
+          "networking",
+          "namespaces",
+          "<name>",
+          "killSwitch",
+          "allowedEgress"
+        ]
+      },
+      "networking.namespaces.<name>.killSwitch.interfaces": {
+        "cases": [
+          "eval/netns-extras-eval",
+          "vm/netns-extras-kill-switch"
+        ],
+        "declaredIn": [
+          "modules/extras/kill-switch.nix"
+        ],
+        "loc": [
+          "networking",
+          "namespaces",
+          "<name>",
+          "killSwitch",
           "interfaces"
         ]
       },
@@ -1912,6 +1964,20 @@
           "portForwards",
           "*",
           "hostAddress"
+        ]
+      },
+      "networking.namespaces.<name>.portForwards.*.hostAddress6": {
+        "cases": [],
+        "declaredIn": [
+          "modules/extras/port-forwards.nix"
+        ],
+        "loc": [
+          "networking",
+          "namespaces",
+          "<name>",
+          "portForwards",
+          "*",
+          "hostAddress6"
         ]
       },
       "networking.namespaces.<name>.portForwards.*.hostInterface": {
@@ -2011,6 +2077,7 @@
       "networking.namespaces.<name>.requireFirewall": {
         "cases": [
           "eval/netns-eval",
+          "eval/netns-extras-eval",
           "vm/netns-lifecycle"
         ],
         "declaredIn": [
@@ -2044,6 +2111,7 @@
           "eval/netns-extras-eval",
           "vm/netns-containers",
           "vm/netns-dns",
+          "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
           "vm/netns-extras-veths",
           "vm/netns-firewall",
@@ -2063,7 +2131,7 @@
           "veths"
         ]
       },
-      "networking.veths.<pair>.<namespace>.address": {
+      "networking.veths.<pair>.<namespace>.addresses": {
         "cases": [],
         "declaredIn": [
           "modules/extras/veths.nix"
@@ -2073,7 +2141,7 @@
           "veths",
           "<pair>",
           "<namespace>",
-          "address"
+          "addresses"
         ]
       },
       "networking.veths.<pair>.<namespace>.config": {
@@ -2132,6 +2200,7 @@
         "cases": [
           "eval/netns-eval",
           "vm/netns-dns",
+          "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
@@ -2670,6 +2739,7 @@
           "upstream/nat.nftables.standalone",
           "upstream/nat.standalone",
           "upstream/rxe",
+          "vm/netns-extras-kill-switch",
           "vm/netns-firewall",
           "vm/netns-lifecycle",
           "vm/netns-sockets"
@@ -2928,7 +2998,8 @@
           "upstream/firewall",
           "upstream/firewall-firewalld",
           "upstream/firewall-nftables",
-          "upstream/ifstate.wireguard"
+          "upstream/ifstate.wireguard",
+          "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
           "nixos/modules/services/networking/firewall.nix"
@@ -2960,7 +3031,8 @@
         "cases": [
           "upstream/firewall",
           "upstream/firewall-firewalld",
-          "upstream/firewall-nftables"
+          "upstream/firewall-nftables",
+          "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
           "nixos/modules/services/networking/firewall.nix"
@@ -3978,7 +4050,8 @@
           "upstream/wireguard.wireguard-basic-linux-latest",
           "upstream/wireguard.wireguard-networkd-linux-latest",
           "upstream/wireguard.wireguard-wg-quick-linux-latest",
-          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest"
+          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest",
+          "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -4037,7 +4110,8 @@
           "upstream/wireguard.wireguard-basic-linux-latest",
           "upstream/wireguard.wireguard-networkd-linux-latest",
           "upstream/wireguard.wireguard-wg-quick-linux-latest",
-          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest"
+          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest",
+          "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -4098,7 +4172,8 @@
           "upstream/wireguard.wireguard-basic-linux-latest",
           "upstream/wireguard.wireguard-networkd-linux-latest",
           "upstream/wireguard.wireguard-wg-quick-linux-latest",
-          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest"
+          "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest",
+          "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
           "nixos/modules/tasks/network-interfaces.nix"
@@ -8416,7 +8491,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "2cb7d44865d616e100aaac2e8a771131300ac7de",
+    "netns-nixos": "980ea905c7e57c9c99dbe0a322c33937878138f5",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -8428,9 +8503,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-24T16:50:13Z",
+      "finished": "2026-12-24T23:52:41Z",
       "revisions": {
-        "netns-nixos": "2cb7d44865d616e100aaac2e8a771131300ac7de",
+        "netns-nixos": "980ea905c7e57c9c99dbe0a322c33937878138f5",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
