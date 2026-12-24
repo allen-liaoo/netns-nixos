@@ -53,8 +53,7 @@ let
       ipIn = e: if e.namespace == null then ip else "${ip} -n ${e.namespace}";
       netnsOf = e: lib.optionalString (e.namespace != null) " netns ${e.namespace}";
       where = e: if e.namespace == null then "host" else "netns ${e.namespace}";
-      # unique: a pair with both ends in one namespace names it once.
-      deps = o: lib.unique (lib.concatMap (e: (endDeps e).${o} or [ ]) es);
+      deps = o: lib.concatMap (e: (endDeps e).${o} or [ ]) es;
     in
     lib.nameValuePair (vethUnit pair) {
       description = "veth ${a.name} (${where a}) <-> ${b.name} (${where b})";
@@ -139,7 +138,7 @@ in
       ++ lib.mapAttrsToList (n: ns: lib.listToAttrs (map (moveService n) ns.interfaces)) enabled
     );
 
-    # Host ends' `interface`. Namespace ends' go into the namespace's nested
+    # Host ends' `config`. Namespace ends' go into the namespace's nested
     # evaluation (options.nix, eval).
     networking.interfaces = lib.mkMerge (veths.hostInterfaces config);
 
@@ -164,23 +163,25 @@ in
                 lib.optionalString (keys != [ ]) ": ${lib.concatStringsSep ", " keys}"
               }.";
             }
-            {
-              assertion = lib.length keys != 2 || lib.any (e: e.namespace != null) (lib.attrValues p);
-              message = "networking.veths.${pair}: both ends are on the host. Set `namespace` on one of them.";
-            }
           ]
-          ++ lib.concatLists (
-            lib.mapAttrsToList (key: e: [
+          ++ lib.concatMap (
+            key:
+            let
+              e = veths.describeEnd pair p key;
+            in
+            [
               {
                 assertion = e.namespace == null || config.networking.namespaces ? ${e.namespace};
-                message = "networking.veths.${pair}.${key}.namespace: \"${toString e.namespace}\" isn't declared in networking.namespaces.";
+                message = "networking.veths.${pair}.${key}: \"${key}\" isn't declared in networking.namespaces. An end's attribute name is the namespace it's in, or `${veths.hostKey}` for the host. Declare the namespace, or fix the name.";
               }
               {
                 assertion = validIfname e.name;
-                message = "networking.veths.${pair}.${key}.name: \"${e.name}\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.";
+                message = "networking.veths.${pair}.${key}.interface: \"${e.name}\" isn't a valid interface name: at most 15 characters, not \".\" or \"..\", and no \"/\", \":\" or whitespace.${
+                  lib.optionalString (p.${key}.interface == null) " It's the default name, ve-<pair>, so set a shorter `interface` or use a shorter pair name."
+                }";
               }
-            ]) p
-          )
+            ]
+          ) keys
         ) config.networking.veths
       )
       ++ lib.mapAttrsToList (
@@ -212,7 +213,7 @@ in
           assertion = clash == [ ];
           message = "networking.namespaces.${m.n}.interfaces: ${m.nic} is moved in, but it's also the name of a veth end ${
             where (lib.head clash).namespace
-          }: ${lib.concatMapStringsSep ", " (e: "${e.opt}.name") clash}.";
+          }: ${lib.concatMapStringsSep ", " (e: "${e.opt}.interface") clash}.";
         }
       ) moves;
 

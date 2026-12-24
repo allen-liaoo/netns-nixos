@@ -40,23 +40,23 @@ pkgs.testers.runNixOSTest {
 
       networking.veths = {
         gw = {
-          ve-gw.namespace = "gw";
-          ve-gw-host = { };
+          gw.interface = "ve-gw";
+          _host.interface = "ve-gw-host";
         };
-        # Its addresses in `interface`, the rest of ve-lan's config in gw's `config`.
+        # Its addresses in `config`, the rest of ve-lan's config in gw's `config`.
         lan = {
-          ve-lan = {
-            namespace = "gw";
-            interface.ipv4.addresses = [
+          gw = {
+            interface = "ve-lan";
+            config.ipv4.addresses = [
               {
                 address = "10.251.0.1";
                 prefixLength = 30;
               }
             ];
           };
-          ve-lan-in = {
-            namespace = "lan";
-            interface.ipv4.addresses = [
+          lan = {
+            interface = "ve-lan-in";
+            config.ipv4.addresses = [
               {
                 address = "10.251.0.2";
                 prefixLength = 30;

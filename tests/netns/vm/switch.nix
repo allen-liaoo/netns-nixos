@@ -22,7 +22,7 @@ let
     ];
   };
   hostEndRenamed = {
-    networking.veths.host.ve-a-host.name = "ve-a-h2";
+    networking.veths.host._host.interface = lib.mkForce "ve-a-h2";
   };
 in
 pkgs.testers.runNixOSTest {
@@ -35,21 +35,24 @@ pkgs.testers.runNixOSTest {
     networking.namespaces.b = { };
     networking.veths = {
       ab = {
-        ve-ab = {
-          namespace = "a";
-          interface = addr "10.251.0.1";
+        a = {
+          interface = "ve-ab";
+          config = addr "10.251.0.1";
         };
-        ve-ba = {
-          namespace = "b";
-          interface = addr "10.251.0.2";
+        b = {
+          interface = "ve-ba";
+          config = addr "10.251.0.2";
         };
       };
       host = {
-        ve-a = {
-          namespace = "a";
-          interface = addr "10.250.0.2";
+        a = {
+          interface = "ve-a";
+          config = addr "10.250.0.2";
         };
-        ve-a-host.interface = addr "10.250.0.1";
+        _host = {
+          interface = "ve-a-host";
+          config = addr "10.250.0.1";
+        };
       };
     };
 
@@ -63,7 +66,7 @@ pkgs.testers.runNixOSTest {
     # switch-to-configuration also restarts that end's address unit.
     specialisation.readdress.configuration = {
       imports = [ hostEndRenamed ];
-      networking.veths.host.ve-a.interface.ipv4.addresses = lib.mkForce [
+      networking.veths.host.a.config.ipv4.addresses = lib.mkForce [
         {
           address = "10.250.0.2";
           prefixLength = 29;

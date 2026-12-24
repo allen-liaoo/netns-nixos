@@ -45,8 +45,8 @@
       };
     };
     networking.veths.ignored = {
-      ve-ign.namespace = "ignored";
-      ve-ign-host = { };
+      ignored.interface = "ve-ign";
+      _host.interface = "ve-ign-host";
     };
     networking.namespaces.ignored = {
       config = {

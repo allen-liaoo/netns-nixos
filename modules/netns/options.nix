@@ -20,35 +20,30 @@ let
 
   hostConfig = config;
 
-  vethEndOpts =
-    { name, ... }:
-    {
-      options = {
-        namespace = mkOption {
-          type = types.nullOr types.str;
-          default = null;
-          description = ''
-            The namespace this end is in, which must be declared in `networking.namespaces`.
-            With `null`, the end is on the host.
-          '';
-        };
-        name = mkOption {
-          type = types.str;
-          default = name;
-          defaultText = lib.literalExpression "<end>";
-          description = "The interface name of this end. It defaults to the end's attribute name, `<end>`.";
-        };
-        interface = mkOption {
-          type = types.nullOr types.deferredModule;
-          default = null;
-          description = ''
-            Settings for this end's interface, the same as in `networking.interfaces.<name>`.
-            They go into the `networking.interfaces` of wherever the end is: the host's, or
-            the `config` of the end's namespace.
-          '';
-        };
+  vethEndOpts = {
+    options = {
+      # null stands for the default, "ve-<pair>": an end's submodule doesn't
+      # know its pair's name (lib/veths.nix, describeEnd, fills it in).
+      interface = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        defaultText = lib.literalExpression ''"ve-<pair>"'';
+        description = ''
+          This end's interface name. Both ends can have the same name, since they're in
+          different namespaces.
+        '';
+      };
+      config = mkOption {
+        type = types.nullOr types.deferredModule;
+        default = null;
+        description = ''
+          Settings for this end's interface, the same as in `networking.interfaces.<name>`.
+          They go into the `networking.interfaces` of wherever the end is: the host's, or
+          the `config` of the end's namespace.
+        '';
       };
     };
+  };
 
   evalNs = nested.evalNs { inherit hostConfig pkgs modulesPath; };
 
@@ -262,31 +257,29 @@ in
     type = types.attrsWith {
       placeholder = "pair";
       elemType = types.attrsWith {
-        placeholder = "end";
+        placeholder = "namespace";
         elemType = types.submodule vethEndOpts;
       };
     };
     default = { };
     description = ''
-      veth pairs. A veth pair is two linked interfaces, its ends, and each end is on the
-      host or in a namespace declared in `networking.namespaces`. An end's attribute
-      name, `<end>`, is its interface name, unless the end sets `name`.
+      veth pairs. A veth pair is two linked interfaces, its ends. Each pair has exactly two
+      ends, and each end's attribute name says where it is: `_host` for the host, or the
+      name of a namespace declared in `networking.namespaces`. The two ends are therefore
+      always in different places.
 
-      Configure an end's addresses in its `interface`, or in the `networking.interfaces`
-      of wherever the end is.
+      Configure an end's addresses in its `config`, or in the
+      `networking.interfaces` of wherever the end is.
 
       `veth-<pair>.service` creates the pair when its namespaces start, and deletes it
       when one of them stops. A pair with an end in a disabled namespace isn't created.
     '';
     example = lib.literalExpression ''
       {
+        # ve-vpn on the host and in namespace vpn
         vpn = {
-          ve-vpn = {
-            namespace = "vpn";
-            name = "ve-vpn-host"; # overrides the name
-            interface.ipv4.addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
-          };
-          ve-vpn-host.interface.ipv4.addresses = [ { address = "10.250.0.1"; prefixLength = 30; } ];
+          _host.config.ipv4.addresses = [ { address = "10.250.0.1"; prefixLength = 30; } ];
+          vpn.config.ipv4.addresses = [ { address = "10.250.0.2"; prefixLength = 30; } ];
         };
       }
     '';

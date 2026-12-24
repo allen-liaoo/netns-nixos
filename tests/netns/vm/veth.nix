@@ -49,34 +49,37 @@ pkgs.testers.runNixOSTest {
     };
     networking.veths = {
       ab = {
-        ve-ab = {
-          namespace = "a";
-          interface = addr "10.251.0.1" 30;
+        a = {
+          interface = "ve-ab";
+          config = addr "10.251.0.1" 30;
         };
-        ve-ba = {
-          namespace = "b";
-          interface = addr "10.251.0.2" 30;
+        b = {
+          interface = "ve-ba";
+          config = addr "10.251.0.2" 30;
         };
       };
       host = {
-        ve-a = {
-          namespace = "a";
-          interface = addr "10.250.0.2" 30;
+        a = {
+          interface = "ve-a";
+          config = addr "10.250.0.2" 30;
         };
-        ve-a-host.interface = addr "10.250.0.1" 30;
+        _host = {
+          interface = "ve-a-host";
+          config = addr "10.250.0.1" 30;
+        };
       };
       hx = {
-        ve-hx.namespace = "hub";
-        ve-xh = {
-          namespace = "x";
-          interface = addr "10.253.0.2" 24;
+        hub.interface = "ve-hx";
+        x = {
+          interface = "ve-xh";
+          config = addr "10.253.0.2" 24;
         };
       };
       hy = {
-        ve-hy.namespace = "hub";
-        ve-yh = {
-          namespace = "y";
-          interface = addr "10.253.0.3" 24;
+        hub.interface = "ve-hy";
+        y = {
+          interface = "ve-yh";
+          config = addr "10.253.0.3" 24;
         };
       };
     };

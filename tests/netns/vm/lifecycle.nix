@@ -25,8 +25,8 @@ pkgs.testers.runNixOSTest {
     virtualisation.interfaces.eth1.vlan = 1;
 
     networking.veths.lc = {
-      ve-lc.namespace = "lc";
-      ve-lc-host = { };
+      lc.interface = "ve-lc";
+      _host.interface = "ve-lc-host";
     };
     networking.namespaces.lc = {
       interfaces = [ "eth1" ];

@@ -1,7 +1,7 @@
 # Shorthand on the ends of networking.veths: an end's IPv4 address, routes
 # through its peer, and masquerading of what the peer sends through it. Each
 # goes where the end is, the host's or its namespace's networking:
-#   - `address` and `routes` into networking.interfaces.<end>.ipv4,
+#   - `address` and `routes` into the end's networking.interfaces.<name>.ipv4,
 #   - `masquerade` into networking.nat.internalInterfaces.
 { config, lib, ... }:
 let
@@ -23,7 +23,7 @@ let
       prefixLength = lib.toInt (lib.elemAt parts 1);
     };
 
-  # An end's `address` and `routes`, as networking.interfaces.<end>. A route
+  # An end's `address` and `routes`, as networking.interfaces.<name>. A route
   # goes through the peer's address; without one, an assertion reports it.
   interfaceOf =
     end:
@@ -62,7 +62,7 @@ let
         example = "192.168.15.1/24";
         description = ''
           This end's IPv4 address and prefix length. It's added to this end's
-          `interface.ipv4.addresses`.
+          `config.ipv4.addresses`.
         '';
       };
       routes = mkOption {
@@ -121,7 +121,7 @@ in
     type = types.attrsWith {
       placeholder = "pair";
       elemType = types.attrsWith {
-        placeholder = "end";
+        placeholder = "namespace";
         elemType = types.submodule endOpts;
       };
     };

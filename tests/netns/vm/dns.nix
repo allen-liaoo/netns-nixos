@@ -55,8 +55,8 @@ pkgs.testers.runNixOSTest {
         }
       ];
       networking.veths.dns = {
-        ve-dns.namespace = "dns";
-        ve-dns-host = { };
+        dns.interface = "ve-dns";
+        _host.interface = "ve-dns-host";
       };
       networking.namespaces.dns = {
         config = {

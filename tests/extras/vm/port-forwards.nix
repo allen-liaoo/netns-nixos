@@ -79,23 +79,32 @@ pkgs.testers.runNixOSTest {
             "192.168.2.11"
           ];
 
-      # The host ends' addresses in `interface`.
+      # The host ends' addresses in `config`.
       networking.veths = {
         vpn = {
-          ve-vpn.namespace = "vpn";
-          ve-vpn-host.interface = addr "10.250.0.1";
+          vpn.interface = "ve-vpn";
+          _host = {
+            interface = "ve-vpn-host";
+            config = addr "10.250.0.1";
+          };
         };
         tun = {
-          ve-tun.namespace = "vpn";
-          ve-tun-in.namespace = "sink";
+          vpn.interface = "ve-tun";
+          sink.interface = "ve-tun-in";
         };
         bare = {
-          ve-bare.namespace = "bare";
-          ve-bare-host.interface = addr "10.253.0.1";
+          bare.interface = "ve-bare";
+          _host = {
+            interface = "ve-bare-host";
+            config = addr "10.253.0.1";
+          };
         };
         peer = {
-          ve-peer.namespace = "peer";
-          ve-peer-host.interface = addr "10.254.0.1";
+          peer.interface = "ve-peer";
+          _host = {
+            interface = "ve-peer-host";
+            config = addr "10.254.0.1";
+          };
         };
       };
 

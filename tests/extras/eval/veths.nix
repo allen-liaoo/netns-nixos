@@ -17,24 +17,25 @@ in
   module = {
     networking.veths = {
       vh = {
-        ve-vh = {
-          namespace = "vh";
+        vh = {
+          interface = "ve-vh";
           address = "10.230.0.2/30";
           routes = [ "192.168.1.0/24" ];
         };
-        ve-vh-host = {
+        _host = {
+          interface = "ve-vh-host";
           address = "10.230.0.1/30";
           masquerade = true;
         };
       };
       vg = {
-        ve-va = {
-          namespace = "va";
+        va = {
+          interface = "ve-va";
           address = "10.231.0.2/30";
           routes = [ "0.0.0.0/0" ];
         };
-        ve-vg = {
-          namespace = "vg";
+        vg = {
+          interface = "ve-vg";
           address = "10.231.0.1/30";
           masquerade = true;
         };
@@ -50,11 +51,8 @@ in
   badModule = {
     # Routes through an end without an address.
     networking.veths.vr = {
-      ve-vr = {
-        namespace = "vr";
-        routes = [ "192.168.1.0/24" ];
-      };
-      ve-vr-host = { };
+      vr.routes = [ "192.168.1.0/24" ];
+      _host = { };
     };
     networking.namespaces.vr = { };
   };
@@ -130,7 +128,7 @@ in
       testVethEndRoutesNeedPeerAddress = {
         expr = h.failedWith "networking.veths.vr" bad;
         expected = [
-          "networking.veths.vr.ve-vr.routes is set, but the other end of networking.veths.vr has no `address`. The routes go through that address, so they aren't added. Set `address` on the other end."
+          "networking.veths.vr.vr.routes is set, but the other end of networking.veths.vr has no `address`. The routes go through that address, so they aren't added. Set `address` on the other end."
         ];
       };
     };

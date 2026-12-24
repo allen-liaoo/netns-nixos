@@ -13,8 +13,8 @@
 {
   module = {
     networking.veths.arp = {
-      ve-arp.namespace = "arp";
-      ve-arp-host = { };
+      arp.interface = "ve-arp";
+      _host.interface = "ve-arp-host";
     };
     networking.namespaces.arp = {
       sysctl."net.ipv4.conf.lc0.rp_filter" = 2;
@@ -32,8 +32,8 @@
     };
 
     networking.veths.sglob = {
-      ve-sglob.namespace = "sglob";
-      ve-sglob-host = { };
+      sglob.interface = "ve-sglob";
+      _host.interface = "ve-sglob-host";
     };
     networking.namespaces.sglob = {
       sysctl = {

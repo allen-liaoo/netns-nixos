@@ -56,12 +56,13 @@ pkgs.testers.runNixOSTest {
       };
       networking.veths = {
         out = {
-          ve-out = {
-            namespace = "out";
+          out = {
+            interface = "ve-out";
             address = "10.240.0.2/30";
             routes = [ "192.168.1.0/24" ];
           };
-          ve-out-host = {
+          _host = {
+            interface = "ve-out-host";
             address = "10.240.0.1/30";
             masquerade = true;
           };
@@ -69,28 +70,34 @@ pkgs.testers.runNixOSTest {
         # Its traffic is forwarded because out's masquerading turns on the
         # host's forwarding (networking.nat).
         direct = {
-          ve-direct = {
-            namespace = "direct";
+          direct = {
+            interface = "ve-direct";
             address = "10.241.0.2/30";
             routes = [ "192.168.1.0/24" ];
           };
-          ve-direct-host.address = "10.241.0.1/30";
+          _host = {
+            interface = "ve-direct-host";
+            address = "10.241.0.1/30";
+          };
         };
         up = {
-          ve-up = {
-            namespace = "gw";
+          gw = {
+            interface = "ve-up";
             address = "10.243.0.2/30";
           };
-          ve-up-host.address = "10.243.0.1/30";
+          _host = {
+            interface = "ve-up-host";
+            address = "10.243.0.1/30";
+          };
         };
         gw = {
-          ve-app = {
-            namespace = "app";
+          app = {
+            interface = "ve-app";
             address = "10.242.0.2/30";
             routes = [ "0.0.0.0/0" ];
           };
-          ve-gw = {
-            namespace = "gw";
+          gw = {
+            interface = "ve-gw";
             address = "10.242.0.1/30";
             masquerade = true;
           };

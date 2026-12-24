@@ -11,10 +11,11 @@ networking.namespaces."vpn" = {
   };
 };
 
-# a veth pair: ve-vpn in the namespace, ve-vpn-host on the host
+# a veth pair named vpn, with an end on the host and an end in namespace vpn,
+# both named ve-vpn by default
 networking.veths.vpn = {
-  ve-vpn.namespace = "vpn";
-  ve-vpn-host = { };
+  _host = { };
+  vpn = { };
 };
 
 # attach services (and more!) to the namespace
@@ -76,12 +77,12 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 | `portForwards` | With `nixosModules.netns-extras`: forward ports from the host to the namespace |
 
 
-`networking.veths.<name>.<end>` declares a veth with 2 ends, where `<end>` is interface name. Each end has these options:
+`networking.veths.<pair>.<namespace>` declares one end of a veth pair. `<namespace>` is the namespace the end is in, or `_host` for the host, and a pair has exactly two ends. Each end has these options:
 
 | Option | What it does |
 |---|---|
-| `namespace` | The end's namespace, `null` (default) for the host's |
-| `interface` | Configure the end's interface |
+| `interface` | The end's interface name, `ve-<pair>` by default |
+| `config` | Configure the end's interface, as in `networking.interfaces.<name>` |
 | `address`, `routes`, `masquerade` | With `nixosModules.netns-extras`: the end's IPv4 address, subnets reached through the other end, and masquerading of what the other end sends through it |
 
 ### Running services in a namespace
@@ -104,7 +105,7 @@ An attached service starts once the namespace is online, uses the namespace's na
 
 A namespace starts with only a loopback interface. You can add other interfaces in these ways:
 
-- **Veths** (`networking.veths.<pair>.<end>`): a pair of linked interfaces across namespaces.
+- **Veths** (`networking.veths.<pair>.<namespace>`): a pair of linked interfaces, between a namespace and the host or another namespace.
 - **Moved interfaces** (`interfaces = [ "eth1" ]`): a host interface, such as a physical NIC, moves into the namespace when the namespace starts, and back to the host when it stops. Set its MAC address and MTU on the host (`networking.interfaces.eth1.mtu`), and its addresses in `config`.
 - **Interfaces created in `config`**: VLANs, bonds, bridges, macvlans, tunnels, WireGuard and tun/tap (`virtual = true`). They're built on interfaces in the same namespace, i.e. a VLAN's parent must be a veth or a moved interface in the same namespace.
 - **WireGuard with its socket on the host**: `networking.wireguard.interfaces.<name>.interfaceNamespace = "vpn"` on the host puts the interface in the namespace, while its encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)).

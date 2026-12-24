@@ -20,8 +20,8 @@ networking.namespaces."vpn" = {
 };
 
 networking.veths.vpn = {
-  ve-vpn.namespace = "vpn";
-  ve-vpn-host = { };
+  _host = { };
+  vpn = { };
 };
 
 systemd.services.torrent.networkNamespace = "vpn";

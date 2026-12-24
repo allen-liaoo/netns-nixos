@@ -43,8 +43,8 @@ pkgs.testers.runNixOSTest {
         }
       ];
       networking.veths.mdns = {
-        ve-mdns.namespace = "mdns";
-        ve-mdns-host = { };
+        mdns.interface = "ve-mdns";
+        _host.interface = "ve-mdns-host";
       };
       networking.namespaces.mdns = {
         config = {

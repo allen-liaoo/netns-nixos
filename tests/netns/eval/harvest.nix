@@ -144,8 +144,8 @@
       };
     };
     networking.veths.dh = {
-      ve-dh.namespace = "dh";
-      ve-dh-host = { };
+      dh.interface = "ve-dh";
+      _host.interface = "ve-dh-host";
     };
     networking.namespaces.dh.config.networking = {
       interfaces.ve-dh.useDHCP = true;
@@ -160,8 +160,8 @@
       };
     };
     networking.veths.vpn = {
-      ve-vpn.namespace = "vpn";
-      ve-vpn-host = { };
+      vpn.interface = "ve-vpn";
+      _host.interface = "ve-vpn-host";
     };
     networking.namespaces.vpn = {
       config = {

@@ -40,8 +40,8 @@ pkgs.testers.runNixOSTest {
       networking.firewall.allowedUDPPorts = [ 51820 ];
 
       networking.veths.a = {
-        ve-a.namespace = "a";
-        ve-a-host = { };
+        a.interface = "ve-a";
+        _host.interface = "ve-a-host";
       };
       networking.namespaces.a = {
         config = {

@@ -30,6 +30,7 @@ These can't work, because of how the kernel, systemd or the program itself works
 | `networking.wireless`, `networking.wireless.iwd`, Wi-Fi interfaces | Wi-Fi can't be moved into a namespace yet. |
 | `networking.ifstate` in `config` | Not supported yet. |
 | MAC address and MTU of a veth | Not options yet. Use `localCommands`. |
+| A veth with both ends in one namespace | `networking.veths` names each end after the namespace it's in, so a pair's two ends are always in different places. Create such a pair with `ip link add` in `networking.localCommands` of the namespace's `config`. |
 | Host with `services.nscd.enableNsncd = false` | Attached services resolve names with the host's DNS. Keep NixOS's default, nsncd. |
 | podman, `virtualisation.oci-containers`, QEMU taps | No options yet. Joining `/run/netns/<name>` by hand is untested. |
 | A namespace created outside NixOS | The module always creates, and deletes, its own namespaces. |

@@ -393,7 +393,7 @@ A wireless netdev can't be moved with `ip link set … netns`. The whole phy mov
 
 #### MAC and MTU on veths
 
-The pair unit's script runs only `ip link add name <if> [netns <ns>] type veth peer name <peer> [netns <ns>]`. Adding `address`/`mtu` to the ends of `networking.veths.<pair>` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
+The pair unit's script runs only `ip link add name <if> [netns <ns>] type veth peer name <peer> [netns <ns>]`. Adding a MAC address and an MTU to the ends of `networking.veths.<pair>` means extending that command. Unlike `networking.interfaces.<n>.mtu` (won't be supported, above), this is this module's own code.
 
 #### Adopting a namespace created outside NixOS
 

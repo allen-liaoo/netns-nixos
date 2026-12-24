@@ -14,10 +14,10 @@ let
       }
     ];
   };
-  # A veth from namespace `n` to the host.
+  # A veth from namespace `n` to the host, with interfaces `v` and `v`-h.
   toHost = n: v: {
-    ${v}.namespace = n;
-    "${v}-h" = { };
+    ${n}.interface = v;
+    _host.interface = "${v}-h";
   };
 in
 {
@@ -29,15 +29,15 @@ in
       vb = toHost "b" "vb";
       vd = toHost "d" "vd";
       ve = toHost "e" "ve";
-      vg = lib.recursiveUpdate (toHost "g" "vg") { vg.interface = addr "10.0.7.2"; };
+      vg = lib.recursiveUpdate (toHost "g" "vg") { g.config = addr "10.0.7.2"; };
       vh = toHost "h" "vh";
       vi = toHost "i" "vi";
       vj = toHost "j" "vj";
       vk = toHost "k" "vk";
       # A veth to another namespace, not the host.
       vc = {
-        vc.namespace = "c";
-        vc-in.namespace = "a";
+        c.interface = "vc";
+        a.interface = "vc-in";
       };
     };
     networking.namespaces = {
@@ -72,7 +72,7 @@ in
         portForwards = [ { port = 1005; } ];
       };
       # g and h both forward udp 2000, otherwise correctly. g's address is
-      # set in networking.veths.vg.vg.interface.
+      # set in networking.veths.vg.g.config.
       g = {
         portForwards = [
           {
@@ -142,10 +142,10 @@ in
         # Only portForwards' messages: the other pieces share this host.
         expr = lib.sort lib.lessThan (lib.filter (lib.hasInfix "portForwards") (h.failedAssertions bad));
         expected = lib.sort lib.lessThan [
-          "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
-          "networking.namespaces.b.portForwards (tcp 1002): nope isn't an end of a veth (networking.veths) in this namespace."
-          "networking.namespaces.c.portForwards (tcp 1003): vc's peer is in namespace a, not on the host."
-          "networking.namespaces.d.portForwards (tcp 1004): vd needs an IPv4 address in its networking.interfaces: networking.veths.vd.vd.interface, or networking.namespaces.<n>.config.networking.interfaces.vd. It's the DNAT target."
+          "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its other end on the host."
+          "networking.namespaces.b.portForwards (tcp 1002): networking.veths.nope has no end in this namespace."
+          "networking.namespaces.c.portForwards (tcp 1003): networking.veths.vc's other end is in namespace a, not on the host."
+          "networking.namespaces.d.portForwards (tcp 1004): networking.veths.vd.d needs an IPv4 address, in its `config` or in networking.namespaces.<n>.config.networking.interfaces.vd. It's the DNAT target."
           "networking.namespaces.e.portForwards (tcp 1005): `masquerade` needs networking.nftables.enable on the host. Set it, or set `masquerade = false` and route replies to the clients in the namespace's config."
           "Host port udp 2000 on eth0 is forwarded more than once, in the portForwards of namespaces g, h. Give each a different `hostAddress`, or use different ports."
           "networking.namespaces.i.portForwards (tcp 1009): a `hostInterface` or `hostAddress` other than networking.nat.externalInterface and networking.nat.externalIP needs networking.nftables.enable on the host."

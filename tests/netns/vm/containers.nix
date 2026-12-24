@@ -12,8 +12,8 @@ pkgs.testers.runNixOSTest {
     imports = [ module ];
 
     networking.veths.vpn = {
-      ve-vpn.namespace = "vpn";
-      ve-vpn-host = { };
+      vpn.interface = "ve-vpn";
+      _host.interface = "ve-vpn-host";
     };
     networking.namespaces.vpn = {
       config = {

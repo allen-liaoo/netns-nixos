@@ -69,11 +69,11 @@ let
           type = types.nullOr types.str;
           default = null;
           description = ''
-            The interface name of the veth end (from `networking.veths`) in this namespace
-            that forwarded traffic comes in by. The end's peer must be on the host. Traffic
-            is forwarded to the end's first IPv4 address, set in the end's `interface` or in
-            `config.networking.interfaces`. With `null`, the forward uses the only end in
-            this namespace whose peer is on the host.
+            The name of the veth pair in `networking.veths` that forwarded traffic comes in
+            by. The pair must have one end in this namespace and the other on the host.
+            Traffic is forwarded to the first IPv4 address of this namespace's end. With
+            `null`, the forward uses the only pair with ends in this namespace and on the
+            host.
           '';
         };
         masquerade = mkOption {
@@ -87,25 +87,25 @@ let
 
             With `false`, the service sees each client's real address, but replies reach
             only the clients that the namespace routes over the veth, for example with
-            `config.networking.interfaces.<veth>.ipv4.routes`. Such a route applies to all of
+            `config.ipv4.routes` on the namespace's end. Such a route applies to all of
             the namespace's traffic to those clients' networks, not only this forward's.
           '';
         };
       };
     };
 
-  # The end of a veth in namespace `ns` named `v`, or null.
-  endOf = ns: v: lib.findFirst (e: e.name == v) null (veths.endsIn config ns.name);
+  # Namespace `ns`'s end of veth pair `v`, or null.
+  endOf = ns: v: lib.findFirst (e: e.pair == v) null (veths.endsIn config ns.name);
 
-  # The veth that forward `f` of namespace `ns` enters by, or null if there's
-  # no single candidate (an assertion reports it).
+  # The veth pair that forward `f` of namespace `ns` enters by, or null if
+  # there's no single candidate (an assertion reports it).
   vethOf =
     ns: f:
     if f.veth != null then
       f.veth
     else
       let
-        toHost = map (e: e.name) (lib.filter (e: e.peer.namespace == null) (veths.endsIn config ns.name));
+        toHost = map (e: e.pair) (lib.filter (e: e.peer.namespace == null) (veths.endsIn config ns.name));
       in
       if lib.length toHost == 1 then lib.head toHost else null;
 
@@ -127,7 +127,7 @@ let
       end = if v == null then null else endOf ns v;
       known = end != null;
       peer = if known then end.peer else null;
-      i = if known then ns.eval.config.networking.interfaces.${v} or null else null;
+      i = if known then ns.eval.config.networking.interfaces.${end.name} or null else null;
       addr = if i != null && i.ipv4.addresses != [ ] then (lib.head i.ipv4.addresses).address else null;
       at = "networking.namespaces.${n}.portForwards (${f.proto} ${toString f.hostPort})";
     in
@@ -140,13 +140,13 @@ let
         ;
       problem =
         if v == null then
-          "${at}: set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
+          "${at}: set `veth`. The namespace doesn't have exactly one veth with its other end on the host."
         else if !known then
-          "${at}: ${v} isn't an end of a veth (networking.veths) in this namespace."
+          "${at}: networking.veths.${v} has no end in this namespace."
         else if !vethToHost ns f then
-          "${at}: ${v}'s peer is in namespace ${peer.namespace}, not on the host."
+          "${at}: networking.veths.${v}'s other end is in namespace ${peer.namespace}, not on the host."
         else if addr == null then
-          "${at}: ${v} needs an IPv4 address in its networking.interfaces: ${end.opt}.interface, or networking.namespaces.<n>.config.networking.interfaces.${v}. It's the DNAT target."
+          "${at}: ${end.opt} needs an IPv4 address, in its `config` or in networking.namespaces.<n>.config.networking.interfaces.${end.name}. It's the DNAT target."
         else if f.hostInterface == null then
           "${at}: set `hostInterface`, or set networking.nat.externalInterface on the host."
         else if !nft && (f.hostInterface != nat.externalInterface || f.hostAddress != nat.externalIP) then
@@ -176,9 +176,11 @@ let
       # `config` is its input). Forwards that can't work are skipped here;
       # the host's assertions report them.
       usable = lib.filter (vethToHost ns) ns.portForwards;
+      # The interface name of the end a usable forward enters by.
+      interfaceOf = f: (endOf ns (vethOf ns f)).name;
       ports =
-        v: proto:
-        lib.unique (map (f: f.port) (lib.filter (f: vethOf ns f == v && f.proto == proto) usable));
+        interface: proto:
+        lib.unique (map (f: f.port) (lib.filter (f: interfaceOf f == interface && f.proto == proto) usable));
     in
     {
       options.portForwards = mkOption {
@@ -197,9 +199,9 @@ let
       };
 
       config.config = lib.mkIf (usable != [ ]) {
-        networking.firewall.interfaces = lib.genAttrs (lib.unique (map (vethOf ns) usable)) (v: {
-          allowedTCPPorts = ports v "tcp";
-          allowedUDPPorts = ports v "udp";
+        networking.firewall.interfaces = lib.genAttrs (lib.unique (map interfaceOf usable)) (interface: {
+          allowedTCPPorts = ports interface "tcp";
+          allowedUDPPorts = ports interface "udp";
         });
       };
     };
