@@ -100,7 +100,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 181
+          "seconds": 182
         }
       ],
       "expectation": "works",
@@ -167,7 +167,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 93
+          "seconds": 94
         }
       ],
       "expectation": "unsupported",
@@ -190,7 +190,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 94
+          "seconds": 91
         }
       ],
       "expectation": "unsupported",
@@ -273,7 +273,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 182
+          "seconds": 221
         }
       ],
       "expectation": "works",
@@ -314,7 +314,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 254
+          "seconds": 286
         }
       ],
       "expectation": "works",
@@ -334,7 +334,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 261
+          "seconds": 292
         }
       ],
       "expectation": "works",
@@ -354,7 +354,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 182
+          "seconds": 222
         }
       ],
       "expectation": "works",
@@ -374,7 +374,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 199
+          "seconds": 241
         }
       ],
       "expectation": "works",
@@ -762,7 +762,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 140
+          "seconds": 152
         }
       ],
       "expectation": "works",
@@ -780,7 +780,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 146
+          "seconds": 147
         }
       ],
       "expectation": "works-anyway",
@@ -806,7 +806,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 54
+          "seconds": 50
         }
       ],
       "expectation": "works",
@@ -826,7 +826,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 98
+          "seconds": 100
         }
       ],
       "expectation": "works",
@@ -846,7 +846,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 356
+          "seconds": 355
         }
       ],
       "expectation": "unsupported",
@@ -870,7 +870,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 88
+          "seconds": 85
         }
       ],
       "expectation": "works",
@@ -891,7 +891,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 67
+          "seconds": 68
         }
       ],
       "expectation": "works",
@@ -911,7 +911,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 332
+          "seconds": 330
         }
       ],
       "expectation": "known-issue",
@@ -936,7 +936,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 319
+          "seconds": 320
         }
       ],
       "expectation": "unsupported",
@@ -977,7 +977,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 59
+          "seconds": 60
         }
       ],
       "expectation": "works",
@@ -995,7 +995,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 63
+          "seconds": 60
         }
       ],
       "expectation": "works",
@@ -1031,7 +1031,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 56
+          "seconds": 52
         }
       ],
       "expectation": "works",
@@ -1049,7 +1049,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 46
+          "seconds": 49
         }
       ],
       "expectation": "known-issue",
@@ -1095,7 +1095,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 76
+          "seconds": 74
         }
       ],
       "expectation": "works",
@@ -1115,7 +1115,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 81
+          "seconds": 84
         }
       ],
       "expectation": "works",
@@ -1135,7 +1135,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 145
+          "seconds": 140
         }
       ],
       "expectation": "works",
@@ -1153,7 +1153,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 49
+          "seconds": 48
         }
       ],
       "expectation": "works",
@@ -1173,7 +1173,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 65
+          "seconds": 58
         }
       ],
       "expectation": "works",
@@ -1191,7 +1191,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 71
+          "seconds": 72
         }
       ],
       "expectation": "works",
@@ -1211,7 +1211,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 87
+          "seconds": 85
         }
       ],
       "expectation": "works",
@@ -1229,7 +1229,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 86
+          "seconds": 82
         }
       ],
       "expectation": "works",
@@ -1247,7 +1247,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 329
+          "seconds": 331
         }
       ],
       "expectation": "unsupported",
@@ -1271,7 +1271,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 51
+          "seconds": 54
         }
       ],
       "expectation": "works",
@@ -1289,7 +1289,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 51
+          "seconds": 53
         }
       ],
       "expectation": "works",
@@ -1332,7 +1332,7 @@
       "attempts": [
         {
           "outcome": "failed",
-          "seconds": 114
+          "seconds": 109
         }
       ],
       "expectation": "unsupported",
@@ -8386,9 +8386,9 @@
       }
     },
     "upstream": {
-      "finished": "2026-12-24T06:56:28Z",
+      "finished": "2026-12-24T07:33:28Z",
       "revisions": {
-        "netns-nixos": "625f973a0701e5a37750c7b8e57368ab999bcda8",
+        "netns-nixos": "fa6e39da28acf48a9fce3bf3275307d923d16868",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     }
