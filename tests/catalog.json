@@ -121,10 +121,18 @@
       "expectation": "works",
       "files": [
         "tests/extras/eval/default.nix",
-        "tests/extras/eval/port-forwards.nix"
+        "tests/extras/eval/port-forwards.nix",
+        "tests/extras/eval/veths.nix"
       ],
       "options": {
-        "module": [],
+        "module": [
+          "networking.namespaces",
+          "networking.veths",
+          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.namespace",
+          "networking.veths.<name>.<name>.routes"
+        ],
         "namespace": []
       },
       "repo": "netns-nixos",
@@ -3187,6 +3195,26 @@
           "networking.interfaces.<name>.ipv4.routes.*.prefixLength",
           "networking.interfaces.<name>.ipv4.routes.*.via"
         ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/netns-extras-veths": {
+      "attr": "checks.{system}.netns-extras-veths",
+      "expectation": "works",
+      "files": [
+        "tests/extras/vm/veths.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.veths",
+          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.namespace",
+          "networking.veths.<name>.<name>.routes"
+        ],
+        "namespace": []
       },
       "repo": "netns-nixos",
       "type": "vm"

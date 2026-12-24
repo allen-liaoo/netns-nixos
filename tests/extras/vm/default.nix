@@ -2,4 +2,5 @@
 # builds one (tests/lib/vm.nix).
 vm: {
   port-forwards = vm ./port-forwards.nix;
+  veths = vm ./veths.nix;
 }

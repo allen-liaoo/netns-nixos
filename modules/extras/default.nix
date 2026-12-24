@@ -6,5 +6,6 @@
   imports = [
     ../netns
     ./port-forwards.nix
+    ./veths.nix
   ];
 }

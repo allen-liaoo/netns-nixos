@@ -8,7 +8,10 @@
 }:
 import ../../lib/eval.nix { inherit nixpkgs system module; } {
   name = "netns-extras-eval";
-  pieces = [ ./port-forwards.nix ];
+  pieces = [
+    ./port-forwards.nix
+    ./veths.nix
+  ];
   output =
     { bad, h, ... }:
     {

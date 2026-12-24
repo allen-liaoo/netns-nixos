@@ -82,6 +82,7 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 |---|---|
 | `namespace` | The end's namespace, `null` (default) for the host's |
 | `interface` | Configure the end's interface |
+| `address`, `routes`, `masquerade` | With `nixosModules.netns-extras`: the end's IPv4 address, subnets reached through the other end, and masquerading of what the other end sends through it |
 
 ### Running services in a namespace
 

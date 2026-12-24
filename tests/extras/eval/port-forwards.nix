@@ -139,7 +139,8 @@ in
       # Each mistake gets its own message, naming the forward and what to
       # set. Without them, the forward is silently missing.
       testBrokenForwardsAreReported = {
-        expr = lib.sort lib.lessThan (h.failedAssertions bad);
+        # Only portForwards' messages: the other pieces share this host.
+        expr = lib.sort lib.lessThan (lib.filter (lib.hasInfix "portForwards") (h.failedAssertions bad));
         expected = lib.sort lib.lessThan [
           "networking.namespaces.a.portForwards (tcp 1001): set `veth`. The namespace doesn't have exactly one veth with its peer on the host."
           "networking.namespaces.b.portForwards (tcp 1002): nope isn't an end of a veth (networking.veths) in this namespace."
