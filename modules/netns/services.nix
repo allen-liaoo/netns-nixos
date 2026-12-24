@@ -65,35 +65,31 @@ in
             default = null;
             example = "vpn";
             description = ''
-              Name of a namespace declared in `networking.namespaces` to run this service in.
-              The service starts once the namespace is online, uses its nameservers, and
-              stops when the namespace stops, or its firewall does (see `requireFirewall`).
-              Starting the service starts the namespace.
+              The namespace to run this service in, by its name in `networking.namespaces`.
+              The service starts once the namespace is online, and stops when the namespace
+              or its firewall stops (see `requireFirewall`). Starting the service also starts
+              the namespace. A name that isn't an enabled namespace, such as a typo, fails
+              evaluation, so the service can't end up running on the host.
 
-              A name that isn't an enabled namespace, such as a typo, fails evaluation.
-              Otherwise nothing would attach the service, and it would run on the host,
-              with the host's network.
+              The service looks names up inside the namespace, with the namespace's
+              nameservers, as long as:
 
-              The service resolves names inside the namespace, with the namespace's
-              nameservers (no DNS leaks), as long as:
-
-              - the namespace's `config` sets `networking.nameservers`. Otherwise the
-                service keeps the host's `/etc/resolv.conf`, and uses the host's nameservers
-                (see the namespace's `nameservers`);
+              - the namespace's `config` sets `networking.nameservers`. Otherwise the service
+                keeps the host's `/etc/resolv.conf` and uses the host's nameservers.
               - the host keeps NixOS's default name service cache, nsncd. With glibc's nscd
                 (`services.nscd.enableNsncd = false`), the namespace gets no cache of its
-                own, and every glibc lookup goes to the host's nscd, which resolves on the
-                host, with the host's DNS.
+                own, so glibc sends every lookup to the host's nscd, which uses the host's
+                DNS.
 
-              Some lookups leak to the host whatever the configuration. A network namespace
-              doesn't hide files, so a host daemon that resolves names can still be reached
-              through its socket file, and it resolves them on the host, with the host's
-              DNS:
+              Some lookups use the host's DNS whatever the configuration. A network namespace
+              doesn't hide the host's files, so the service can still reach a host daemon
+              through the daemon's socket file, and the daemon looks the name up on the host:
 
-              - D-Bus calls to systemd-resolved (`org.freedesktop.resolve1`), on a host
-                that runs it: `resolvectl`, and programs that use resolved's API directly.
-              - Calls to avahi's socket (`avahi-resolve`, `avahi-browse`), on a host that
-                runs avahi.
+              - D-Bus calls to systemd-resolved (`org.freedesktop.resolve1`), on a host that
+                runs it. `resolvectl` makes such calls, and so do programs that use resolved's
+                API directly.
+              - Calls to avahi's socket, on a host that runs avahi. `avahi-resolve` and
+                `avahi-browse` make such calls.
             '';
           };
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (

@@ -30,24 +30,27 @@ let
             "udp"
           ];
           default = "tcp";
-          description = "Protocol of the forwarded port.";
+          description = "The protocol of the forwarded port.";
         };
         port = mkOption {
           type = types.port;
-          description = "Port the service listens on inside the namespace.";
+          description = "The port the service listens on inside the namespace.";
         };
         hostPort = mkOption {
           type = types.port;
           default = config.port;
           defaultText = lib.literalExpression "port";
-          description = "Port on the host that's forwarded, on `hostInterface`.";
+          description = ''
+            The port on the host to forward. Traffic to it that comes in on `hostInterface`
+            goes to `port` in the namespace.
+          '';
         };
         hostInterface = mkOption {
           type = types.nullOr types.str;
           default = nat.externalInterface;
           defaultText = lib.literalExpression "config.networking.nat.externalInterface";
           description = ''
-            Host interface the port is forwarded from. To forward a port from several
+            The host interface to forward `hostPort` from. To forward a port from several
             interfaces, add a forward for each. A value other than the default needs
             `networking.nftables.enable` on the host.
           '';
@@ -57,33 +60,35 @@ let
           default = if config.hostInterface == nat.externalInterface then nat.externalIP else null;
           defaultText = lib.literalMD "`networking.nat.externalIP` on `networking.nat.externalInterface`, otherwise `null`";
           description = ''
-            Host IPv4 address the port is forwarded from, on `hostInterface`. `null`: any.
-            A value other than the default needs `networking.nftables.enable` on the host.
+            The host's IPv4 address to forward `hostPort` from, on `hostInterface`. With
+            `null`, traffic to any of the host's addresses is forwarded. A value other than
+            the default needs `networking.nftables.enable` on the host.
           '';
         };
         veth = mkOption {
           type = types.nullOr types.str;
           default = null;
           description = ''
-            The veth end in this namespace that forwarded traffic enters by, by interface
-            name (`networking.veths`). Its peer must be on the host. Its first IPv4 address,
-            set in the end's `interface` or in `config.networking.interfaces`, is the DNAT
-            target. `null`: the only end in this namespace whose peer is on the host.
+            The interface name of the veth end (from `networking.veths`) in this namespace
+            that forwarded traffic comes in by. The end's peer must be on the host. Traffic
+            is forwarded to the end's first IPv4 address, set in the end's `interface` or in
+            `config.networking.interfaces`. With `null`, the forward uses the only end in
+            this namespace whose peer is on the host.
           '';
         };
         masquerade = mkOption {
           type = types.bool;
           default = true;
           description = ''
-            Whether the host masquerades this forward's connections to its end of the veth,
-            so replies come back over the veth whatever the namespace's default route is.
-            The service then sees that address as every client's. Needs
-            `networking.nftables.enable` on the host.
+            Whether the host masquerades this forward's connections, so they come from the
+            host's end of the veth. Replies then come back over the veth, whatever the
+            namespace's default route is, but the service sees that address in place of
+            each client's. This needs `networking.nftables.enable` on the host.
 
-            `false`: the service sees real client addresses, but replies only reach clients
-            the namespace routes over the veth, for example with
+            With `false`, the service sees each client's real address, but replies reach
+            only the clients that the namespace routes over the veth, for example with
             `config.networking.interfaces.<veth>.ipv4.routes`. Such a route applies to all of
-            the namespace's traffic to those networks, not only this forward's.
+            the namespace's traffic to those clients' networks, not only this forward's.
           '';
         };
       };
@@ -179,10 +184,11 @@ let
       options.portForwards = mkOption {
         default = [ ];
         description = ''
-          Ports on the host forwarded to a service in this namespace (IPv4): DNAT to this
-          namespace's veth address, an opening for the port on that veth in this
-          namespace's firewall, and, unless `masquerade = false`, masquerading so replies
-          come back over the veth. Turns on the host's `networking.nat`, for forwarding.
+          Ports on the host to forward to services in this namespace, over IPv4. For each
+          forward, the host redirects incoming traffic (DNAT) to this namespace's address
+          on a veth, and this namespace's firewall opens the port on that veth. Unless
+          `masquerade = false`, the host also masquerades the connections, so replies come
+          back over the veth. Any forward turns on the host's `networking.nat`.
         '';
         example = lib.literalExpression ''
           [ { port = 8080; } ]

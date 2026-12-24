@@ -26,21 +26,24 @@ let
         namespace = mkOption {
           type = types.nullOr types.str;
           default = null;
-          description = "Namespace this end is in, declared in `networking.namespaces`. `null`: the host.";
+          description = ''
+            The namespace this end is in, which must be declared in `networking.namespaces`.
+            With `null`, the end is on the host.
+          '';
         };
         name = mkOption {
           type = types.str;
           default = name;
           defaultText = lib.literalExpression "<end>";
-          description = "Interface name of this end. Defaults to the submodule name.";
+          description = "The interface name of this end. It defaults to the end's attribute name, `<end>`.";
         };
         interface = mkOption {
           type = types.nullOr types.deferredModule;
           default = null;
           description = ''
-            This end's `networking.interfaces.<name>`, applied where the end is: the host's
-            `networking.interfaces`, or its namespace's `config.networking.interfaces`.
-            `null`: nothing is added.
+            Settings for this end's interface, the same as in `networking.interfaces.<name>`.
+            They go into the `networking.interfaces` of wherever the end is: the host's, or
+            the `config` of the end's namespace.
           '';
         };
       };
@@ -63,18 +66,20 @@ let
           defaultText = lib.literalExpression "<name>";
           readOnly = true;
           description = ''
-            The namespace's name: its path is `/run/netns/<name>`, and its units are named
-            `netns@<name>` and `netns-<name>-*`. Taken from the attribute name.
+            The namespace's name, taken from its attribute name. The namespace is mounted at
+            `/run/netns/<name>`, and its systemd units are named `netns@<name>` and
+            `netns-<name>-*`.
           '';
         };
         config = mkOption {
           type = types.deferredModule;
           default = { };
           description = ''
-            NixOS networking configuration of this namespace: `networking.interfaces`,
-            `networking.firewall`, `networking.nftables`, `networking.nat`,
-            `networking.wireguard`, `networking.nameservers`, `networking.localCommands`, ...
-            exactly as for the host.
+            The namespace's networking, written with the same options as the host's:
+            `networking.interfaces`, `networking.firewall`, `networking.nftables`,
+            `networking.nat`, `networking.wireguard`, `networking.nameservers`,
+            `networking.localCommands` and so on. It's evaluated as a NixOS configuration of
+            its own, but only its networking runs in the namespace.
           '';
           example = lib.literalExpression ''
             {
@@ -88,8 +93,8 @@ let
           internal = true;
           default = evalNs name ([ config.config ] ++ veths.interfaceModules hostConfig name);
           description = ''
-            The nested evaluation: an attribute set with at least `config` and `options`.
-            Overridden by the upstream-test harness, which supplies an existing evaluation.
+            The nested evaluation of `config`, an attribute set with at least `config` and
+            `options`. The upstream-test harness overrides it with an existing evaluation.
           '';
         };
         unitMap = mkOption {
@@ -110,9 +115,10 @@ let
               lib.attrNames (namespaces.specialTargets name) ++ map (u: "${u}.target") (lib.attrNames config.harvestedTargets)
             ) units.mapUnitName) [ "multi-user.target" ];
           description = ''
-            Unit names in the nested evaluation (services without `.service`, targets with
-            `.target`) -> unit names on the host. The same renaming harvested units'
-            dependencies get, except `multi-user.target`, which stays root's.
+            Maps each harvested unit and special target in the nested evaluation to its name
+            on the host, renamed the same way as harvested units' dependencies. Services are
+            named without `.service`, targets with `.target`. `multi-user.target` is left out,
+            because it keeps naming root's.
           '';
         };
         unsupported = mkOption {
@@ -122,62 +128,62 @@ let
           # Each reason starts with the namespace's config, which the option
           # paths in it are relative to, as in the warnings it becomes.
           default = map (r: "networking.namespaces.${name}.config: ${r}") (unsupported.unsupportedOf hostConfig name config);
-          description = "Reasons this namespace's configuration can't work in a namespace. Emitted as warnings.";
+          description = "Messages saying which parts of `config` can't work in a namespace, and why. Each becomes a warning.";
         };
         harvested = mkOption {
           type = types.raw;
           readOnly = true;
           internal = true;
           default = harvest.harvestedOf config;
-          description = "The nested evaluation's services that are redefined on the host.";
+          description = "The services of the nested evaluation that are redefined on the host.";
         };
         harvestedTargets = mkOption {
           type = types.raw;
           readOnly = true;
           internal = true;
           default = harvest.harvestedTargetsOf config;
-          description = "The nested evaluation's targets that are redefined on the host.";
+          description = "The targets of the nested evaluation that are redefined on the host.";
         };
         extraHarvest = mkOption {
           type = types.listOf types.str;
           internal = true;
           default = [ ];
           description = ''
-            Regexes of extra service names (without `.service`) in the nested evaluation's
-            systemd.services to redefine on the host, for networking services defined outside
-            the upstream modules this module knows about. Services from those modules are
-            always harvested.
+            Regexes for more services of the nested evaluation to redefine on the host,
+            matched against names without `.service`. They're for networking services from
+            modules outside `harvestFiles`. Services from modules in `harvestFiles` are always
+            harvested.
           '';
         };
         requireFirewall = mkOption {
           type = types.bool;
           default = true;
           description = ''
-            Whether services, sockets and containers attached to this namespace are bound to
-            its firewall: the unit that loads its rules. That's whichever harvested unit NixOS
-            orders before `network-pre.target`, so `nftables` or, with iptables, `firewall`.
+            Whether the services, sockets and containers attached to this namespace depend
+            on its firewall, the unit that loads the namespace's rules (`nftables`, or
+            `firewall` with iptables).
 
-            With `true`, an attached unit has both `BindsTo=` and `After=` on the firewall. It
-            starts only once the firewall is active, doesn't start if the firewall fails to
-            start (for example, on an error in the ruleset), and stops whenever the firewall
-            stops. Reloads don't propagate, so `nixos-rebuild switch` reloads changed rules
-            without restarting attached services.
+            With `true`, an attached unit starts only after the firewall has started, and
+            stops when the firewall stops. If the firewall fails to start, for example
+            because of an error in the ruleset, the attached unit doesn't start either. A
+            reload doesn't restart attached units, so `nixos-rebuild switch` can change the
+            rules without restarting them.
 
-            With `false`, attached units only pull the firewall in, like services on the host,
-            and that fails open. If the firewall fails to start, they start anyway, in a
-            namespace with no rules. If it stops, its stop command deletes the rules, and they
-            keep running without them.
+            With `false`, an attached unit only pulls the firewall in, as a service on the
+            host does. If the firewall fails to start, the unit starts anyway, in a
+            namespace with no rules. If the firewall stops, its rules are deleted, and the
+            unit keeps running without them.
 
-            It follows the firewall's unit, not its rules or a tunnel, so it isn't a VPN kill
-            switch:
+            This option isn't a VPN kill switch, because it follows the firewall's unit,
+            not the rules or a tunnel:
 
-            - A failed iptables reload removes the old rules and leaves the unit active, with
-              no rules. nftables loads a ruleset atomically and keeps the old one when a reload
-              fails.
-            - Rules changed by hand (`ip netns exec <name> nft flush ruleset`) go unnoticed.
-            - A tunnel going down doesn't stop anything. Traffic then takes whatever routes
-              are left, such as a veth to the host. To keep it off them, add a rule in `config`
-              that only lets traffic out through the tunnel.
+            - A failed iptables reload removes the old rules but leaves the unit active.
+              (A failed nftables reload keeps the old rules.)
+            - Rules changed by hand, for example with
+              `ip netns exec <name> nft flush ruleset`, go unnoticed.
+            - A tunnel going down doesn't stop anything, and traffic then takes the routes
+              that are left, such as a veth to the host. To block that, add a rule in
+              `config` that lets traffic out only through the tunnel.
           '';
         };
         sysctl = mkOption {
@@ -187,9 +193,9 @@ let
             "net.ipv4.ip_unprivileged_port_start" = 0;
           };
           description = ''
-            Extra `net.*` sysctls applied inside this namespace. They take precedence over the
-            `net.*` entries of `config.boot.kernel.sysctl`. Other keys aren't per namespace and
-            are ignored.
+            Extra `net.*` sysctls to set inside this namespace, on top of the `net.*` entries
+            of `config.boot.kernel.sysctl`. Where both set a key, this option wins. Other
+            keys are ignored, because only `net.*` sysctls are per namespace.
           '';
         };
         nameservers = mkOption {
@@ -199,12 +205,12 @@ let
           defaultText = lib.literalExpression "config.networking.nameservers";
           description = ''
             The namespace's nameservers, taken from `config.networking.nameservers`. Services
-            attached to the namespace resolve with them.
+            attached to the namespace look names up with them.
 
-            When it's empty, attached services keep the host's `/etc/resolv.conf`, and send
-            the host's nameservers their queries from inside the namespace. That fails when
-            those nameservers are only reachable from the host, such as `127.0.0.53` on a
-            host with systemd-resolved. Set `networking.nameservers` in `config` for any
+            When the list is empty, attached services keep the host's `/etc/resolv.conf`, and
+            send their queries to the host's nameservers from inside the namespace. That
+            fails for nameservers that only the host can reach, such as `127.0.0.53` on a
+            host with systemd-resolved. So set `networking.nameservers` in `config` for any
             namespace whose services look names up.
           '';
         };
@@ -213,9 +219,9 @@ let
           default = [ ];
           example = [ "eth1" ];
           description = ''
-            Existing host interfaces, such as physical NICs, to move into this
-            namespace. Configure them in `config.networking.interfaces`. They return to the
-            host when the namespace is stopped.
+            Host interfaces, such as physical NICs, to move into this namespace. Configure
+            them in `config.networking.interfaces`. They move back to the host when the
+            namespace stops.
           '';
         };
       };
@@ -226,20 +232,20 @@ in
     type = types.attrsOf (types.submodule nsOpts);
     default = { };
     description = ''
-      Network namespaces, each with its own interfaces, firewall and routing, configured
-      with NixOS's own networking options in `config`. Link one to the host or to another
-      namespace with `networking.veths`, and attach services to a namespace with
-      `systemd.services.<name>.networkNamespace`.
+      Network namespaces, each with its own interfaces, firewall and routes. A
+      namespace's networking is set in its `config`, with NixOS's usual networking
+      options. `networking.veths` links a namespace to the host or to another namespace,
+      and `systemd.services.<name>.networkNamespace` runs a service inside one.
 
-      To keep the DNS lookups of attached services inside a namespace, so they don't leak
-      to the host's DNS:
+      To keep the DNS lookups of attached services inside the namespace, so they don't
+      go to the host's DNS:
 
       - set `networking.nameservers` in the namespace's `config`;
       - keep NixOS's default name service cache, nsncd, on the host
         (`services.nscd.enableNsncd`, on by default).
 
-      A few lookups still reach the host's resolvers, no matter the configuration: see
-      `systemd.services.<name>.networkNamespace`.
+      A few kinds of lookup still go to the host's DNS whatever the configuration, as
+      `systemd.services.<name>.networkNamespace` describes.
     '';
   };
 
@@ -253,12 +259,12 @@ in
     };
     default = { };
     description = ''
-      veth pairs: two linked interfaces, on the host or in a namespace declared in 
-      `networking.namespaces`. An end's key <end> is its interface name, unless it sets 
-      `name`.
+      veth pairs. A veth pair is two linked interfaces, its ends, and each end is on the
+      host or in a namespace declared in `networking.namespaces`. An end's attribute
+      name, `<end>`, is its interface name, unless the end sets `name`.
 
       Configure an end's addresses in its `interface`, or in the `networking.interfaces`
-      config of where the end is.
+      of wherever the end is.
 
       `veth-<pair>.service` creates the pair when its namespaces start, and deletes it
       when one of them stops. A pair with an end in a disabled namespace isn't created.

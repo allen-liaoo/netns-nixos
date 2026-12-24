@@ -24,35 +24,37 @@ in
             default = null;
             example = "vpn";
             description = ''
-              Name of a namespace declared in `networking.namespaces` to run this container
-              in. Sets `networkNamespace` to `/run/netns/<name>`, and attaches
-              `container@<name>.service` to the namespace like a service with
-              `networkNamespace`.
+              The namespace to run this container in, by its name in `networking.namespaces`.
+              It sets `networkNamespace` to the namespace's path, `/run/netns/<name>`, and
+              attaches `container@<name>.service` to the namespace, as
+              `systemd.services.<name>.networkNamespace` does for a service. A name that
+              isn't an enabled namespace fails evaluation.
 
-              Prefer it to setting the `networkNamespace` path for a declared namespace. The
-              path is only passed to systemd-nspawn, which doesn't know which unit creates
-              the namespace, so the container:
+              Use this option rather than setting `networkNamespace` to the path yourself.
+              With the path alone, the container enters the namespace, but nothing ties the
+              container to the unit that creates the namespace, so the container:
 
               - can start at boot before the namespace exists, and fail;
               - keeps running in the old namespace when the namespace is deleted and created
-                again. The old one lives on while a process is in it, cut off from the new
-                one's interfaces and firewall;
-              - gets the host's DNS, because `container@<name>.service` copies
+                again, cut off from the new namespace's interfaces and firewall;
+              - gets the host's DNS, because `container@<name>.service` copies the host's
                 `/etc/resolv.conf` into the container when it starts.
 
-              With this option, the container starts once the namespace is online, stops with
-              it and with its firewall (see `requireFirewall`), and copies the namespace's
-              `resolv.conf` instead. Like the path, it can't be combined with `privateNetwork`
-              or `interfaces`. A name that isn't an enabled namespace fails evaluation.
+              With this option, the container starts once the namespace is online, stops
+              with the namespace and its firewall (see `requireFirewall`), and gets the
+              namespace's `resolv.conf` instead. Like `networkNamespace`, this option can't
+              be combined with `privateNetwork` or `interfaces`.
 
-              The container shares the namespace's network, and its own NixOS networking runs
-              there too. Its firewall, on by default, writes the same nftables table
-              (`nixos-fw`) as the namespace's and replaces the namespace's rules, and
-              `requireFirewall` can't tell, because the namespace's firewall unit is still
-              active. Set `networking.firewall.enable = false` (and leave `networking.nat`
-              off) in the container, and put its rules in the namespace's `config`. The
-              container's own `networking.interfaces` would also act on the namespace's
-              interfaces; that's untested.
+              The container shares the namespace's network, so the container's own NixOS
+              networking runs in the namespace too:
+
+              - The container's firewall, on by default, replaces the namespace's rules,
+                because both write the same nftables table (`nixos-fw`). `requireFirewall`
+                doesn't notice, because the namespace's firewall unit stays active. So set
+                `networking.firewall.enable = false` in the container, leave its
+                `networking.nat` off, and put its rules in the namespace's `config`.
+              - The container's `networking.interfaces` would act on the namespace's
+                interfaces. That's untested.
             '';
           };
           config.networkNamespace = lib.mkIf (config.networkNamespaceName != null) (

@@ -105,30 +105,25 @@ in
             default = null;
             example = "vpn";
             description = ''
-              Name of a namespace declared in `networking.namespaces` to create this socket
-              unit's sockets in. A name that isn't an enabled namespace fails evaluation, so
-              the socket can't end up listening on the host.
+              The namespace to create this socket unit's sockets in, by its name in
+              `networking.namespaces`. A name that isn't an enabled namespace fails
+              evaluation, so the socket can't end up listening on the host.
 
-              With socket activation, systemd creates the listening socket itself, in the
-              host's namespace, and hands it to the service when a connection arrives. So
-              attaching only the service isn't enough: it would run in the namespace, but
-              accept connections that arrive on the host. The other way round, the service
-              the socket activates must have the same `networkNamespace`, or evaluation
-              fails: it would accept connections in the namespace, but make its own, DNS
-              lookups included, from the host.
+              The service that the socket activates must have the same `networkNamespace`,
+              or evaluation fails. systemd creates the listening sockets itself and hands
+              them to the service, so the socket and the service each need attaching:
 
-              The socket is bound to the namespace and, with `requireFirewall`, its firewall,
-              and pulls in the rest of the namespace. It's ordered after those two only, not
-              after the namespace is online. A socket unit is ordered before
-              `sockets.target`, so before `basic.target`, while the units that set the
-              namespace's addresses are ordered after `basic.target`. Ordering the socket
-              after them would make a cycle, which systemd breaks at boot by dropping one of
-              the jobs. The units that create the namespace and load its firewall have no
-              default dependencies, so they can start that early.
+              - With only the service attached, the service would run in the namespace, but
+                accept connections that arrive on the host.
+              - With only the socket attached, the service would accept connections in the
+                namespace, but make its own connections, DNS lookups included, from the host.
 
-              The namespace has no addresses yet when the socket starts. A socket that
-              listens on a port alone (`"8080"`) binds fine. One on a specific address
-              (`"10.250.0.2:8080"`) needs `socketConfig.FreeBind = true`.
+              The socket starts after the namespace and its firewall (see `requireFirewall`),
+              and stops with them. It doesn't wait for the namespace to be online, because
+              socket units start early in boot, before the units that set the namespace's
+              addresses can run. So a socket that listens on a port alone (`"8080"`) binds
+              fine, but a socket on a specific address (`"10.250.0.2:8080"`) needs
+              `socketConfig.FreeBind = true`.
             '';
           };
           # Only for an enabled namespace. For any other name, the assertions
