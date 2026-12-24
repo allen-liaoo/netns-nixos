@@ -8,9 +8,9 @@
 { config, lib, ... }:
 let
   inherit (lib) mkOption types;
-  units = import ./lib/units.nix { inherit lib; };
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
   inNamespace = lib.filterAttrs (_: c: c.networkNamespaceName != null) config.containers;
 in
 {
@@ -56,7 +56,7 @@ in
             '';
           };
           config.networkNamespace = lib.mkIf (config.networkNamespaceName != null) (
-            units.nsPath config.networkNamespaceName
+            namespaces.nsPath config.networkNamespaceName
           );
         }
       )

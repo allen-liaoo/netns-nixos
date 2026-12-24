@@ -13,7 +13,8 @@
     # (sys-subsystem-net-devices-<if>.device)
     # of every unit built on an interface NixOS doesn't create, such as a
     # veth end or a moved NIC. That dependency is the only record of which
-    # unit uses which interface; lib/units.nix (mapEntry) translates it. The
+    # unit uses which interface; transformDirectiveEntry
+    # (lib/unit/directives.nix) translates it. The
     # other effects of isContainer are handled where they matter: dhcpcd's
     # package (dhcpcdWithoutUdev below), and whole-system assertions, which
     # the host doesn't pass on (namespace.nix).

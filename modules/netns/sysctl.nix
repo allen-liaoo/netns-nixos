@@ -8,10 +8,20 @@
   ...
 }:
 let
-  units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor preTarget networkTarget;
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
+  inherit (namespaces) anchor preTarget networkTarget;
+  inherit (import ./lib/systemd.nix { inherit lib; }) netDevice;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
+
+  unitsLib = import ./lib/unit { inherit lib; };
+  nsUnits = lib.mapAttrs (
+    n: _:
+    unitsLib {
+      hostConfig = config;
+      nsName = n;
+    }
+  ) enabled;
 
   sysctlValue =
     v:
@@ -53,12 +63,12 @@ let
 
   # Input: namespace `n`, its options `ns`, and an interface `i` in it.
   # Output: dependency lists that make a unit built on `i` follow it, the
-  # way harvested units follow their interfaces (lib/units.nix,
+  # way harvested units follow their interfaces (lib/unit/rebuilding.nix,
   # harvestedServices).
   followInterface =
     n: ns: i:
     let
-      creator = (units.interfaceCreators utils config n ns).${units.netDevice utils i} or null;
+      creator = (nsUnits.${n}.interfaceCreators utils).${netDevice utils i} or null;
       netdev = "${i}-netdev";
     in
     if creator != null then
@@ -79,7 +89,7 @@ let
       # NixOS creates i, with the unit upstream names <if>-netdev: as a unit
       # bound to a harvested unit.
       let
-        u = units.mapUnit n ns "${netdev}.service";
+        u = nsUnits.${n}.mapUnitName "${netdev}.service";
       in
       {
         bindsTo = [ u ];
@@ -101,7 +111,7 @@ let
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
-          NetworkNamespacePath = units.nsPath n;
+          NetworkNamespacePath = namespaces.nsPath n;
           # -e: skip keys that do not exist in a non-init namespace.
           ExecStart = "${pkgs.procps}/bin/sysctl -e -p ${pkgs.writeText "netns-${n}-sysctl-${suffix}.conf" (
             lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${sysctlValue v}\n") attrs)

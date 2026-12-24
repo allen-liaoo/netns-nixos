@@ -4,10 +4,10 @@
 # `config` is harvested instead and runs entirely in the namespace.)
 { config, lib, ... }:
 let
-  units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor preTarget firewallTarget;
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
+  inherit (namespaces) anchor preTarget firewallTarget;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
 in
 {
   config = lib.mkIf (enabled != { }) {

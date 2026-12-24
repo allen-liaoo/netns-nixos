@@ -4,14 +4,24 @@
 { config, lib, ... }:
 let
   inherit (lib) mkOption types;
-  units = import ./lib/units.nix { inherit lib; };
-  inherit (units) anchor onlineTarget upTarget;
+  namespaces = import ./lib/namespaces.nix { inherit lib; };
+  inherit (namespaces) anchor onlineTarget upTarget;
+  inherit (import ./lib/systemd.nix { inherit lib; }) asList;
 
-  enabled = units.enabledNamespaces config.networking.namespaces;
+  enabled = namespaces.enabledNamespaces config.networking.namespaces;
+
+  unitsLib = import ./lib/unit { inherit lib; };
+  nsUnits = lib.mapAttrs (
+    n: _:
+    unitsLib {
+      hostConfig = config;
+      nsName = n;
+    }
+  ) enabled;
 
   # The firewall target a consumer is bound to if the namespace has
-  # requireFirewall (see units.requiredFirewall)
-  requiredFirewall = n: units.requiredFirewall n enabled.${n};
+  # requireFirewall (see requiredFirewall in lib/unit/rebuilding.nix)
+  requiredFirewall = n: nsUnits.${n}.requiredFirewall;
 
   consumer = n: {
     bindsTo = [ (anchor n) ] ++ requiredFirewall n;
@@ -24,20 +34,20 @@ let
     ]
     ++ requiredFirewall n;
     serviceConfig = {
-      NetworkNamespacePath = units.nsPath n;
+      NetworkNamespacePath = namespaces.nsPath n;
       BindReadOnlyPaths = lib.optional (
         enabled.${n}.nameservers != [ ]
       ) "/etc/netns/${n}/resolv.conf:/etc/resolv.conf";
       BindPaths =
-        lib.optional (units.useNsncd config) "${units.nscdDir n}:/run/nscd"
+        lib.optional (namespaces.useNsncd config) "${namespaces.nscdDir n}:/run/nscd"
         # The namespace's own /run and /var/lib directories (dhcpcd's control
         # socket, ...), as its harvested services see them. "-": a directory
         # that doesn't exist yet is skipped.
         ++ lib.concatMap (
           svc:
-          map (d: "-/run/nixos-netns/${n}/${d}:/run/${d}") (units.asList (svc.serviceConfig.RuntimeDirectory or [ ]))
+          map (d: "-/run/nixos-netns/${n}/${d}:/run/${d}") (asList (svc.serviceConfig.RuntimeDirectory or [ ]))
           ++ map (d: "-/var/lib/nixos-netns/${n}/${d}:/var/lib/${d}") (
-            units.asList (svc.serviceConfig.StateDirectory or [ ])
+            asList (svc.serviceConfig.StateDirectory or [ ])
           )
         ) (lib.attrValues enabled.${n}.harvested);
     };
