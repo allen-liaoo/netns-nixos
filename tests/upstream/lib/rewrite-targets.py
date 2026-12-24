@@ -5,6 +5,11 @@ import json as _netns_json
 import re as _netns_re
 from typing import Any as _NetnsAny
 
+# Node name -> { upstream target -> the namespace's target }. harness.nix
+# replaces @targets@ with this map as JSON (builtins.toJSON) before the
+# script runs. The raw triple-quoted string keeps the JSON's quotes and
+# backslashes as written; unit names can't contain """, so it can't end
+# early.
 _netns_maps: dict[str, dict[str, str]] = _netns_json.loads(r"""@targets@""")
 
 

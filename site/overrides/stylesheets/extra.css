@@ -33,3 +33,22 @@ html .md-typeset details.cases > p:last-child {
   min-width: 100%;
   width: 0;
 }
+
+/* The kinds of units in how-it-works.md, as labels in its tables and text.
+   The ordering diagram's classDefs use the same colors. The background is
+   the color made translucent, so the text keeps the theme's color, light or
+   dark. */
+.md-typeset .unit-kind {
+  background: color-mix(in srgb, var(--unit-kind-color) 20%, transparent);
+  border: 1px solid var(--unit-kind-color);
+  border-radius: 0.2rem;
+  padding: 0 0.3em;
+  white-space: nowrap;
+}
+
+.md-typeset .unit-kind.network-target { --unit-kind-color: #3b82f6; }
+.md-typeset .unit-kind.harvested { --unit-kind-color: #22c55e; }
+.md-typeset .unit-kind.creator { --unit-kind-color: #f97316; }
+.md-typeset .unit-kind.host { --unit-kind-color: #94a3b8; }
+.md-typeset .unit-kind.added { --unit-kind-color: #a855f7; }
+.md-typeset .unit-kind.dropped { --unit-kind-color: #ef4444; }

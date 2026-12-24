@@ -79,9 +79,7 @@ validation:
     unrecognized_links: warn
 
 nav:
-  - Home:
-      - index.md
-      - Compared with others: comparison.md
+  - Home: index.md
   - How it works:
       - how-it-works.md
       - Limitations: limitations.md
