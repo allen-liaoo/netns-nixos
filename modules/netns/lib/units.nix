@@ -507,7 +507,7 @@ rec {
   # exception: it's dropped from every list (isTunDevice), so it starts
   # nothing. A harvested unit starts if a started unit pulls it in, through
   # either side's options.
-  unitsFollowingNamespaceStart =
+  unitsFollowingNsStart =
     ns:
     let
       units = harvestedUnits ns;
@@ -557,7 +557,7 @@ rec {
   harvestedServices =
     hostOnly: nsncd: creators: n: ns:
     let
-      followsNamespaceStart = unitsFollowingNamespaceStart ns;
+      followsNsStart = unitsFollowingNsStart ns;
     in
     lib.mapAttrs' (
       u: svc:
@@ -673,7 +673,7 @@ rec {
             # would start it on its own.
             wantedBy = lib.unique (
               mapPulledInBy hostOnly n ns svc "wantedBy"
-              ++ lib.optionals (followsNamespaceStart ? "${u}.service") (
+              ++ lib.optionals (followsNsStart ? "${u}.service") (
                 followed ++ map (mapUnit n ns) boundHarvested
               )
             );

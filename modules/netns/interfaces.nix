@@ -45,7 +45,7 @@ let
       };
 
   # A pair's unit, from its two ends (lib/veths.nix, endsOf).
-  veth =
+  vethService =
     pair: es:
     let
       a = lib.elemAt es 0;
@@ -75,7 +75,7 @@ let
       preStop = "${ipIn a} link del dev ${a.name} || true";
     };
 
-  move =
+  moveService =
     n: nic:
     let
       dev = "sys-subsystem-net-devices-${utils.escapeSystemdPath nic}.device";
@@ -135,8 +135,8 @@ in
 {
   config = lib.mkIf (enabled != { }) {
     systemd.services = lib.mkMerge (
-      [ (lib.mapAttrs' veth (veths.activePairs config)) ]
-      ++ lib.mapAttrsToList (n: ns: lib.listToAttrs (map (move n) ns.interfaces)) enabled
+      [ (lib.mapAttrs' vethService (veths.activePairs config)) ]
+      ++ lib.mapAttrsToList (n: ns: lib.listToAttrs (map (moveService n) ns.interfaces)) enabled
     );
 
     # Host ends' `interface`. Namespace ends' go into the namespace's nested

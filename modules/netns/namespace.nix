@@ -75,13 +75,15 @@ let
       if [ "$failed" != 0 ]; then exit 1; fi
       touch "$out"
     '';
+
+  forEachNamespace = f: lib.mapAttrsToList f enabled;
 in
 {
   config = lib.mkIf (enabled != { }) {
     # The nested evaluation's assertions and warnings surface on the host,
     # except those of non-networking NixOS modules (harvest.passedOnDefs).
     assertions = lib.concatLists (
-      lib.mapAttrsToList (
+      forEachNamespace (
         n: ns:
         map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) (
           harvest.passedOnDefs modulesPath ns.eval.options.assertions
@@ -103,10 +105,10 @@ in
           assertion = false;
           message = "networking.namespaces.${n}.config: ${i.unit} depends on ${i.entry} through ${i.directive}=, but the namespace's config doesn't enable ${i.entry}; only the host's does. Keeping the dependency would tie ${i.unit} to the host's ${i.entry}, and dropping it would change what ${i.unit} does, because ${i.directive}= doesn't ignore a missing unit. Remove the dependency from ${i.unit}, or run the service on the host with systemd.services.<name>.networkNamespace = \"${n}\".";
         }) (units.missingRequired (units.hostOnlyUnits config ns) n ns)
-      ) enabled
+      )
     );
     warnings = lib.concatLists (
-      lib.mapAttrsToList (
+    forEachNamespace (
         n: ns:
         map (w: "networking.namespaces.${n}.config: ${w}") (
           harvest.passedOnDefs modulesPath ns.eval.options.warnings
@@ -140,7 +142,7 @@ in
             ) refs
           ) (units.scriptReferences n ns)
         )
-      ) enabled
+      )
     );
 
     systemd.services = lib.mkMerge (
@@ -176,7 +178,7 @@ in
           };
         }
       ]
-      ++ lib.mapAttrsToList (
+      ++ forEachNamespace (
         n: ns:
         units.harvestedServices (units.hostOnlyUnits config ns) (units.useNsncd config) (units.interfaceCreators utils config n ns) n ns
         // {
@@ -185,7 +187,7 @@ in
             wantedBy = [ "multi-user.target" ];
           };
         }
-      ) enabled
+      )
     );
 
     # The namespace's copies of root's targets, in root's order:
@@ -194,7 +196,7 @@ in
     # for what upstream hangs off its root counterpart.
     systemd.targets = lib.mkMerge (
       lib.concatLists (
-        lib.mapAttrsToList (n: ns: [
+        forEachNamespace (n: ns: [
           (units.harvestedTargetUnits (units.hostOnlyUnits config ns) n ns)
           {
             "netns-${n}-pre" = {
@@ -238,13 +240,13 @@ in
               after = [ (anchor n) ];
             };
           }
-        ]) enabled
+        ])
       )
     );
 
-    system.checks = lib.mapAttrsToList dropInCheck enabled;
+    system.checks = forEachNamespace dropInCheck;
 
     # Bind-mounted over /run/nixos/network in every harvested service.
-    systemd.tmpfiles.rules = lib.mapAttrsToList (n: _: "d /run/nixos/netns/${n}/network 0755 root root -") enabled;
+    systemd.tmpfiles.rules = forEachNamespace (n: _: "d /run/nixos/netns/${n}/network 0755 root root -");
   };
 }

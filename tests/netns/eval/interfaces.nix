@@ -469,7 +469,7 @@ in
           n:
           let
             ns = cfg.networking.namespaces.${n};
-            started = units.unitsFollowingNamespaceStart ns;
+            started = units.unitsFollowingNsStart ns;
           in
           map (u: "${n}: ${u}") (
             lib.filter (u: !(started ? "${u}.service")) (
@@ -495,7 +495,7 @@ in
       # as starting with the namespace either, or it would be wanted by
       # what it's built on.
       testTunDeviceStartsNothing = {
-        expr = units.unitsFollowingNamespaceStart cfg.networking.namespaces.tt ? "tun-user.service";
+        expr = units.unitsFollowingNsStart cfg.networking.namespaces.tt ? "tun-user.service";
         expected = false;
       };
 
