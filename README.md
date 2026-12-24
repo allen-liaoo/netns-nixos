@@ -74,6 +74,7 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 | `interfaces` | Host interfaces to move into the namespace (see [Interfaces](#interfaces)) |
 | `requireFirewall` | Whether attached services are bound to the namespace's firewall, so they don't run without it. On by default |
 | `sysctl` | Extra `net.*` sysctls for the namespace, on top of those from `config.boot.kernel.sysctl` |
+| `killSwitch` | With `nixosModules.netns-extras`: let new connections leave only through the listed interfaces, such as a VPN tunnel |
 | `portForwards` | With `nixosModules.netns-extras`: forward ports from the host to the namespace |
 
 

@@ -5,6 +5,7 @@
 {
   imports = [
     ../netns
+    ./kill-switch.nix
     ./port-forwards.nix
     ./veths.nix
   ];

@@ -120,12 +120,16 @@
       "expectation": "works",
       "files": [
         "tests/extras/eval/default.nix",
+        "tests/extras/eval/kill-switch.nix",
         "tests/extras/eval/port-forwards.nix",
         "tests/extras/eval/veths.nix"
       ],
       "options": {
         "module": [
           "networking.namespaces",
+          "networking.namespaces.<name>.killSwitch.allowedEgress",
+          "networking.namespaces.<name>.killSwitch.interfaces",
+          "networking.namespaces.<name>.requireFirewall",
           "networking.veths",
           "networking.veths.<name>.<name>.address",
           "networking.veths.<name>.<name>.interface",
@@ -3156,6 +3160,33 @@
           "networking.localCommands",
           "networking.nameservers",
           "networking.search"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/netns-extras-kill-switch": {
+      "attr": "checks.{system}.netns-extras-kill-switch",
+      "expectation": "works",
+      "files": [
+        "tests/extras/vm/kill-switch.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.killSwitch.allowedEgress",
+          "networking.namespaces.<name>.killSwitch.interfaces",
+          "networking.veths",
+          "networking.veths.<name>.<name>.address",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.routes",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.firewall.allowedTCPPorts",
+          "networking.firewall.interfaces",
+          "networking.firewall.interfaces.<name>.allowedTCPPorts"
         ]
       },
       "repo": "netns-nixos",
