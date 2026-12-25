@@ -1571,6 +1571,46 @@
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.saeOnly"
     },
+    "vm/examples-isolating-services-router": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 272
+        }
+      ],
+      "expectation": "works",
+      "files": [
+        "tests/examples/vm/isolating-services-router.nix",
+        "tests/examples/vm/isolating-services.nix",
+        "examples/isolating-services/router.nix",
+        "examples/isolating-services/options.nix",
+        "examples/isolating-services/services.nix"
+      ],
+      "outcome": "passed",
+      "repo": "netns-nixos",
+      "suite": "examples",
+      "type": "vm"
+    },
+    "vm/examples-isolating-services-veth-pairs": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 249
+        }
+      ],
+      "expectation": "works",
+      "files": [
+        "tests/examples/vm/isolating-services-veth-pairs.nix",
+        "tests/examples/vm/isolating-services.nix",
+        "examples/isolating-services/veth-pairs.nix",
+        "examples/isolating-services/options.nix",
+        "examples/isolating-services/services.nix"
+      ],
+      "outcome": "passed",
+      "repo": "netns-nixos",
+      "suite": "examples",
+      "type": "vm"
+    },
     "vm/netns-containers": {
       "attempts": [
         {
@@ -1800,6 +1840,8 @@
         "cases": [
           "eval/netns-eval",
           "eval/netns-extras-eval",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -1815,10 +1857,10 @@
           "vm/netns-wireguard"
         ],
         "declaredIn": [
+          "modules/netns/options.nix",
           "modules/extras/veths.nix",
           "modules/extras/port-forwards.nix",
-          "modules/extras/kill-switch.nix",
-          "modules/netns/options.nix"
+          "modules/extras/kill-switch.nix"
         ],
         "loc": [
           "networking",
@@ -1828,6 +1870,8 @@
       "networking.namespaces.<name>.config": {
         "cases": [
           "eval/netns-eval",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -2093,6 +2137,7 @@
       "networking.namespaces.<name>.sysctl": {
         "cases": [
           "eval/netns-eval",
+          "vm/examples-isolating-services-router",
           "vm/netns-firewall"
         ],
         "declaredIn": [
@@ -2109,6 +2154,8 @@
         "cases": [
           "eval/netns-eval",
           "eval/netns-extras-eval",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -2123,8 +2170,8 @@
           "vm/netns-wireguard"
         ],
         "declaredIn": [
-          "modules/extras/veths.nix",
-          "modules/netns/options.nix"
+          "modules/netns/options.nix",
+          "modules/extras/veths.nix"
         ],
         "loc": [
           "networking",
@@ -2199,6 +2246,8 @@
       "systemd.services.<name>.networkNamespace": {
         "cases": [
           "eval/netns-eval",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
@@ -2914,7 +2963,9 @@
         ]
       },
       "networking.firewall.extraForwardRules": {
-        "cases": [],
+        "cases": [
+          "vm/examples-isolating-services-router"
+        ],
         "declaredIn": [
           "nixos/modules/services/networking/firewall-nftables.nix"
         ],
@@ -2982,7 +3033,8 @@
           "upstream/nat.firewall",
           "upstream/nat.nftables.firewall",
           "upstream/nat.nftables.standalone",
-          "upstream/nat.standalone"
+          "upstream/nat.standalone",
+          "vm/examples-isolating-services-router"
         ],
         "declaredIn": [
           "nixos/modules/services/networking/firewall.nix"
@@ -2999,6 +3051,8 @@
           "upstream/firewall-firewalld",
           "upstream/firewall-nftables",
           "upstream/ifstate.wireguard",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
@@ -3032,6 +3086,8 @@
           "upstream/firewall",
           "upstream/firewall-firewalld",
           "upstream/firewall-nftables",
+          "vm/examples-isolating-services-router",
+          "vm/examples-isolating-services-veth-pairs",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
@@ -8491,10 +8547,17 @@
     }
   },
   "revisions": {
-    "netns-nixos": "980ea905c7e57c9c99dbe0a322c33937878138f5",
+    "netns-nixos": "1387c67d425da77f711b4f9bf0b7a49f86037c95",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
+    "examples": {
+      "finished": "2026-12-25T01:12:59Z",
+      "revisions": {
+        "netns-nixos": "1387c67d425da77f711b4f9bf0b7a49f86037c95",
+        "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
+      }
+    },
     "netns": {
       "finished": "2026-12-25T00:01:31Z",
       "revisions": {
