@@ -94,7 +94,7 @@ networking.namespaces.app = {
 };
 ```
 
-**A WireGuard interface with its socket on the host** is declared on the host, with `interfaceNamespace` naming the namespace. The interface is in the namespace, so the namespace's traffic goes into the tunnel, and the tunnel's encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)). This is how a namespace sends all of its traffic through a VPN, as the [VPN Namespace](vpn-namespace.md) guide shows:
+**A WireGuard interface with its socket on the host** is declared on the host, with `interfaceNamespace` naming the namespace. The interface is in the namespace, so the namespace's traffic goes into the tunnel, and the tunnel's encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)). This is how a namespace sends all of its traffic through a VPN, as the [VPN Tunnel](vpn-tunnel.md) guide shows:
 
 ```nix
 networking.wireguard.interfaces.wg0 = {
@@ -182,7 +182,7 @@ networking.namespaces.app.killSwitch = {
 
 The kill switch doesn't drop replies, so a port forward from the host keeps working. It's an nftables table in the namespace, so the namespace must use nftables, which is the default. Attached services start only after the table is loaded, unless `requireFirewall` is off. `allowedEgress` only allows the connections, so the namespace still needs a route to each subnet in it.
 
-The [VPN Namespace](vpn-namespace.md) guide uses all three together.
+The [VPN Tunnel](vpn-tunnel.md) guide uses all three together.
 
 ## Pitfalls
 Here are some common pitfalls worth knowing when using netns-nixos:
