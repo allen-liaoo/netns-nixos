@@ -8,7 +8,7 @@ name: coverage
 
 on:
   workflow_run:
-    workflows: [netns, netns-extras, upstream]
+    workflows: [netns, netns-extras, examples, upstream]
     types: [completed]
     branches: [main]
   workflow_dispatch:

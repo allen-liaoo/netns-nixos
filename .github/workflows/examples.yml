@@ -1,0 +1,47 @@
+# The examples' checks (tests/examples). The examples build on the extras
+# and the core module, so their changes run them too.
+name: examples
+
+on:
+  # Other branches are checked through their pull requests, so a PR's pushes
+  # aren't checked twice.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Monthly, so the coverage data always has results to read (artifacts
+  # expire after 90 days).
+  schedule:
+    - cron: "0 4 1 * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read # suite.yml lists a pull request's changed files
+
+jobs:
+  suite:
+    uses: ./.github/workflows/suite.yml
+    with:
+      suite: examples
+      jobs: 2
+      # What the suite depends on; anything else changing skips it.
+      paths: |
+        modules/extras/**
+        tests/examples/**
+        examples/**
+        modules/netns/**
+        flake.nix
+        flake.lock
+        tests/lib/**
+        scripts/run-set.sh
+        scripts/merge-results.sh
+        scripts/default.nix
+        tests/sets.nix
+        tests/catalog.json
+        tests/suites.nix
+        .github/workflows/suite.yml
+        .github/workflows/examples.yml

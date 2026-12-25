@@ -10,4 +10,9 @@
     dir = ./extras;
     module = ../modules/extras;
   };
+  # The examples under examples/ use the extras.
+  examples = {
+    dir = ./examples;
+    module = ../modules/extras;
+  };
 }

@@ -3113,6 +3113,68 @@
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.saeOnly"
     },
+    "vm/examples-isolating-services-router": {
+      "attr": "checks.{system}.examples-isolating-services-router",
+      "expectation": "works",
+      "files": [
+        "tests/examples/vm/isolating-services-router.nix",
+        "tests/examples/vm/isolating-services.nix",
+        "examples/isolating-services/router.nix",
+        "examples/isolating-services/options.nix",
+        "examples/isolating-services/services.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.sysctl",
+          "networking.veths",
+          "networking.veths.<name>.<name>.addresses",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.routes",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.firewall.extraForwardRules",
+          "networking.firewall.filterForward",
+          "networking.firewall.interfaces",
+          "networking.firewall.interfaces.<name>.allowedTCPPorts"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/examples-isolating-services-veth-pairs": {
+      "attr": "checks.{system}.examples-isolating-services-veth-pairs",
+      "expectation": "works",
+      "files": [
+        "tests/examples/vm/isolating-services-veth-pairs.nix",
+        "tests/examples/vm/isolating-services.nix",
+        "examples/isolating-services/veth-pairs.nix",
+        "examples/isolating-services/options.nix",
+        "examples/isolating-services/services.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.veths",
+          "networking.veths.<name>.<name>.addresses",
+          "networking.veths.<name>.<name>.config",
+          "networking.veths.<name>.<name>.interface",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.routes",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.firewall.interfaces",
+          "networking.firewall.interfaces.<name>.allowedTCPPorts"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
     "vm/netns-containers": {
       "attr": "checks.{system}.netns-containers",
       "expectation": "works",
