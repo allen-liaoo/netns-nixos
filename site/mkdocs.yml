@@ -80,10 +80,14 @@ validation:
     unrecognized_links: warn
 
 nav:
-  - Home: index.md
-  - How it works:
-      - how-it-works.md
+  - Home: 
+      - Readme: index.md
       - Limitations: limitations.md
+      - How it works: how-it-works.md
+  - Guides: 
+      - Basics: guides/basics.md
+      - VPN Tunnel: guides/vpn-tunnel.md
+      - Isolating Services: guides/isolating-services.md
   - Testing:
       - testing/index.md
       - Upstream tests: testing/upstream.md
