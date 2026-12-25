@@ -522,17 +522,21 @@ let
     else
       let
         pieces = c.__eval.pieces;
-        piece =
+        # The modules of piece `p`'s groups (tests/lib/eval.nix). Only
+        # `module`: a badModule is configuration expected to be rejected,
+        # which doesn't show that any option works.
+        modulesOf =
           p:
-          (import p {
-            inherit lib;
-            h = throw "stub: h";
-          }).module or { };
-        # Only `module`: a piece's badModule is configuration expected to be
-        # rejected, which doesn't show that any option works.
-        s = summarise (
-          lib.concatMap (p: scanModule false (moduleArgs { } stubConfig "eval") (toString p) (piece p)) pieces
-        );
+          map (group: group.module or { }) (
+            lib.toList (
+              import p {
+                inherit lib;
+                h = throw "stub: h";
+              }
+            )
+          );
+        scanPiece = p: lib.concatMap (scanModule false (moduleArgs { } stubConfig "eval") (toString p)) (modulesOf p);
+        s = summarise (lib.concatMap scanPiece pieces);
       in
       {
         type = "eval";

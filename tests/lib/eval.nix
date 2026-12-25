@@ -1,11 +1,12 @@
-# Builds an evaluation-only check from pieces (tests/<dir>/eval/*.nix). Each
-# piece is a file
-#   { lib, h }: { module ? { }; badModule ? { }; tests = { cfg, bad }: { … }; }
-# Every piece's module is merged into one host (`cfg`), and every badModule
+# Builds an evaluation-only check from pieces, the files of a suite's eval/.
+# Each piece is a file `{ lib, h }: [ group … ]` (or a single group), and a
+# group is a fixture with the tests that read it:
+#   { module ? { }; badModule ? { }; tests = { cfg, bad }: { … }; }
+# Every group's module is merged into one host (`cfg`), and every badModule
 # into a second host for configuration that fails assertions (`bad`), so the
-# check is at most two evaluations, however many pieces there are. A host no
-# test reads isn't evaluated. A piece owns its namespaces and services, and
-# its tests look only at those, so the pieces don't depend on each other.
+# check is at most two evaluations, however many groups there are. A host no
+# test reads isn't evaluated. A group owns its namespaces and services, and
+# its tests look only at those, so the groups don't depend on each other.
 # Merging them also checks that many namespaces coexist on one host.
 #
 # The tests use nixpkgs' lib.debug.runTests: each is `{ expr; expected; }`,
@@ -28,7 +29,7 @@ let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
 
-  # Helpers the pieces share.
+  # Helpers the groups share.
   h = rec {
     inherit pkgs;
     failedAssertions = cfg: map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions);
@@ -58,7 +59,8 @@ let
       lib.sort lib.lessThan (map (lib.removePrefix prefix) (lib.filter (lib.hasPrefix prefix) paths));
   };
 
-  imported = map (f: import f { inherit lib h; }) pieces;
+  # Every piece's groups, in order
+  groups = lib.concatMap (f: lib.toList (import f { inherit lib h; })) pieces;
 
   evalHost =
     modules:
@@ -79,17 +81,17 @@ let
       ++ modules;
     }).config;
 
-  cfg = evalHost (map (p: p.module or { }) imported);
-  bad = evalHost (map (p: p.badModule or { }) imported);
+  cfg = evalHost (map (g: g.module or { }) groups);
+  bad = evalHost (map (g: g.badModule or { }) groups);
 
-  # Two pieces defining the same test name would silently drop one.
+  # Two groups defining the same test name would silently drop one.
   tests = lib.foldl' (
     acc: t:
     let
       dup = lib.intersectLists (lib.attrNames acc) (lib.attrNames t);
     in
     if dup == [ ] then acc // t else throw "${name} tests defined twice: ${toString dup}"
-  ) { } (map (p: p.tests { inherit cfg bad; }) imported);
+  ) { } (map (g: g.tests { inherit cfg bad; }) groups);
   failures = lib.debug.runTests tests;
 in
 # The failures are checked in the file's text, which only building reads,
