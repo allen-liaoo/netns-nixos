@@ -109,7 +109,7 @@ A namespace starts with only a loopback interface. The [basics guide](docs/guide
 ## Compared with other approaches
 **ifstate** (`networking.ifstate`) configures all of a host's networking, namespaces included, from one declarative state. It has no firewall and doesn't attach services. It also replaces the host's networking, so it can't be combined with NetworkManager or `networking.useDHCP`. ifstate can configure interfaces in the initrd, though, which we don't support.
 
-**VPN-Confinement** runs services in a namespace whose traffic goes through a WireGuard tunnel. netns-nixos isn't limited to WireGuard, and it can attach sockets and containers too.
+**VPN-Confinement** runs services in a namespace whose traffic goes through a WireGuard tunnel. netns-nixos isn't limited to WireGuard, and it can attach sockets and containers too. See the [VPN Tunnel guide](docs/guides/vpn-tunnel.md#coming-from-vpn-confinement) for how to switch from VPN-Confinement to netns-nixos.
 
 ## Testing
 [![netns](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml/badge.svg)](https://github.com/allen-liaoo/netns-nixos/actions/workflows/netns.yml)
