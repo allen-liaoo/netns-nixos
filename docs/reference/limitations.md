@@ -1,6 +1,6 @@
 # Limitations
 
-This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation catches most of it, so `nixos-rebuild` tells you before anything runs. It fails for configuration that would leave the namespace without the interfaces or firewall it's configured with, and warns about the rest. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
+This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation catches most of it, so `nixos-rebuild` tells you before anything runs. It fails for configuration that picks a networking daemon that doesn't run in a namespace, such as NetworkManager, because the namespace would be left without the interfaces or firewall it's configured with. It warns about the rest. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
 
 ## Doesn't work in a namespace
 
@@ -28,8 +28,8 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used. Set `networking.nameservers` in `config`. |
 | `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`. |
 | `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces` instead. |
-| `networking.wireless`, `networking.wireless.iwd` | Wi-Fi interfaces can't be moved into a namespace yet. |
-| `networking.ifstate` in `config` | The module doesn't support it yet. |
+| `networking.wireless`, `networking.wireless.iwd` in `config` | Wi-Fi interfaces can't be moved into a namespace yet. Keep them in the host's configuration. |
+| `networking.ifstate` in `config` | The module doesn't support it yet. Use NixOS's scripted networking options, such as `networking.interfaces`. |
 | MAC address and MTU of a veth | The module has no options for them yet. Set them with `ip link set` in `localCommands`. |
 | A veth with both ends in one namespace | Create the pair with `ip link add` in `localCommands`. |
 | A host with `services.nscd.enableNsncd = false` | Attached services look up names through the host's name service cache, so the lookups leave the namespace. Keep NixOS's default, nsncd, which gives each namespace its own cache. |

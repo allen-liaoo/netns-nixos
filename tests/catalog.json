@@ -306,7 +306,7 @@
     "upstream/ifstate.initrd": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.initrd",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/initrd.nix"
       ],
@@ -317,6 +317,10 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config.",
+        "If IfState is used in initrd, it should also be used for the stage 2 system (networking.ifstate), as initrd IfState does not clean up the network stack like it was before after execution."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.initrd"
@@ -324,7 +328,7 @@
     "upstream/ifstate.initrd-partial-broken-config": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.initrd-partial-broken-config",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/initrd-partial-broken-config.nix"
       ],
@@ -335,6 +339,10 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config.",
+        "If IfState is used in initrd, it should also be used for the stage 2 system (networking.ifstate), as initrd IfState does not clean up the network stack like it was before after execution."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.initrd-partial-broken-config"
@@ -342,7 +350,7 @@
     "upstream/ifstate.initrd-wireguard": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.initrd-wireguard",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/initrd-wireguard.nix"
       ],
@@ -353,6 +361,10 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config.",
+        "If IfState is used in initrd, it should also be used for the stage 2 system (networking.ifstate), as initrd IfState does not clean up the network stack like it was before after execution."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.initrd-wireguard"
@@ -360,7 +372,7 @@
     "upstream/ifstate.partial-broken-config": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.partial-broken-config",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/partial-broken-config.nix"
       ],
@@ -371,6 +383,9 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.partial-broken-config"
@@ -378,7 +393,7 @@
     "upstream/ifstate.ping": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.ping",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/ping.nix"
       ],
@@ -389,6 +404,9 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.ping"
@@ -396,7 +414,7 @@
     "upstream/ifstate.wireguard": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ifstate.wireguard",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/ifstate/wireguard.nix"
       ],
@@ -409,6 +427,9 @@
           "networking.ifstate.settings"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "ifstate.wireguard"
@@ -1477,7 +1498,7 @@
     "upstream/networking.networkmanager.auto": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.auto",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1502,6 +1523,10 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.auto"
@@ -1509,7 +1534,7 @@
     "upstream/networking.networkmanager.dispatcherScripts": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.dispatcherScripts",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1528,6 +1553,9 @@
           "networking.useDHCP"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.dispatcherScripts"
@@ -1535,7 +1563,7 @@
     "upstream/networking.networkmanager.dns": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.dns",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1560,6 +1588,10 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.dns"
@@ -1567,7 +1599,7 @@
     "upstream/networking.networkmanager.eap": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.eap",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1594,6 +1626,11 @@
           "networking.wireless.enable"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.eap"
@@ -1601,7 +1638,7 @@
     "upstream/networking.networkmanager.eapFiles": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.eapFiles",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1628,6 +1665,11 @@
           "networking.wireless.enable"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.eapFiles"
@@ -1635,7 +1677,7 @@
     "upstream/networking.networkmanager.eapPkcs11": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.eapPkcs11",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1664,6 +1706,11 @@
           "networking.wireless.pkcs11.enable"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.eapPkcs11"
@@ -1671,7 +1718,7 @@
     "upstream/networking.networkmanager.envsubst": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.envsubst",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1688,6 +1735,9 @@
           "networking.useDHCP"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.envsubst"
@@ -1695,7 +1745,7 @@
     "upstream/networking.networkmanager.startup": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.startup",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1706,6 +1756,9 @@
           "networking.useDHCP"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.startup"
@@ -1713,7 +1766,7 @@
     "upstream/networking.networkmanager.static": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkmanager.static",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkmanager.nix"
       ],
@@ -1738,6 +1791,10 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkmanager.static"
@@ -2584,7 +2641,7 @@
     "upstream/openvswitch": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.openvswitch",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/openvswitch.nix"
       ],
@@ -2598,6 +2655,10 @@
           "networking.vswitches.<name>.interfaces"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
+        "networking.namespaces.sut.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "openvswitch"
@@ -2605,7 +2666,7 @@
     "upstream/rstp": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.rstp",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/rstp.nix"
       ],
@@ -2622,6 +2683,9 @@
           "networking.interfaces.<name>.ipv6.addresses"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "rstp"
@@ -2715,7 +2779,7 @@
     "upstream/wireguard.wireguard-amneziawg-quick-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-amneziawg-quick-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wireguard/amneziawg-quick.nix"
       ],
@@ -2747,6 +2811,10 @@
           "networking.wg-quick.interfaces.<name>.type"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-amneziawg-quick-linux-latest"
@@ -2930,7 +2998,7 @@
     "upstream/wireguard.wireguard-wg-quick-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-wg-quick-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wireguard/wg-quick.nix"
       ],
@@ -2960,6 +3028,10 @@
           "networking.wg-quick.interfaces.<name>.privateKey"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-wg-quick-linux-latest"
@@ -2967,7 +3039,7 @@
     "upstream/wireguard.wireguard-wg-quick-nftables-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-wg-quick-nftables-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wireguard/wg-quick.nix"
       ],
@@ -2997,6 +3069,10 @@
           "networking.wg-quick.interfaces.<name>.privateKey"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead.",
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-wg-quick-nftables-linux-latest"
@@ -3004,7 +3080,7 @@
     "upstream/wpa_supplicant.basic": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.basic",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3023,6 +3099,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.basic"
@@ -3030,7 +3109,7 @@
     "upstream/wpa_supplicant.bssidGuard": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.bssidGuard",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3049,6 +3128,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.bssidGuard"
@@ -3056,7 +3138,7 @@
     "upstream/wpa_supplicant.imperative": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.imperative",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3069,6 +3151,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.imperative"
@@ -3076,7 +3161,7 @@
     "upstream/wpa_supplicant.legacy": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.legacy",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3093,6 +3178,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.legacy"
@@ -3100,7 +3188,7 @@
     "upstream/wpa_supplicant.mixedUsingSae": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.mixedUsingSae",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3117,6 +3205,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.mixedUsingSae"
@@ -3124,7 +3215,7 @@
     "upstream/wpa_supplicant.mixedUsingWpa2": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.mixedUsingWpa2",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3141,6 +3232,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.mixedUsingWpa2"
@@ -3148,7 +3242,7 @@
     "upstream/wpa_supplicant.mixedUsingWpa2Psk": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.mixedUsingWpa2Psk",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3165,6 +3259,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.mixedUsingWpa2Psk"
@@ -3172,7 +3269,7 @@
     "upstream/wpa_supplicant.saeOnly": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wpa_supplicant.saeOnly",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wpa_supplicant.nix"
       ],
@@ -3189,6 +3286,9 @@
           "networking.wireless.userControlled"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wpa_supplicant.saeOnly"

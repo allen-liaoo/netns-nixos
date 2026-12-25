@@ -2,7 +2,7 @@
 # may not. Plain functions, not a module.
 #
 # - rejectedOf: configuration that picks a networking stack or daemon that
-#   can't run in a namespace, so the namespace's interfaces or firewall
+#   doesn't run in a namespace, so the namespace's interfaces or firewall
 #   wouldn't be what the configuration says. Each becomes an assertion.
 # - unsupportedOf: configuration of which one part is ignored (mostly because
 #   it relies on udev, which never sees interfaces in a namespace), while the
@@ -135,7 +135,17 @@ in
     # a systemd-networkd that can't run in the namespace.
     lib.optional c.useNetworkd "networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
     ++ lib.optional (c.firewall.enable && c.firewall.backend == "firewalld") "networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
-    ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces.";
+    ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
+    # A bridge with RSTP binds to mstpd.service, which isn't harvested, so it
+    # would bind to the host's mstpd.
+    ++ map (
+      b: "networking.bridges.${b}.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. ${b} would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.${b}.rstp to false in the namespace's config."
+    ) (lib.attrNames (lib.filterAttrs (_: bridge: bridge.rstp) c.bridges))
+    ++ lib.optional c.networkmanager.enable "networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+    ++ lib.optional c.ifstate.enable "networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+    ++ lib.optional (c.wg-quick.interfaces != { }) "networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead."
+    ++ lib.optional c.wireless.enable "networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+    ++ lib.optional c.wireless.iwd.enable "networking.wireless.iwd.enable is true, but iwd can't run in a namespace: it's controlled only over D-Bus, where its name allows a single instance. No wireless interface in the namespace would connect. Keep networking.wireless.iwd in the host's configuration.";
 
   # What may keep namespace `ns` of a host with `hostConfig` from working,
   # but doesn't for certain: host config its networking comes with that the

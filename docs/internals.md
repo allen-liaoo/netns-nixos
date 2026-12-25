@@ -129,7 +129,7 @@ On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root
 
 Some configuration evaluates fine but can't work in a namespace. The module handles it in one of two ways, depending on what's left of the namespace's networking (`lib/limitations.nix`):
 
-- **Refused with an assertion** (`rejectedOf`): configuration that picks a networking stack or daemon that can't run in a namespace. Nothing runs in its place, so the namespace's interfaces or firewall wouldn't be what the configuration says, and nothing would say so at run time. A firewall that the configuration enables but that never runs is the worst case, because the namespace would look protected without being protected. These are `networking.useNetworkd`, `networking.firewall.backend = "firewalld"` and `networking.vswitches`.
+- **Refused with an assertion** (`rejectedOf`): configuration that picks a networking stack or daemon that doesn't run in a namespace, either because it can't or because the module doesn't support it yet. Nothing runs in its place, so the namespace's interfaces or firewall wouldn't be what the configuration says, and nothing would say so at run time. A firewall that the configuration enables but that never runs is the worst case, because the namespace would look protected without being protected. These are `networking.useNetworkd`, `networking.networkmanager`, `networking.ifstate`, `networking.wg-quick`, `networking.wireless` (wpa_supplicant and iwd), `networking.firewall.backend = "firewalld"`, `networking.vswitches` and `networking.bridges.<if>.rstp`.
 - **A warning** (`unsupportedOf`): configuration of which one part is ignored, while the namespace still does what the rest says. Refusing it would block a rebuild over one setting, so a warning says what's ignored instead.
 
 The warnings are collected in the internal `networking.namespaces.<name>.unsupported` option, which the upstream-test harness also uses to decide which upstream cases are expected not to work. The module warns about:
@@ -145,7 +145,7 @@ The warnings are collected in the internal `networking.namespaces.<name>.unsuppo
 
 Host config that the namespace's networking comes with but the host lacks, and that may still not matter, gets an advisory warning instead (`advisoriesOf` in `lib/limitations.nix`; it doesn't make a case unsupported): **kernel modules** upstream loads at boot (`fou`, `wireguard`, conntrack helpers, …), most of which load on demand anyway, and **tools** upstream puts on `PATH` (`dhcpcd`, `nft`, `wg`, …), needed only to run them in the namespace. The module never adds either to the host itself.
 
-Services that the namespace's configuration enables but that aren't harvested get a separate warning (see [How services are harvested](#how-services-are-harvested)). That covers the other ❌ options: `mstpd` for RSTP, systemd-networkd, NetworkManager, systemd-resolved and any other daemon.
+Services that the namespace's configuration enables but that aren't harvested get a separate warning (see [How services are harvested](#how-services-are-harvested)). That covers the daemons that aren't refused above, such as systemd-resolved. A refused option's services, such as NetworkManager's, get the warning too.
 
 An interface created by `networking.localCommands` can't be seen at evaluation time, so it's reported as "nothing creates it". Its address service would also race with the command.
 
@@ -367,7 +367,7 @@ The namespace side doesn't depend on the host's backend. The host end of a veth 
 
 #### `networking.wg-quick.interfaces`
 
-`services/networking/wg-quick.nix` isn't in `harvestFiles`, so its services get the "not run" warning. Adding the file is one line. The `dns` option is the hard part: wg-quick calls `resolvconf` (openresolv is on its `path`), which writes to `/run/resolvconf` and `/etc/resolv.conf`. Neither is redirected unless the namespace also sets `nameservers`, so a harvested wg-quick could **rewrite the host's DNS**. Before wg-quick can be enabled, its `dns` needs to feed the namespace's `resolv.conf`, or be rejected.
+`services/networking/wg-quick.nix` isn't in `harvestFiles`, so the module refuses `networking.wg-quick.interfaces` (see Unsupported configuration). Adding the file is one line. The `dns` option is the hard part: wg-quick calls `resolvconf` (openresolv is on its `path`), which writes to `/run/resolvconf` and `/etc/resolv.conf`. Neither is redirected unless the namespace also sets `nameservers`, so a harvested wg-quick could **rewrite the host's DNS**. Before wg-quick can be enabled, its `dns` needs to feed the namespace's `resolv.conf`, or be rejected.
 
 #### `networking.hosts`, `networking.extraHosts`
 

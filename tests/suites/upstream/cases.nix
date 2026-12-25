@@ -45,6 +45,22 @@
 { h }:
 let
   a = h.adjust;
+  # The messages of the assertions the module refuses configuration with
+  # (modules/netns/lib/limitations.nix), as the harness's namespace gets them.
+  refused = {
+    useNetworkd = "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.";
+    firewalld = "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\".";
+    vswitches = "networking.namespaces.sut.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces.";
+    rstpOnBr0 = "networking.namespaces.sut.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config.";
+    networkmanager = "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.";
+    ifstate = "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config.";
+    wgQuick = "networking.namespaces.sut.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead.";
+    wireless = "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration.";
+  };
+  # Upstream's assertion that IfState in initrd comes with IfState in stage 2.
+  # A host with IfState in initrd fails it once networking.ifstate moves into
+  # a namespace's config.
+  ifstateInitrdWithoutStage2 = "If IfState is used in initrd, it should also be used for the stage 2 system (networking.ifstate), as initrd IfState does not clean up the network stack like it was before after execution.";
 in
 {
   # nixos/tests/containers-macvlans.nix
@@ -60,9 +76,7 @@ in
   };
   firewall-firewalld = h.rejected {
     adjust = [ a.host-nftables ];
-    assertions = [
-      "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
-    ];
+    assertions = [ refused.firewalld ];
   };
   firewall-nftables = h.works {
     adjust = [
@@ -83,7 +97,24 @@ in
   };
 
   # nixos/tests/ifstate/
-  ifstate = h.untriaged;
+  ifstate =
+    let
+      ifstate = h.rejected { assertions = [ refused.ifstate ]; };
+      ifstateWithInitrd = h.rejected {
+        assertions = [
+          refused.ifstate
+          ifstateInitrdWithoutStage2
+        ];
+      };
+    in
+    {
+      initrd = ifstateWithInitrd;
+      initrd-partial-broken-config = ifstateWithInitrd;
+      initrd-wireguard = ifstateWithInitrd;
+      partial-broken-config = ifstate;
+      ping = ifstate;
+      wireguard = ifstate;
+    };
 
   # nixos/tests/ipv6.nix
   ipv6 = h.works { adjust = [ a.host-users ]; };
@@ -110,11 +141,7 @@ in
   networking.networkd =
     let
       # Every case that sets networking.useNetworkd, which the module refuses.
-      useNetworkd = h.rejected {
-        assertions = [
-          "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
-        ];
-      };
+      useNetworkd = h.rejected { assertions = [ refused.useNetworkd ]; };
     in
     {
       bond = useNetworkd;
@@ -220,7 +247,37 @@ in
   };
 
   # nixos/tests/networking/networkmanager.nix
-  networking.networkmanager = h.untriaged;
+  networking.networkmanager =
+    let
+      networkmanager = h.rejected { assertions = [ refused.networkmanager ]; };
+      # These also set networking.useNetworkd.
+      withNetworkd = h.rejected {
+        assertions = [
+          refused.networkmanager
+          refused.useNetworkd
+        ];
+      };
+      # These also set networking.useNetworkd, and enable wpa_supplicant for
+      # EAP.
+      withNetworkdAndWireless = h.rejected {
+        assertions = [
+          refused.networkmanager
+          refused.useNetworkd
+          refused.wireless
+        ];
+      };
+    in
+    {
+      auto = withNetworkd;
+      dispatcherScripts = networkmanager;
+      dns = withNetworkd;
+      eap = withNetworkdAndWireless;
+      eapFiles = withNetworkdAndWireless;
+      eapPkcs11 = withNetworkdAndWireless;
+      envsubst = networkmanager;
+      startup = networkmanager;
+      static = withNetworkd;
+    };
 
   # nixos/tests/networking-proxy.nix
   networkingProxy = h.unsupported {
@@ -228,10 +285,15 @@ in
   };
 
   # nixos/tests/openvswitch.nix
-  openvswitch = h.untriaged;
+  openvswitch = h.rejected {
+    assertions = [
+      refused.useNetworkd
+      refused.vswitches
+    ];
+  };
 
   # nixos/tests/rstp.nix
-  rstp = h.untriaged;
+  rstp = h.rejected { assertions = [ refused.rstpOnBr0 ]; };
 
   # nixos/tests/rxe.nix
   rxe = h.untriaged;
@@ -240,8 +302,42 @@ in
   ucarp = h.untriaged;
 
   # nixos/tests/wireguard/
-  wireguard = h.untriaged;
+  wireguard =
+    let
+      # These also set networking.useNetworkd.
+      wgQuick = h.rejected {
+        assertions = [
+          refused.wgQuick
+          refused.useNetworkd
+        ];
+      };
+    in
+    {
+      wireguard-amneziawg-linux-latest = h.untriaged;
+      wireguard-amneziawg-quick-linux-latest = wgQuick;
+      wireguard-basic-linux-latest = h.untriaged;
+      wireguard-dynamic-refresh-linux-latest = h.untriaged;
+      wireguard-dynamic-refresh-networkd-linux-latest = h.untriaged;
+      wireguard-generated-linux-latest = h.untriaged;
+      wireguard-namespaces-linux-latest = h.untriaged;
+      wireguard-networkd-linux-latest = h.untriaged;
+      wireguard-wg-quick-linux-latest = wgQuick;
+      wireguard-wg-quick-nftables-linux-latest = wgQuick;
+    };
 
   # nixos/tests/wpa_supplicant.nix
-  wpa_supplicant = h.untriaged;
+  wpa_supplicant =
+    let
+      wireless = h.rejected { assertions = [ refused.wireless ]; };
+    in
+    {
+      basic = wireless;
+      bssidGuard = wireless;
+      imperative = wireless;
+      legacy = wireless;
+      mixedUsingSae = wireless;
+      mixedUsingWpa2 = wireless;
+      mixedUsingWpa2Psk = wireless;
+      saeOnly = wireless;
+    };
 }

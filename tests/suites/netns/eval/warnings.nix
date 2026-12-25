@@ -181,14 +181,24 @@ in
       };
   }
 
-  # nd, fwd, ovs (bad host): each picks a networking stack or daemon that
-  # can't run in a namespace: the networkd backend, the firewalld firewall
-  # backend and Open vSwitch.
+  # nd, fwd, ovs, stp, nm, ifs, wgq, wpa, iwd (bad host): each picks a
+  # networking stack or daemon that doesn't run in a namespace: the networkd
+  # backend, the firewalld firewall backend, Open vSwitch, a bridge with RSTP,
+  # NetworkManager, IfState, wg-quick, wpa_supplicant and iwd.
   {
     badModule.networking.namespaces = {
       nd.config.networking.useNetworkd = true;
       fwd.config.networking.firewall.backend = "firewalld";
       ovs.config.networking.vswitches.sw0.interfaces = { };
+      stp.config.networking.bridges.br0 = {
+        interfaces = [ ];
+        rstp = true;
+      };
+      nm.config.networking.networkmanager.enable = true;
+      ifs.config.networking.ifstate.enable = true;
+      wgq.config.networking.wg-quick.interfaces.wg0.privateKeyFile = "/run/keys/wg0";
+      wpa.config.networking.wireless.enable = true;
+      iwd.config.networking.wireless.iwd.enable = true;
     };
 
     tests =
@@ -220,6 +230,53 @@ in
           expr = lib.filter (lib.hasInfix "networking.vswitches") (h.failedWith "networking.namespaces.ovs." bad);
           expected = [
             "networking.namespaces.ovs.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
+          ];
+        };
+        # mstpd isn't harvested, so the bridge's unit would bind to the
+        # host's mstpd, or fail to come up without one.
+        testRstpInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "rstp") (h.failedWith "networking.namespaces.stp." bad);
+          expected = [
+            "networking.namespaces.stp.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config."
+          ];
+        };
+
+        # NetworkManager isn't harvested, so a warning would let the namespace
+        # start with no interface configured.
+        testNetworkManagerInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "networking.networkmanager") (h.failedWith "networking.namespaces.nm." bad);
+          expected = [
+            "networking.namespaces.nm.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+          ];
+        };
+
+        # IfState isn't harvested, so a warning would let the namespace start
+        # with no interface configured.
+        testIfstateInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "networking.ifstate.enable is true") (h.failedWith "networking.namespaces.ifs." bad);
+          expected = [
+            "networking.namespaces.ifs.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+          ];
+        };
+
+        # wg-quick isn't harvested, so a warning would let the namespace start
+        # without its WireGuard interfaces.
+        testWgQuickInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "networking.wg-quick") (h.failedWith "networking.namespaces.wgq." bad);
+          expected = [
+            "networking.namespaces.wgq.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead."
+          ];
+        };
+
+        # wpa_supplicant and iwd aren't harvested, so a warning would let the
+        # namespace start with no wireless interface connected.
+        testWirelessInNamespaceIsRejected = {
+          expr =
+            lib.filter (lib.hasInfix "networking.wireless") (h.failedWith "networking.namespaces.wpa." bad)
+            ++ lib.filter (lib.hasInfix "networking.wireless") (h.failedWith "networking.namespaces.iwd." bad);
+          expected = [
+            "networking.namespaces.wpa.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+            "networking.namespaces.iwd.config: networking.wireless.iwd.enable is true, but iwd can't run in a namespace: it's controlled only over D-Bus, where its name allows a single instance. No wireless interface in the namespace would connect. Keep networking.wireless.iwd in the host's configuration."
           ];
         };
       };
