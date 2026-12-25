@@ -58,11 +58,10 @@ in
       a.firewall-not-required
     ];
   };
-  firewall-firewalld = h.unsupported {
-    adjust = [
-      a.host-users
-      a.host-nftables
-      a.firewall-not-required
+  firewall-firewalld = h.rejected {
+    adjust = [ a.host-nftables ];
+    assertions = [
+      "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
     ];
   };
   firewall-nftables = h.works {
@@ -113,7 +112,7 @@ in
       # Every case that sets networking.useNetworkd, which the module refuses.
       useNetworkd = h.rejected {
         assertions = [
-          "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+          "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
         ];
       };
     in

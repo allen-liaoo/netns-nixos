@@ -127,13 +127,18 @@ On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root
 
 ## Unsupported configuration
 
-Some configuration evaluates fine but can't work in a namespace. The module reports each case as a warning, collected in the internal `networking.namespaces.<name>.unsupported` option (the upstream-test harness also uses it to decide which upstream cases are expected not to work):
+Some configuration evaluates fine but can't work in a namespace. The module handles it in one of two ways, depending on what's left of the namespace's networking (`lib/unsupported.nix`):
+
+- **Refused with an assertion** (`rejectedOf`): configuration that picks a networking stack or daemon that can't run in a namespace. Nothing runs in its place, so the namespace's interfaces or firewall wouldn't be what the configuration says, and nothing would say so at run time. A firewall that the configuration enables but that never runs is the worst case, because the namespace would look protected without being protected. These are `networking.useNetworkd`, `networking.firewall.backend = "firewalld"` and `networking.vswitches`.
+- **A warning** (`unsupportedOf`): configuration of which one part is ignored, while the namespace still does what the rest says. Refusing it would block a rebuild over one setting, so a warning says what's ignored instead.
+
+The warnings are collected in the internal `networking.namespaces.<name>.unsupported` option, which the upstream-test harness also uses to decide which upstream cases are expected not to work. The module warns about:
 
 - **An interface that nothing creates.** Every interface the namespace's config names has to exist in the namespace: its own `networking.interfaces.<if>`, and what the interfaces it creates are built on (a VLAN's, macvlan's or ipvlan's parent, bridge and bond members, a sit's, ipip's, GRE tunnel's or FOU endpoint's `dev`). Naming an interface doesn't create it; something has to: a veth (from this namespace, or the peer of another namespace's veth), `virtual = true`, a bridge, bond, VLAN, macvlan, ipvlan, sit, ipip, GRE or WireGuard interface, a host-level WireGuard interface with `interfaceNamespace`, or a move with `interfaces`. On the host, the scripted backend waits for a missing interface's `.device` unit. In a namespace that dependency is dropped (`transformDirectiveEntry`), so the address service runs and fails with `Cannot find device`.
 - **`macAddress`, `mtu` or `wakeOnLan` on an interface created in the namespace.** The scripted backend applies them through udev `.link` files.
 - **`macAddress`, `mtu` or `wakeOnLan` on a moved NIC**, unless the host's `networking.interfaces.<nic>` sets them too (see Moved interfaces).
 - **`systemd.network.links`, `netdevs` or `networks` defined outside the upstream networking modules**, such as a user's renaming or MTU `.link`. `.link` files need udev, and netdevs and networks need systemd-networkd. The scripted backend's own `40-<if>` `.link` entries are excluded: it writes one for every interface.
-- **`networking.wlanInterfaces`** (udev rules) and **`networking.vswitches`** (a global daemon).
+- **`networking.wlanInterfaces`** (udev rules).
 - **`networking.hostName`** different from the host's. The hostname isn't per network namespace (see `networking.hostName` below).
 - **`networking.dhcpcd.setHostname`** on a host whose hostname dhcpcd would replace (see `networking.hostName` below).
 - **A user or group the host doesn't define** that a harvested service runs as (`User=`, `Group=`, `SupplementaryGroups=`), such as dhcpcd's. Users and groups exist host-wide, the namespace's own `users.users` isn't carried over, and the module doesn't add them to the host, so the service would fail with `217/USER` until the host's configuration declares them.

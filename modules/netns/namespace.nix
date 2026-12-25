@@ -97,15 +97,10 @@ in
         map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) (
           harvest.passedOnDefs modulesPath ns.eval.options.assertions
         )
-        ++ [
-          # The networkd backend generates no services to harvest, only
-          # config for a systemd-networkd that can't run in the namespace,
-          # so none of the namespace's interfaces would be configured.
-          {
-            assertion = !ns.eval.config.networking.useNetworkd;
-            message = "networking.namespaces.${n}.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false.";
-          }
-        ]
+        ++ map (m: {
+          assertion = false;
+          message = "networking.namespaces.${n}.config: ${m}";
+        }) (unsupported.rejectedOf ns)
         ++ map (u: {
           assertion = false;
           message = dropInMessage n ns u;

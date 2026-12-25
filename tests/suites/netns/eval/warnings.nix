@@ -110,7 +110,6 @@ in
           networking.interfaces.ve-ign.wakeOnLan.enable = true;
           networking.hostName = "elsewhere";
           networking.proxy.default = "http://elsewhere.example:3128";
-          networking.firewall.backend = "firewalld";
           networking.sits.s9 = {
             dev = "nope0";
             remote = "192.0.2.1";
@@ -175,7 +174,6 @@ in
             "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
             "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
             "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
-            "networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
             "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
             "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
           ];
@@ -183,22 +181,45 @@ in
       };
   }
 
-  # nd (bad host): the networkd backend in a namespace. It generates no
-  # services to harvest, so none of the namespace's interfaces would be
-  # configured.
+  # nd, fwd, ovs (bad host): each picks a networking stack or daemon that
+  # can't run in a namespace: the networkd backend, the firewalld firewall
+  # backend and Open vSwitch.
   {
-    badModule.networking.namespaces.nd.config.networking.useNetworkd = true;
+    badModule.networking.namespaces = {
+      nd.config.networking.useNetworkd = true;
+      fwd.config.networking.firewall.backend = "firewalld";
+      ovs.config.networking.vswitches.sw0.interfaces = { };
+    };
 
     tests =
       { bad, ... }:
       {
-        # A warning would let the namespace start with no interface
-        # configured; nothing in it could work. (useNetworkd also enables
-        # systemd-resolved there, whose own upstream assertion fails too.)
+        # The networkd backend generates no services to harvest, so a warning
+        # would let the namespace start with no interface configured.
+        # (useNetworkd also enables systemd-resolved there, whose own upstream
+        # assertion fails too.)
         testNetworkdInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "useNetworkd") (h.failedWith "networking.namespaces.nd." bad);
           expected = [
-            "networking.namespaces.nd.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+            "networking.namespaces.nd.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+          ];
+        };
+
+        # firewalld isn't harvested, so a warning would let the namespace
+        # start with no firewall while its config enables one.
+        testFirewalldInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "firewalld") (h.failedWith "networking.namespaces.fwd." bad);
+          expected = [
+            "networking.namespaces.fwd.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
+          ];
+        };
+
+        # Open vSwitch's daemon doesn't run in the namespace, so a warning
+        # would let the namespace start without its switches.
+        testVswitchesInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "networking.vswitches") (h.failedWith "networking.namespaces.ovs." bad);
+          expected = [
+            "networking.namespaces.ovs.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
           ];
         };
       };

@@ -1,6 +1,6 @@
 # Limitations
 
-This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation warns about most of it, so `nixos-rebuild` tells you before anything runs. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
+This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation catches most of it, so `nixos-rebuild` tells you before anything runs. It fails for configuration that would leave the namespace without the interfaces or firewall it's configured with, and warns about the rest. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
 
 ## Doesn't work in a namespace
 

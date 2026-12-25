@@ -16,7 +16,7 @@
       "kind": "host-requirement"
     },
     "host-nftables": {
-      "description": "Enables nftables on the host (networking.nftables.enable), so the configuration builds. The harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its nftables setting (networking) in the namespace, but firewalld requires nftables where it runs. A user wouldn't split them so. The namespace's firewall settings still don't configure firewalld.",
+      "description": "Enables nftables on the host (networking.nftables.enable), so the host passes firewalld's own assertion. The harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its nftables setting (networking) in the namespace, but firewalld requires nftables where it runs. A user wouldn't split them so. The namespace's firewall settings still don't configure firewalld.",
       "internal": true,
       "kind": "host-requirement"
     },
@@ -77,7 +77,6 @@
           "networking.dhcpcd.setHostname",
           "networking.enableIPv6",
           "networking.firewall.allowedTCPPorts",
-          "networking.firewall.backend",
           "networking.fooOverUDP",
           "networking.fooOverUDP.<name>.port",
           "networking.fooOverUDP.<name>.protocol",
@@ -197,12 +196,10 @@
     },
     "upstream/firewall-firewalld": {
       "adjustments": [
-        "firewall-not-required",
-        "host-nftables",
-        "host-users"
+        "host-nftables"
       ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.firewall-firewalld",
-      "expectation": "unsupported",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/firewall.nix"
       ],
@@ -223,7 +220,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.firewall.backend = \"firewalld\" needs firewalld, a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld."
+        "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -680,7 +677,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -707,7 +704,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -728,7 +725,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -758,7 +755,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -790,7 +787,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -822,7 +819,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -853,7 +850,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -879,7 +876,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -910,7 +907,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -947,7 +944,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -979,7 +976,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1015,7 +1012,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1038,7 +1035,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1059,7 +1056,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1087,7 +1084,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1121,7 +1118,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1143,7 +1140,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1171,7 +1168,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1192,7 +1189,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1218,7 +1215,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1255,7 +1252,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1289,7 +1286,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1330,7 +1327,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1362,7 +1359,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1395,7 +1392,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1423,7 +1420,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
       ],
       "repo": "nixpkgs",
       "type": "upstream",

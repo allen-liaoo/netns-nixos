@@ -154,14 +154,14 @@ let
 
     host-nftables = {
       kind = "host-requirement";
-      # Without it, the host's configuration fails firewalld's assertion, so
-      # the test can't be built and never runs.
+      # Without it, the host's configuration also fails firewalld's own
+      # assertion, besides the module's refusal of the firewalld backend.
       description = ''
-        Enables nftables on the host (networking.nftables.enable), so the configuration builds. The
-        harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its
-        nftables setting (networking) in the namespace, but firewalld requires nftables where it
-        runs. A user wouldn't split them so. The namespace's firewall settings still don't
-        configure firewalld.
+        Enables nftables on the host (networking.nftables.enable), so the host passes firewalld's
+        own assertion. The harness keeps the test's firewalld (services.firewalld, a service) on the
+        host and puts its nftables setting (networking) in the namespace, but firewalld requires
+        nftables where it runs. A user wouldn't split them so. The namespace's firewall settings
+        still don't configure firewalld.
       '';
       action =
         { ... }:
