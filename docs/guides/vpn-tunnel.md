@@ -1,6 +1,6 @@
 # VPN Tunnel
 
-This guide runs Transmission, a BitTorrent client, in a namespace named `wg` whose traffic to the internet goes only through a WireGuard tunnel to a VPN provider. Clients on the LAN, `192.168.1.0/24`, reach Transmission's web interface through port `9091` on the host. Transmission can still reach a NAS on the LAN, `192.168.1.10`, outside the tunnel. Each step below adds one part, and [The whole configuration](#the-whole-configuration) collects them.
+This guide runs Transmission, a BitTorrent client, in a namespace named `wg` whose traffic to the internet goes only through a WireGuard tunnel to a VPN provider. Clients on the LAN, `192.168.1.0/24`, reach Transmission's web interface through port `9091` on the host. Transmission can still reach a NAS on the LAN, `192.168.1.10`, outside the tunnel. Each step below adds one part. The whole configuration, which a test runs, is the repository's [`examples/vpn-tunnel/configuration.nix`](../../examples/vpn-tunnel/configuration.nix), and each of its comments names the step that explains the part below it.
 
 The guide uses the options of `nixosModules.netns-extras`, which the [Basics](basics.md#extras-module-ergonomics) guide introduces. If you're switching from VPN-Confinement, [Coming from VPN-Confinement](#coming-from-vpn-confinement) maps its options to the steps here.
 
@@ -52,31 +52,42 @@ networking.nat.externalInterface = "eth0";
 networking.nftables.enable = true;
 
 networking.namespaces.wg.portForwards = [ { port = 9091; } ];
+
+services.transmission.settings = {
+  # The namespace's end of the veth, where the port forward sends connections
+  rpc-bind-address = "192.168.15.1";
+  # The clients that may use the web interface
+  rpc-whitelist = "192.168.15.5";
+};
 ```
 
-The host itself reaches the web interface at `http://192.168.15.1:9091`.
+By default, Transmission listens for the web interface only on `127.0.0.1`, and answers only the clients that its `rpc-whitelist` setting lists, which is `127.0.0.1` by default. So Transmission must listen on the namespace's end of the veth, and allow the host's end. The host itself reaches the web interface at `http://192.168.15.1:9091`.
 
 By default, the host masquerades forwarded connections, so Transmission sees every client as `192.168.15.5`, and replies go back over the veth. To let Transmission see each client's own address, for example to list allowed clients in its `rpc-whitelist`, turn masquerading off and route replies to the LAN over the veth:
 
 ```nix
 networking.veths.wg.wg.routes = [ "192.168.1.0/24" ];
 networking.namespaces.wg.portForwards = [ { port = 9091; masquerade = false; } ];
+# The host, and the LAN clients by their own addresses
+services.transmission.settings.rpc-whitelist = "192.168.15.5,192.168.1.*";
 ```
 
 Without the route, replies to LAN clients would follow the default route into the tunnel.
 
 ## 4. Opening ports on the tunnel
 
-Other BitTorrent peers reach Transmission through the tunnel. Open Transmission's peer port in the namespace's firewall, on `wg0` only:
+Other BitTorrent peers reach Transmission through the tunnel. Set Transmission's peer port, and open it in the namespace's firewall, on `wg0` only:
 
 ```nix
+services.transmission.settings.peer-port = 60729;
+
 networking.namespaces.wg.config.networking.firewall.interfaces.wg0 = {
   allowedTCPPorts = [ 60729 ];
   allowedUDPPorts = [ 60729 ];
 };
 ```
 
-The VPN provider must also forward this port to you, and Transmission's `peer-port` setting must match it.
+The VPN provider must also forward this port to you.
 
 ## 5. Kill switch
 
@@ -105,62 +116,6 @@ networking.namespaces.wg.killSwitch.allowedEgress = [ "192.168.1.10/32" ];
 ```
 
 The route to the LAN is the same one that keeps client addresses in [step 3](#3-reaching-the-web-interface-from-the-lan).
-
-## The whole configuration
-
-The configuration below combines every step, and keeps each client's address for Transmission. Each comment names the step that explains the part below it.
-
-```nix
-# (1) the tunnel
-networking.wireguard.interfaces.wg0 = {
-  interfaceNamespace = "wg";
-  ips = [ "10.64.1.2/32" ];
-  privateKeyFile = "/secrets/wg0.key";
-  peers = [ { publicKey = "…"; endpoint = "1.2.3.4:51820"; allowedIPs = [ "0.0.0.0/0" "::/0" ]; } ];
-};
-
-networking.veths.wg = {
-  _host = {
-    # (3) the host's end of the veth
-    addresses = [ "192.168.15.5/24" ];
-    # (6) the NAS sees the host's address
-    masquerade = true;
-  };
-  wg = {
-    # (3) the namespace's end of the veth
-    addresses = [ "192.168.15.1/24" ];
-    # (3) replies to LAN clients, and (6) connections to the NAS
-    routes = [ "192.168.1.0/24" ];
-  };
-};
-
-# (3) the host's LAN interface, which port forwards take traffic from
-networking.nat.externalInterface = "eth0";
-
-networking.namespaces.wg = {
-  config = {
-    # (1) the VPN provider's nameserver
-    networking.nameservers = [ "10.64.0.1" ];
-    # (4) the peer port, open on the tunnel
-    networking.firewall.interfaces.wg0 = {
-      allowedTCPPorts = [ 60729 ];
-      allowedUDPPorts = [ 60729 ];
-    };
-  };
-  # (3) host port 9091 to the web interface, keeping client addresses
-  portForwards = [ { port = 9091; masquerade = false; } ];
-  killSwitch = {
-    # (5) new connections leave only through the tunnel
-    interfaces = [ "wg0" ];
-    # (6) except to the NAS
-    allowedEgress = [ "192.168.1.10/32" ];
-  };
-};
-
-# (2) Transmission, in the namespace
-services.transmission.enable = true;
-systemd.services.transmission.networkNamespace = "wg";
-```
 
 ## Coming from VPN-Confinement
 
