@@ -8,12 +8,12 @@
   };
   netns-extras = {
     dir = ./netns-extras;
-    module = ../../modules/extras;
+    module = ../../modules/netns-extras;
   };
   # The examples under examples/ use the extras.
   examples = {
     dir = ./examples;
-    module = ../../modules/extras;
+    module = ../../modules/netns-extras;
   };
   # NixOS's own tests, run with each node's networking in a namespace
   # (upstream/default.nix). They aren't one check each, since listing the

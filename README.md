@@ -61,7 +61,7 @@ Without flakes, import the module directly:
 }
 ```
 
-Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/extras`), which includes `nixosModules.default`.
+Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modules/netns-extras`), which includes `nixosModules.default`.
 
 ### Namespace Options
 

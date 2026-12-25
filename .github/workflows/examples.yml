@@ -30,7 +30,7 @@ jobs:
       jobs: 2
       # What the suite depends on; anything else changing skips it.
       paths: |
-        modules/extras/**
+        modules/netns-extras/**
         tests/suites/examples/**
         examples/**
         modules/netns/**

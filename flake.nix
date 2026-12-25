@@ -24,7 +24,7 @@
     in
     {
       nixosModules.netns = ./modules/netns;
-      nixosModules.netns-extras = ./modules/extras;
+      nixosModules.netns-extras = ./modules/netns-extras;
       nixosModules.default = self.nixosModules.netns;
 
       checks = forAllSystems (
