@@ -91,7 +91,7 @@ The pings run inside each node's namespace and reach the other end through the t
 
 Sometimes a test needs something more on the host than the split above gives it. The harness adds it with an **adjustment**, which never changes what the test checks. There are two kinds of adjustment:
 
-- **User-facing**: something a user writing the same configuration has to add too. For example, the namespace's dhcpcd runs as the `dhcpcd` user, and users exist host-wide, so the cases that run dhcpcd declare that user on the host. These are the adjustments to copy into your own configuration. The first section of [`tests/upstream/adjustments.nix`](../../../tests/upstream/adjustments.nix) lists each one, with what it tells users to do.
+- **User-facing**: something a user writing the same configuration has to add too. For example, the namespace's dhcpcd runs as the `dhcpcd` user, and users exist host-wide, so the cases that run dhcpcd declare that user on the host. These are the adjustments to copy into your own configuration. The first section of [`tests/suites/upstream/adjustments.nix`](../../../tests/suites/upstream/adjustments.nix) lists each one, with what it tells users to do.
 - **Internal**: something needed only because of how the harness runs the test. For example, the test script drives each machine from a shell that the harness attaches to the namespace, so a test that stops the namespace's firewall would stop that shell too. Users don't need these adjustments. They're in the file's last section.
 
 When a case's test fails, a fix is looked for in this order:

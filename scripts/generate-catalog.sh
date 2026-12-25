@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # Regenerates tests/catalog.json, the test case catalog
 # (catalog.schema.json), and validates it. Rerun it when the nixpkgs pin,
-# tests/upstream/cases.nix, tests/upstream/adjustments.nix, the reasons cases
-# don't work (the module's unsupported checks, the harness) or this repo's checks
-# change; CI fails if the committed file differs, and run-set if a case's
-# expectation does.
+# tests/suites/upstream/cases.nix, tests/suites/upstream/adjustments.nix, the
+# reasons cases don't work (the module's unsupported checks, the harness) or
+# this repo's checks change; CI fails if the committed file differs, and
+# run-set if a case's expectation does.
 #
 # Usage: nix run .#generate-catalog [-- jobs]    (default: nproc)
 #
 # Packaged as a flake app (default.nix); it works on the working tree it's run in.
 #
 # The upstream cases are the tests below the pkgs.nixosTests attributes
-# tests/upstream/cases.nix lists at its top level, each evaluated at the test
-# level (not NixOS). A test that fails in a way nix can't catch ends the
-# process, so each attribute gets its own (tests/catalog/scan.nix `upstream`).
-# Then each triaged case's reasons not to work are evaluated, also one
-# process each (about 0.7 GB), and tests/catalog/default.nix assembles the
-# file.
+# tests/suites/upstream/cases.nix lists at its top level, each evaluated at
+# the test level (not NixOS). A test that fails in a way nix can't catch ends
+# the process, so each attribute gets its own (tests/catalog/scan.nix
+# `upstream`). Then each triaged case's reasons not to work are evaluated,
+# also one process each (about 0.7 GB), and tests/catalog/default.nix
+# assembles the file.
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
@@ -52,7 +52,8 @@ if [ -s "$tmp/failed" ]; then
 fi
 
 # Why the triaged cases are expected not to work, if they are. Evaluating
-# the reasons checks each case's expectation (tests/upstream/default.nix).
+# the reasons checks each case's expectation
+# (tests/suites/upstream/default.nix).
 system=$(nix eval --raw --impure --expr builtins.currentSystem)
 export flake="path:$repo#legacyPackages.$system.upstreamTests.triaged"
 nix eval --json "$flake" --apply builtins.attrNames | jq -r '.[]' > "$tmp/triaged"

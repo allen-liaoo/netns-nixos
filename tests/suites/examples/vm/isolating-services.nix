@@ -33,7 +33,7 @@ pkgs.testers.runNixOSTest {
       imports = [
         module
         implementation
-        ../../../examples/isolating-services/services.nix
+        ../../../../examples/isolating-services/services.nix
       ];
 
       environment.systemPackages = [

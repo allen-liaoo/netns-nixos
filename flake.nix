@@ -31,8 +31,10 @@
         system:
         let
           vmTests = lib.elem system vmTestSystems;
+          # The suites made of this repo's checks; upstream is added below.
+          checkSuites = lib.filterAttrs (_: s: s.checks or true) (import ./tests/suites);
           # Each suite's <dir>/default.nix lists its checks, which become
-          # <prefix>-<name> (tests/suites.nix). VM tests are only listed
+          # <prefix>-<name> (tests/suites/default.nix). VM tests are only listed
           # where NixOS VM tests run.
           testsOf =
             prefix:
@@ -51,7 +53,7 @@
               }
             );
         in
-        lib.concatMapAttrs testsOf (import ./tests/suites.nix)
+        lib.concatMapAttrs testsOf checkSuites
         # The upstream VM tests expected to work, as one check, so listing
         # the checks doesn't evaluate every upstream test to find which do.
         // lib.optionalAttrs vmTests {
@@ -92,7 +94,7 @@
       #   nix build .#upstreamTests.works.networking.scripted.loopback
       #   nix build .#upstreamTests.notWorking.networking.scripted.virtual
       legacyPackages = forAllSystems (system: {
-        upstreamTests = import ./tests/upstream {
+        upstreamTests = import ./tests/suites/upstream {
           inherit lib;
           pkgs = nixpkgs.legacyPackages.${system};
           netnsModule = self.nixosModules.netns;

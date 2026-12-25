@@ -1,6 +1,6 @@
 # What cases.nix is written with (`h`), and how its entries are matched to
 # the case ids the catalog scan finds (`resolve`). Plain data: nothing here
-# evaluates a test, so ../../catalog reads it too.
+# evaluates a test, so ../../../catalog reads it too.
 { lib }:
 let
   inherit (import ../adjustments.nix { inherit lib; }) adjustments;
@@ -70,7 +70,7 @@ in
         inherit adjust checks reason;
       };
 
-    # Not worked through yet (the fix ladder in ../../../docs/internals.md),
+    # Not worked through yet (the fix ladder in ../../../../docs/internals.md),
     # so not run: it may fail without a reason. Covers every case below the
     # attribute it's on.
     untriaged = entry { expectation = "untriaged"; };

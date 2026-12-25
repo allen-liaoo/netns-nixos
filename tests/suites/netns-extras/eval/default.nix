@@ -6,7 +6,7 @@
   system,
   module,
 }:
-import ../../lib/eval.nix { inherit nixpkgs system module; } {
+import ../../../lib/eval.nix { inherit nixpkgs system module; } {
   name = "netns-extras-eval";
   pieces = [
     ./kill-switch.nix

@@ -1,6 +1,6 @@
-# Upstream NixOS VM tests run in a namespace (tests/upstream), the triaged
-# cases only. One case at a time: an upstream case's evaluation alone takes
-# about 7 GB.
+# Upstream NixOS VM tests run in a namespace (tests/suites/upstream), the
+# triaged cases only. One case at a time: an upstream case's evaluation alone
+# takes about 7 GB.
 name: upstream
 
 on:
@@ -32,7 +32,7 @@ jobs:
       # What the suite depends on; anything else changing skips it.
       paths: |
         modules/netns/**
-        tests/upstream/**
+        tests/suites/upstream/**
         tests/catalog.json
         flake.nix
         flake.lock
@@ -41,6 +41,6 @@ jobs:
         scripts/merge-results.sh
         scripts/default.nix
         tests/sets.nix
-        tests/suites.nix
+        tests/suites/default.nix
         .github/workflows/suite.yml
         .github/workflows/upstream.yml

@@ -2,10 +2,11 @@
 # (scripts/run-set.sh) and CI: `<suite>.<set>` is a list of cases.
 #
 #   suite         set                              cases
-#   netns         eval, vm                         this repo's checks of
-#   netns-extras  eval, vm                         that module (suites.nix)
+#   netns         eval, vm                         this repo's checks
+#   netns-extras  eval, vm                         (suites/<suite>)
+#   examples      vm
 #   upstream      the test file, e.g. nat, or      the triaged upstream cases
-#                 networking/networkd-and-scripted (upstream/default.nix)
+#                 networking/networkd-and-scripted (suites/upstream)
 #
 # Case ids are the coverage data's (catalog.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
@@ -24,10 +25,11 @@
 let
   catalog = (lib.importJSON ./catalog.json).cases;
 
-  # A check's suite is the longest prefix of its name in suites.nix, so
-  # netns-extras-eval is netns-extras', not netns'.
+  # A check's suite is the longest prefix of its name among the suites of
+  # checks (suites/default.nix), so netns-extras-eval is netns-extras', not
+  # netns'.
   prefixes = lib.sort (a: b: lib.stringLength a > lib.stringLength b) (
-    lib.attrNames (import ./suites.nix)
+    lib.attrNames (lib.filterAttrs (_: s: s.checks or true) (import ./suites))
   );
   suiteOfCheck =
     check:

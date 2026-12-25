@@ -4,7 +4,7 @@ This page explains how the tests are matched to the options they set, and what a
 
 ## The catalog
 
-The catalog ([`tests/catalog.json`](../../../tests/catalog.json)) lists every case: each upstream test in [`cases.nix`](../../../tests/upstream/cases.nix), including the untriaged ones, and each of this repository's tests. For each case, the catalog records:
+The catalog ([`tests/catalog.json`](../../../tests/catalog.json)) lists every case: each upstream test in [`cases.nix`](../../../tests/suites/upstream/cases.nix), including the untriaged ones, and each of this repository's tests. For each case, the catalog records:
 
 - the files the case's configuration comes from;
 - the options its configuration sets;
@@ -29,7 +29,7 @@ Reading configuration without evaluating it has two limits:
 
 ## An option's coverage
 
-The tests run in three suites, each in its own CI workflow: this module's tests, the extras module's tests, and the upstream cases. A suite runs only when something it depends on changes, so the latest results of different suites can come from different commits. Coverage joins the catalog with each suite's latest results, and records the commit each suite ran at, and when.
+The tests run in four suites, each in its own CI workflow: this module's tests, the extras module's tests, the examples' tests, and the upstream cases. A suite runs only when something it depends on changes, so the latest results of different suites can come from different commits. Coverage joins the catalog with each suite's latest results, and records the commit each suite ran at, and when.
 
 For each option, coverage lists the cases that set it, with each case's expectation and result. The option's score is the share of the triaged cases setting it whose result was expected: a case expected to work that passed, or a case expected not to work that failed. With its score, the option falls into one of four groups:
 

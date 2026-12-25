@@ -31,7 +31,9 @@ let
   nixosDir = "${nixpkgs}/nixos";
   testsDir = "${nixosDir}/tests";
 
-  suites = import ../suites.nix;
+  suites = import ../suites;
+  # The suites made of this repo's checks (not upstream)
+  checkSuites = lib.filterAttrs (_: s: s.checks or true) suites;
   # As strings: a path literal would be copied to the store, and the
   # declarations would no longer be under `repo`.
   suiteModule = s: toString s.module;
@@ -414,8 +416,8 @@ let
 
   # ---------------------------------------------------------------------------
   # Upstream: the tests below one top-level pkgs.nixosTests attribute, as
-  # the harness takes them (tests/upstream/default.nix): a derivation is a
-  # test, any other attribute set is recursed into. A test without nodes
+  # the harness takes them (tests/suites/upstream/default.nix): a derivation
+  # is a test, any other attribute set is recursed into. A test without nodes
   # (a variant's placeholder) has nothing to run in a namespace.
   # ---------------------------------------------------------------------------
   testsAt =
@@ -439,7 +441,8 @@ let
   # (wireguard-basic-linux-latest, not wireguard-basic-linux-6_18).
   otherKernel = path: builtins.match ".*-linux-[0-9][0-9_]*" (lib.last path) != null;
 
-  # The cases below top-level attribute `top` of tests/upstream/cases.nix:
+  # The cases below top-level attribute `top` of
+  # tests/suites/upstream/cases.nix:
   # { <id> = { files; namespace; module; errors; } }, or
   # { <id> = { failed = true; } } when the scan throws.
   upstream =
@@ -495,7 +498,7 @@ let
       };
     in
     lib.mapAttrs' (n: c: lib.nameValuePair "${prefix}-${n}" (c // { inherit module; })) checks
-  ) suites;
+  ) checkSuites;
 
   scanLocal =
     c:
@@ -548,10 +551,10 @@ in
     upstream
     scopeOptions
     ;
-  # The pkgs.nixosTests attributes tests/upstream/cases.nix lists at its top
-  # level, for one process each.
+  # The pkgs.nixosTests attributes tests/suites/upstream/cases.nix lists at
+  # its top level, for one process each.
   upstreamTops = lib.attrNames (
-    import ../upstream/cases.nix { inherit (import ../upstream/lib/case.nix { inherit lib; }) h; }
+    import ../suites/upstream/cases.nix { inherit (import ../suites/upstream/lib/case.nix { inherit lib; }) h; }
   );
   local = lib.mapAttrs (_: scanLocal) localChecks;
 }

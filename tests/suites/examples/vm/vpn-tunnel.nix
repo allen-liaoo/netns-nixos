@@ -83,7 +83,7 @@ pkgs.testers.runNixOSTest {
     {
       imports = [
         module
-        ../../../examples/vpn-tunnel/configuration.nix
+        ../../../../examples/vpn-tunnel/configuration.nix
       ];
 
       environment.systemPackages = [

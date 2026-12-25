@@ -46,13 +46,13 @@
       "attr": "checks.{system}.netns-eval",
       "expectation": "works",
       "files": [
-        "tests/netns/eval/default.nix",
-        "tests/netns/eval/host.nix",
-        "tests/netns/eval/harvest.nix",
-        "tests/netns/eval/interfaces.nix",
-        "tests/netns/eval/sysctl.nix",
-        "tests/netns/eval/attach.nix",
-        "tests/netns/eval/warnings.nix"
+        "tests/suites/netns/eval/default.nix",
+        "tests/suites/netns/eval/host.nix",
+        "tests/suites/netns/eval/harvest.nix",
+        "tests/suites/netns/eval/interfaces.nix",
+        "tests/suites/netns/eval/sysctl.nix",
+        "tests/suites/netns/eval/attach.nix",
+        "tests/suites/netns/eval/warnings.nix"
       ],
       "options": {
         "module": [
@@ -119,10 +119,10 @@
       "attr": "checks.{system}.netns-extras-eval",
       "expectation": "works",
       "files": [
-        "tests/extras/eval/default.nix",
-        "tests/extras/eval/kill-switch.nix",
-        "tests/extras/eval/port-forwards.nix",
-        "tests/extras/eval/veths.nix"
+        "tests/suites/netns-extras/eval/default.nix",
+        "tests/suites/netns-extras/eval/kill-switch.nix",
+        "tests/suites/netns-extras/eval/port-forwards.nix",
+        "tests/suites/netns-extras/eval/veths.nix"
       ],
       "options": {
         "module": [
@@ -3117,8 +3117,8 @@
       "attr": "checks.{system}.examples-isolating-services-router",
       "expectation": "works",
       "files": [
-        "tests/examples/vm/isolating-services-router.nix",
-        "tests/examples/vm/isolating-services.nix",
+        "tests/suites/examples/vm/isolating-services-router.nix",
+        "tests/suites/examples/vm/isolating-services.nix",
         "examples/isolating-services/router.nix",
         "examples/isolating-services/options.nix",
         "examples/isolating-services/services.nix"
@@ -3149,8 +3149,8 @@
       "attr": "checks.{system}.examples-isolating-services-veth-pairs",
       "expectation": "works",
       "files": [
-        "tests/examples/vm/isolating-services-veth-pairs.nix",
-        "tests/examples/vm/isolating-services.nix",
+        "tests/suites/examples/vm/isolating-services-veth-pairs.nix",
+        "tests/suites/examples/vm/isolating-services.nix",
         "examples/isolating-services/veth-pairs.nix",
         "examples/isolating-services/options.nix",
         "examples/isolating-services/services.nix"
@@ -3179,7 +3179,7 @@
       "attr": "checks.{system}.examples-vpn-tunnel",
       "expectation": "works",
       "files": [
-        "tests/examples/vm/vpn-tunnel.nix",
+        "tests/suites/examples/vm/vpn-tunnel.nix",
         "examples/vpn-tunnel/configuration.nix"
       ],
       "options": {
@@ -3211,7 +3211,7 @@
       "attr": "checks.{system}.netns-containers",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/containers.nix"
+        "tests/suites/netns/vm/containers.nix"
       ],
       "options": {
         "module": [
@@ -3236,7 +3236,7 @@
       "attr": "checks.{system}.netns-dns",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/dns.nix"
+        "tests/suites/netns/vm/dns.nix"
       ],
       "options": {
         "module": [
@@ -3263,7 +3263,7 @@
       "attr": "checks.{system}.netns-extras-kill-switch",
       "expectation": "works",
       "files": [
-        "tests/extras/vm/kill-switch.nix"
+        "tests/suites/netns-extras/vm/kill-switch.nix"
       ],
       "options": {
         "module": [
@@ -3290,7 +3290,7 @@
       "attr": "checks.{system}.netns-extras-port-forwards",
       "expectation": "works",
       "files": [
-        "tests/extras/vm/port-forwards.nix"
+        "tests/suites/netns-extras/vm/port-forwards.nix"
       ],
       "options": {
         "module": [
@@ -3330,7 +3330,7 @@
       "attr": "checks.{system}.netns-extras-veths",
       "expectation": "works",
       "files": [
-        "tests/extras/vm/veths.nix"
+        "tests/suites/netns-extras/vm/veths.nix"
       ],
       "options": {
         "module": [
@@ -3350,7 +3350,7 @@
       "attr": "checks.{system}.netns-firewall",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/firewall.nix"
+        "tests/suites/netns/vm/firewall.nix"
       ],
       "options": {
         "module": [
@@ -3387,7 +3387,7 @@
       "attr": "checks.{system}.netns-lifecycle",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/lifecycle.nix"
+        "tests/suites/netns/vm/lifecycle.nix"
       ],
       "options": {
         "module": [
@@ -3414,7 +3414,7 @@
       "attr": "checks.{system}.netns-mdns",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/mdns.nix"
+        "tests/suites/netns/vm/mdns.nix"
       ],
       "options": {
         "module": [
@@ -3440,7 +3440,7 @@
       "attr": "checks.{system}.netns-sockets",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/sockets.nix"
+        "tests/suites/netns/vm/sockets.nix"
       ],
       "options": {
         "module": [
@@ -3466,7 +3466,7 @@
       "attr": "checks.{system}.netns-switch",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/switch.nix"
+        "tests/suites/netns/vm/switch.nix"
       ],
       "options": {
         "module": [
@@ -3487,7 +3487,7 @@
       "attr": "checks.{system}.netns-tuntap",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/tuntap.nix"
+        "tests/suites/netns/vm/tuntap.nix"
       ],
       "options": {
         "module": [
@@ -3511,7 +3511,7 @@
       "attr": "checks.{system}.netns-veth",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/veth.nix"
+        "tests/suites/netns/vm/veth.nix"
       ],
       "options": {
         "module": [
@@ -3541,7 +3541,7 @@
       "attr": "checks.{system}.netns-wireguard",
       "expectation": "works",
       "files": [
-        "tests/netns/vm/wireguard.nix"
+        "tests/suites/netns/vm/wireguard.nix"
       ],
       "options": {
         "module": [

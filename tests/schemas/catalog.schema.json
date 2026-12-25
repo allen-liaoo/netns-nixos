@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "catalog.schema.json",
   "title": "Test case catalog",
-  "description": "Every test case that counts toward coverage, the options its configuration sets, and what it's expected to do. Generated from tests/upstream/cases.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
+  "description": "Every test case that counts toward coverage, the options its configuration sets, and what it's expected to do. Generated from tests/suites/upstream/cases.nix, this repo's checks and the pinned nixpkgs; committed, and checked in CI to match a fresh generation. Holds no revisions: results.json records them per run.",
   "type": "object",
   "required": [
     "version",
@@ -15,7 +15,7 @@
       "const": 1
     },
     "adjustments": {
-      "description": "Every adjustment in tests/upstream/adjustments.nix, once; cases refer to them by id. What an adjustment does lives there, not here. The options an adjustment sets don't count toward coverage: a case's option lists hold only its own nodes' definitions.",
+      "description": "Every adjustment in tests/suites/upstream/adjustments.nix, once; cases refer to them by id. What an adjustment does lives there, not here. The options an adjustment sets don't count toward coverage: a case's option lists hold only its own nodes' definitions.",
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/adjustmentId"
@@ -128,7 +128,7 @@
           "$ref": "#/$defs/options"
         },
         "expectation": {
-          "description": "What the case is expected to do, as tests/upstream/cases.nix records it and evaluation checks. works: the test passes. works-anyway: the test passes, although the module warns about configuration it doesn't check (ignoreWarnings). unsupported: the module or a harness limit reports the configuration unsupported, and the test fails. known-issue: the test fails for a reason the module can't see (knownIssue). untriaged: an upstream case not worked through yet, which isn't run. This repo's own cases are always works.",
+          "description": "What the case is expected to do, as tests/suites/upstream/cases.nix records it and evaluation checks. works: the test passes. works-anyway: the test passes, although the module warns about configuration it doesn't check (ignoreWarnings). unsupported: the module or a harness limit reports the configuration unsupported, and the test fails. known-issue: the test fails for a reason the module can't see (knownIssue). untriaged: an upstream case not worked through yet, which isn't run. This repo's own cases are always works.",
           "enum": [
             "works",
             "works-anyway",
@@ -146,7 +146,7 @@
           "minItems": 1
         },
         "knownIssue": {
-          "description": "Upstream cases only, present exactly when expectation is known-issue: the reason the module can't see in the configuration, usually something the test script does (h.knownIssue in tests/upstream/cases.nix). Its reason is also the last of `reasons`.",
+          "description": "Upstream cases only, present exactly when expectation is known-issue: the reason the module can't see in the configuration, usually something the test script does (h.knownIssue in tests/suites/upstream/cases.nix). Its reason is also the last of `reasons`.",
           "type": "object",
           "required": ["checks", "reason"],
           "additionalProperties": false,
@@ -156,7 +156,7 @@
           }
         },
         "ignoreWarnings": {
-          "description": "Upstream cases only, present exactly when expectation is works-anyway: the warnings that are about configuration the test doesn't check (ignoreWarnings in tests/upstream/cases.nix). The warnings still stand for users.",
+          "description": "Upstream cases only, present exactly when expectation is works-anyway: the warnings that are about configuration the test doesn't check (ignoreWarnings in tests/suites/upstream/cases.nix). The warnings still stand for users.",
           "type": "object",
           "required": ["checks", "warnings", "why"],
           "additionalProperties": false,
@@ -269,7 +269,7 @@
       ]
     },
     "adjustmentId": {
-      "description": "The adjustment's name in tests/upstream/adjustments.nix.",
+      "description": "The adjustment's name in tests/suites/upstream/adjustments.nix.",
       "type": "string",
       "examples": [
         "link-settings-on-host",
@@ -290,7 +290,7 @@
           "type": "boolean"
         },
         "kind": {
-          "description": "The adjustment's mechanism, as implemented in tests/upstream/adjustments.nix (e.g. host-requirement, namespace-nics, namespace-option). Not a closed set: each kind is documented there. Adjustments of one kind differ only in what they apply to, which their description says.",
+          "description": "The adjustment's mechanism, as implemented in tests/suites/upstream/adjustments.nix (e.g. host-requirement, namespace-nics, namespace-option). Not a closed set: each kind is documented there. Adjustments of one kind differ only in what they apply to, which their description says.",
           "type": "string",
           "minLength": 1
         },

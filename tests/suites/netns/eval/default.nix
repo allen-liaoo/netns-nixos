@@ -18,7 +18,7 @@
 let
   inherit (nixpkgs) lib;
 in
-import ../../lib/eval.nix { inherit nixpkgs system module; } {
+import ../../../lib/eval.nix { inherit nixpkgs system module; } {
   name = "netns-eval";
   pieces = [
     ./host.nix

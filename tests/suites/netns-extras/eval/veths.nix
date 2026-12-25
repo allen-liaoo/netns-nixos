@@ -1,7 +1,7 @@
 # What the extras' options on networking.veths ends (addresses, routes,
 # masquerade) become in native options, on the host and in a namespace.
 # Whether the veths carry traffic is the VM test's job
-# (tests/extras/vm/veths.nix).
+# (tests/suites/netns-extras/vm/veths.nix).
 #
 #   [vh] ve-vh ── ve-vh-host (host, masqueraded), IPv4 and IPv6
 #   [va] ve-va ── ve-vg [vg] (masqueraded), IPv4 only

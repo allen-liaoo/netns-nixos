@@ -29,7 +29,7 @@
   netnsModule,
 }:
 let
-  base = import ../../modules/netns/lib/base.nix { inherit lib; };
+  base = import ../../../modules/netns/lib/base.nix { inherit lib; };
   adjustments = import ./adjustments.nix { inherit lib; };
   stripNetworking = import ./lib/strip-networking.nix { inherit pkgs lib; };
   ns = "sut";
@@ -177,7 +177,7 @@ let
       (builtins.readFile ./lib/rewrite-targets.py)
     + upstream
     # Ordering cycles that systemd broke, as in this module's own tests.
-    + builtins.readFile ../lib/no-ordering-cycles.py;
+    + builtins.readFile ../../lib/no-ordering-cycles.py;
 
   # Stage 4: what the harness can't do for a test, found from its test-level
   # configuration. Each is a reason the case is expected not to work, next to

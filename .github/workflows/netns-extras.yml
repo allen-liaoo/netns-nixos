@@ -1,5 +1,5 @@
-# The extras module's checks (tests/extras). The extras build on the core
-# module, so its changes run them too.
+# The extras module's checks (tests/suites/netns-extras). The extras build
+# on the core module, so its changes run them too.
 name: netns-extras
 
 on:
@@ -31,7 +31,7 @@ jobs:
       # What the suite depends on; anything else changing skips it.
       paths: |
         modules/extras/**
-        tests/extras/**
+        tests/suites/netns-extras/**
         modules/netns/**
         flake.nix
         flake.lock
@@ -41,6 +41,6 @@ jobs:
         scripts/default.nix
         tests/sets.nix
         tests/catalog.json
-        tests/suites.nix
+        tests/suites/default.nix
         .github/workflows/suite.yml
         .github/workflows/netns-extras.yml

@@ -1,10 +1,10 @@
 # catalog.json (catalog.schema.json), from the upstream scans
 # scripts/generate-catalog.sh wrote to `upstreamDir` (one JSON file per
-# top-level pkgs.nixosTests attribute tests/upstream/cases.nix lists, from
-# scan.nix's `upstream`), this repo's checks, tests/upstream/cases.nix and
-# tests/upstream/adjustments.nix, and each triaged upstream case's reasons
-# not to work, which it wrote to `reasonsDir` (<id>.json, from
-# upstreamTests.triaged.<id>.reasons).
+# top-level pkgs.nixosTests attribute tests/suites/upstream/cases.nix lists,
+# from scan.nix's `upstream`), this repo's checks,
+# tests/suites/upstream/cases.nix and tests/suites/upstream/adjustments.nix,
+# and each triaged upstream case's reasons not to work, which it wrote to
+# `reasonsDir` (<id>.json, from upstreamTests.triaged.<id>.reasons).
 #
 # { tests; warnings; }: warnings are cases whose scan lost part of a
 # configuration (a subtree that throws with the scanner's stub arguments),
@@ -14,8 +14,8 @@ let
   scan = import ./scan.nix { };
   inherit (scan) lib;
 
-  inherit (import ../upstream/adjustments.nix { inherit lib; }) adjustments;
-  caseLib = import ../upstream/lib/case.nix { inherit lib; };
+  inherit (import ../suites/upstream/adjustments.nix { inherit lib; }) adjustments;
+  caseLib = import ../suites/upstream/lib/case.nix { inherit lib; };
 
   scanned = lib.concatMapAttrs (
     f: _:
@@ -35,7 +35,7 @@ let
   # lists, and none for a case that isn't there (resolve fails evaluation
   # otherwise).
   cases = caseLib.resolve (lib.attrNames upstreamCases) (
-    import ../upstream/cases.nix { inherit (caseLib) h; }
+    import ../suites/upstream/cases.nix { inherit (caseLib) h; }
   );
   triagedWithoutCase = lib.filter (id: !(upstreamCases ? ${id})) (lib.attrNames reasons);
   # Every triaged case has its reasons evaluated, which checks its expectation.

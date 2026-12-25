@@ -1,6 +1,6 @@
 # What networking.namespaces.<name>.killSwitch becomes in the namespace's
 # nftables, and the configurations it reports. Whether it blocks traffic is
-# the VM test's job (tests/extras/vm/kill-switch.nix).
+# the VM test's job (tests/suites/netns-extras/vm/kill-switch.nix).
 #
 # ks: a kill switch with IPv4 and IPv6 exceptions. ksr: one without
 # requireFirewall. ksn (bad): one in a namespace without nftables. kse (bad):

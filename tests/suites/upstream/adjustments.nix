@@ -33,7 +33,7 @@
 # { host ? <module>, nics ? [ <name> ], namespace ? <settings> }.
 { lib }:
 let
-  harvest = import ../../modules/netns/lib/harvest.nix { inherit lib; };
+  harvest = import ../../../modules/netns/lib/harvest.nix { inherit lib; };
 
   kinds = {
     # Host config: non-networking config the module doesn't change (users,

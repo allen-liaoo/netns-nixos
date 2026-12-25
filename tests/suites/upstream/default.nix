@@ -4,7 +4,7 @@
 # A case is one pkgs.nixosTests entry. Its id is its attribute path there,
 # joined with dots (`networking.scripted.loopback`), and the outputs nest
 # cases the same way. The cases are cases.nix's, as the coverage catalog,
-# ../catalog.json, lists them (see ../catalog/default.nix): cases.nix says
+# ../../catalog.json, lists them (see ../../catalog/default.nix): cases.nix says
 # for each what it runs with and what's expected of it.
 {
   pkgs,
@@ -16,7 +16,7 @@ let
   caseLib = import ./lib/case.nix { inherit lib; };
 
   ids = map (c: c.upstreamAttr) (
-    lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../catalog.json).cases)
+    lib.filter (c: c.type == "upstream") (lib.attrValues (lib.importJSON ../../catalog.json).cases)
   );
   entries = caseLib.resolve ids (import ./cases.nix { inherit (caseLib) h; });
 

@@ -1,5 +1,5 @@
-# The examples' checks (tests/examples). The examples build on the extras
-# and the core module, so their changes run them too.
+# The examples' checks (tests/suites/examples). The examples build on the
+# extras and the core module, so their changes run them too.
 name: examples
 
 on:
@@ -31,7 +31,7 @@ jobs:
       # What the suite depends on; anything else changing skips it.
       paths: |
         modules/extras/**
-        tests/examples/**
+        tests/suites/examples/**
         examples/**
         modules/netns/**
         flake.nix
@@ -42,6 +42,6 @@ jobs:
         scripts/default.nix
         tests/sets.nix
         tests/catalog.json
-        tests/suites.nix
+        tests/suites/default.nix
         .github/workflows/suite.yml
         .github/workflows/examples.yml
