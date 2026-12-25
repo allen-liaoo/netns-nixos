@@ -234,7 +234,7 @@ flowchart TD
 The units in the diagram do the following:
 
 - `netns@vpn` creates the namespace and brings `lo` up. Every other unit of the namespace is bound to it.
-- `netns-vpn-sysctl` applies the nested evaluation's `net.*` sysctls before any interface exists. On a host, `systemd-sysctl` applies them, but only to root's namespace.
+- `netns-vpn-sysctl` applies the nested evaluation's `net.*` sysctls before any unit creates an interface, so every interface starts from the `default` values (`net.ipv4.conf.default.*` and its IPv6 counterpart), as on a host. On a host, `systemd-sysctl` applies them, but only to root's namespace.
 - `netns-vpn-nftables` is the namespace's firewall, harvested from NixOS's nftables module.
 - `netns-vpn-firewall.target` is active while the namespace's firewall is loaded. The creator units wait for it (see Interfaces after the firewall below), and services attached to the namespace stop with it, unless `requireFirewall` is off.
 - `veth-vpn` and `netns-vpn-move-eth1` are the creator units of `ve-vpn` and `eth1`. The move unit waits for the host's device unit of `eth1`, because `eth1` has to appear on the host before it can be moved. It moves `eth1` back to the host when it stops.

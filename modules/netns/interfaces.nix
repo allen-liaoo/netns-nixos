@@ -37,7 +37,6 @@ let
         bindsTo = [ (anchor e.namespace) ];
         after = [
           (anchor e.namespace)
-          "netns-${e.namespace}-sysctl.service"
           (firewallTarget e.namespace)
         ];
         before = [ (preTarget e.namespace) ];
@@ -89,7 +88,6 @@ let
       after = [
         dev
         (anchor n)
-        "netns-${n}-sysctl.service"
         (firewallTarget n)
       ];
       before = [ (preTarget n) ];

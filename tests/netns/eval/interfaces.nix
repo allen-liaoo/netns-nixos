@@ -522,6 +522,35 @@ in
         };
       };
 
+      # Every creator unit runs after the global sysctls of each namespace it
+      # creates an interface in, even host WireGuard (wireguard-wg2), which
+      # is ordered after nothing else in the namespace. Otherwise writing
+      # `all` reaches an interface only if it already exists.
+      testGlobalSysctlsBeforeCreatorUnits = {
+        expr = lib.genAttrs [ "nic" "ipt" "wg" ] (
+          n: lib.sort lib.lessThan cfg.systemd.services."netns-${n}-sysctl".before
+        );
+        expected = {
+          nic = [
+            "netns-nic-move-eth1.service"
+            "netns-nic-pre.target"
+            "veth-cross.service"
+            "veth-member.service"
+            "veth-nic.service"
+          ];
+          ipt = [
+            "netns-ipt-pre.target"
+            "veth-cross.service"
+            "veth-ipt.service"
+          ];
+          wg = [
+            "netns-wg-pre.target"
+            "netns-wg-wireguard-wg1.service"
+            "wireguard-wg2.service"
+          ];
+        };
+      };
+
       # WireGuard interfaces have creator units too: the harvested
       # wireguard-wg1 for one in the namespace's config, and the host's
       # wireguard-wg2 for one moved in with interfaceNamespace. Restarting

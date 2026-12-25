@@ -149,9 +149,12 @@ in
       lib.mapAttrsToList (
         n: ns:
         {
-          # Every key, before any interface appears.
+          # Every key, before any unit creates an interface, so each created
+          # interface starts from `default`'s values (writing `all` changes
+          # only the interfaces that exist), as on the host. Harvested units
+          # are after the pre target; the creator units are ordered here.
           "netns-${n}-sysctl" = sysctlUnit n ns "global" [ ] {
-            before = [ (preTarget n) ];
+            before = [ (preTarget n) ] ++ lib.unique (lib.attrValues nsUnits.${n}.creatorsByInterface);
             wantedBy = [ (preTarget n) ];
           };
         }
