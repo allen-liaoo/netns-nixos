@@ -127,7 +127,7 @@ On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root
 
 ## Unsupported configuration
 
-Some configuration evaluates fine but can't work in a namespace. The module handles it in one of two ways, depending on what's left of the namespace's networking (`lib/unsupported.nix`):
+Some configuration evaluates fine but can't work in a namespace. The module handles it in one of two ways, depending on what's left of the namespace's networking (`lib/limitations.nix`):
 
 - **Refused with an assertion** (`rejectedOf`): configuration that picks a networking stack or daemon that can't run in a namespace. Nothing runs in its place, so the namespace's interfaces or firewall wouldn't be what the configuration says, and nothing would say so at run time. A firewall that the configuration enables but that never runs is the worst case, because the namespace would look protected without being protected. These are `networking.useNetworkd`, `networking.firewall.backend = "firewalld"` and `networking.vswitches`.
 - **A warning** (`unsupportedOf`): configuration of which one part is ignored, while the namespace still does what the rest says. Refusing it would block a rebuild over one setting, so a warning says what's ignored instead.
@@ -143,7 +143,7 @@ The warnings are collected in the internal `networking.namespaces.<name>.unsuppo
 - **`networking.dhcpcd.setHostname`** on a host whose hostname dhcpcd would replace (see `networking.hostName` below).
 - **A user or group the host doesn't define** that a harvested service runs as (`User=`, `Group=`, `SupplementaryGroups=`), such as dhcpcd's. Users and groups exist host-wide, the namespace's own `users.users` isn't carried over, and the module doesn't add them to the host, so the service would fail with `217/USER` until the host's configuration declares them.
 
-Host config that the namespace's networking comes with but the host lacks, and that may still not matter, gets an advisory warning instead (`advisoriesOf` in `lib/unsupported.nix`; it doesn't make a case unsupported): **kernel modules** upstream loads at boot (`fou`, `wireguard`, conntrack helpers, …), most of which load on demand anyway, and **tools** upstream puts on `PATH` (`dhcpcd`, `nft`, `wg`, …), needed only to run them in the namespace. The module never adds either to the host itself.
+Host config that the namespace's networking comes with but the host lacks, and that may still not matter, gets an advisory warning instead (`advisoriesOf` in `lib/limitations.nix`; it doesn't make a case unsupported): **kernel modules** upstream loads at boot (`fou`, `wireguard`, conntrack helpers, …), most of which load on demand anyway, and **tools** upstream puts on `PATH` (`dhcpcd`, `nft`, `wg`, …), needed only to run them in the namespace. The module never adds either to the host itself.
 
 Services that the namespace's configuration enables but that aren't harvested get a separate warning (see [How services are harvested](#how-services-are-harvested)). That covers the other ❌ options: `mstpd` for RSTP, systemd-networkd, NetworkManager, systemd-resolved and any other daemon.
 

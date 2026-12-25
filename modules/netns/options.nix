@@ -13,7 +13,7 @@ let
   namespaces = import ./lib/namespaces.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
-  unsupported = import ./lib/unsupported.nix { inherit lib; };
+  limitations = import ./lib/limitations.nix { inherit lib; };
   sysctlKeys = import ./lib/sysctl.nix { inherit lib; };
   veths = import ./lib/veths.nix { inherit lib; };
   unitsLib = import ./lib/unit { inherit lib; };
@@ -123,7 +123,7 @@ let
           internal = true;
           # Each reason starts with the namespace's config, which the option
           # paths in it are relative to, as in the warnings it becomes.
-          default = map (r: "networking.namespaces.${name}.config: ${r}") (unsupported.unsupportedOf hostConfig name config);
+          default = map (r: "networking.namespaces.${name}.config: ${r}") (limitations.unsupportedOf hostConfig name config);
           description = "Messages saying which parts of `config` can't work in a namespace, and why. Each becomes a warning.";
         };
         harvested = mkOption {

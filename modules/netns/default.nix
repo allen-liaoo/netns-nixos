@@ -20,7 +20,7 @@
 #      (services.nix), socket units (sockets.nix) and NixOS containers
 #      (containers.nix), and orders host WireGuard with interfaceNamespace
 #      (wireguard.nix).
-# What can't work in a namespace is refused or warned about (lib/unsupported.nix).
+# What can't work in a namespace is refused or warned about (lib/limitations.nix).
 {
   imports = [
     ./options.nix

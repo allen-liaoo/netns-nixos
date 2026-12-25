@@ -12,7 +12,7 @@
 let
   namespaces = import ./lib/namespaces.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
-  unsupported = import ./lib/unsupported.nix { inherit lib; };
+  limitations = import ./lib/limitations.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
   inherit (namespaces) anchor preTarget networkTarget onlineTarget;
 
@@ -100,7 +100,7 @@ in
         ++ map (m: {
           assertion = false;
           message = "networking.namespaces.${n}.config: ${m}";
-        }) (unsupported.rejectedOf ns)
+        }) (limitations.rejectedOf ns)
         ++ map (u: {
           assertion = false;
           message = dropInMessage n ns u;
@@ -123,7 +123,7 @@ in
           + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
           + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.<n>.extraHarvest."
         )
-        ++ map (m: "networking.namespaces.${n}.config: ${m}") (unsupported.advisoriesOf config ns)
+        ++ map (m: "networking.namespaces.${n}.config: ${m}") (limitations.advisoriesOf config ns)
         ++ map (
           i:
           let
