@@ -22,6 +22,10 @@
 #                                              (works-anyway with ignoreWarnings)
 #   h.unsupported { adjust? }                  unsupported: the module reports
 #                                              it, and the test fails
+#   h.rejected { adjust?, assertions }         rejected: the module refuses the
+#                                              configuration with exactly
+#                                              these assertions, so the test
+#                                              can't be evaluated
 #   h.knownIssue { adjust?, checks, reason }   known-issue: the test fails, for
 #                                              a reason the module can't see
 #   h.untriaged                                not worked through yet, so not
@@ -34,8 +38,10 @@
 # harvested and attached services.
 #
 # Evaluation fails if an expectation doesn't hold (h.works for a case the
-# module warns about, or h.unsupported for one it no longer warns about),
-# or if the entries here and the catalog's cases differ.
+# module warns about, h.unsupported for one it no longer warns about, a
+# case other than h.rejected that fails an assertion, or an h.rejected case
+# whose failed assertions differ from the ones it lists), or if the entries
+# here and the catalog's cases differ.
 { h }:
 let
   a = h.adjust;
@@ -102,7 +108,49 @@ in
   };
 
   # nixos/tests/networking/networkd-and-scripted.nix
-  networking.networkd = h.untriaged;
+  networking.networkd =
+    let
+      # Every case that sets networking.useNetworkd, which the module refuses.
+      useNetworkd = h.rejected {
+        assertions = [
+          "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+        ];
+      };
+    in
+    {
+      bond = useNetworkd;
+      bridge = useNetworkd;
+      caseSensitiveRenaming = useNetworkd;
+      dhcpDefault = useNetworkd;
+      dhcpHostname = useNetworkd;
+      dhcpOneIf = useNetworkd;
+      dhcpSimple = useNetworkd;
+      dynamicInterface = useNetworkd;
+      fou = useNetworkd;
+      gre = useNetworkd;
+      ipip = useNetworkd;
+      ipip-4in6 = useNetworkd;
+      ipvlan = useNetworkd;
+      link = useNetworkd;
+      loopback = useNetworkd;
+      macvlan = useNetworkd;
+      naughtyInterfaceNames = useNetworkd;
+      privacy = useNetworkd;
+      rename = useNetworkd;
+      routes = useNetworkd;
+      routeType = useNetworkd;
+      sit-6in4 = useNetworkd;
+      sit-fou = useNetworkd;
+      static = useNetworkd;
+      virtual = useNetworkd;
+      vlan = useNetworkd;
+      # Upstream left useNetworkd commented out, so this is scripted.vlan-ping.
+      vlan-ping = h.works { };
+      # Doesn't set useNetworkd, so this is scripted.wlanInterface.
+      wlanInterface = h.unsupported {
+        adjust = [ a.host-users ];
+      };
+    };
   networking.scripted = {
     bond = h.works { };
     bridge = h.works {

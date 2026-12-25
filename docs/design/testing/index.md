@@ -18,13 +18,14 @@ Every upstream case has an expectation, written down before the case runs. The e
 |---|---|---|
 | **works** | The case's test should pass. | |
 | **unsupported** | The module warns that the case's configuration can't work in a namespace, so its test should fail. | It keeps a case with unsupported configuration in the results, instead of leaving the case out. If the case starts passing, the run fails, so the warning gets revisited. |
+| **rejected** | The module refuses the case's configuration with an assertion, so its test can't be evaluated and never runs. | Like unsupported, it keeps the case in the results. The case lists the exact assertions it fails, so a case that starts failing another assertion, or none, is noticed. |
 | **known-issue** | The case can't work, for a reason the module can't see in its configuration, usually something the test script does. Its test should fail. | The case records what its test checks and why that can't work. Known issues are kept rare, because a problem that the configuration shows is better caught by a warning, which users get too. |
 | **works-anyway** | The module warns about part of the case's configuration, but its test should pass. | A warning can be about configuration the test never checks, such as an interface it never uses. Without this expectation, the options the case does check would lose their credit. The case records which warnings don't affect what it checks. |
 | **untriaged** | The case's problems haven't been worked through yet, so it doesn't run. | It's listed anyway, so that coverage shows which options aren't tested yet. |
 
 This repository's own tests are always expected to work.
 
-The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer gets one, or if a works-anyway case's warnings change. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
+The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer gets one, or if a works-anyway case's warnings change. It also fails if a case fails an assertion, unless the case is marked rejected and lists exactly the assertions it fails. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
 
 ## Test results
 
@@ -32,7 +33,7 @@ Each run of a case's test ends in one of four results:
 
 - **passed**: the test ran, and every check in its script succeeded.
 - **failed**: the test ran, but a check failed, a VM didn't boot, or the test ran out of time.
-- **errors**: the test never started, because it couldn't be evaluated or built.
+- **errors**: the test never started, because it couldn't be evaluated or built. This is the expected result for a rejected case.
 - **didn't run**: the case is untriaged, its test hasn't run since the case was added, or the machine that ran the tests had no KVM.
 
 The [results page](https://allen-liaoo.github.io/netns-nixos/design/testing/results/) shows each case's result next to its expectation, from *expected (pass)* to *unexpected (errors)*.

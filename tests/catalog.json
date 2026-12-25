@@ -661,7 +661,7 @@
     "upstream/networking.networkd.bond": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.bond",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -679,6 +679,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.bond"
@@ -686,7 +689,7 @@
     "upstream/networking.networkd.bridge": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.bridge",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -703,6 +706,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.bridge"
@@ -710,7 +716,7 @@
     "upstream/networking.networkd.caseSensitiveRenaming": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.caseSensitiveRenaming",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -721,6 +727,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.caseSensitiveRenaming"
@@ -728,7 +737,7 @@
     "upstream/networking.networkd.dhcpDefault": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.dhcpDefault",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -748,6 +757,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.dhcpDefault"
@@ -755,7 +767,7 @@
     "upstream/networking.networkd.dhcpHostname": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.dhcpHostname",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -777,6 +789,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.dhcpHostname"
@@ -784,7 +799,7 @@
     "upstream/networking.networkd.dhcpOneIf": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.dhcpOneIf",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -806,6 +821,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.dhcpOneIf"
@@ -813,7 +831,7 @@
     "upstream/networking.networkd.dhcpSimple": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.dhcpSimple",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -834,6 +852,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.dhcpSimple"
@@ -841,7 +862,7 @@
     "upstream/networking.networkd.dynamicInterface": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.dynamicInterface",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -857,6 +878,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.dynamicInterface"
@@ -864,7 +888,7 @@
     "upstream/networking.networkd.fou": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.fou",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -885,6 +909,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.fou"
@@ -892,7 +919,7 @@
     "upstream/networking.networkd.gre": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.gre",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -919,6 +946,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.gre"
@@ -926,7 +956,7 @@
     "upstream/networking.networkd.ipip": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.ipip",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -948,6 +978,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.ipip"
@@ -955,7 +988,7 @@
     "upstream/networking.networkd.ipip-4in6": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.ipip-4in6",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -981,6 +1014,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.ipip-4in6"
@@ -988,7 +1024,7 @@
     "upstream/networking.networkd.ipvlan": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.ipvlan",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1001,6 +1037,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.ipvlan"
@@ -1008,7 +1047,7 @@
     "upstream/networking.networkd.link": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.link",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1019,6 +1058,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.link"
@@ -1026,7 +1068,7 @@
     "upstream/networking.networkd.loopback": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.loopback",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1044,6 +1086,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.loopback"
@@ -1051,7 +1096,7 @@
     "upstream/networking.networkd.macvlan": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.macvlan",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1075,6 +1120,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.macvlan"
@@ -1082,7 +1130,7 @@
     "upstream/networking.networkd.naughtyInterfaceNames": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.naughtyInterfaceNames",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1094,6 +1142,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.naughtyInterfaceNames"
@@ -1101,7 +1152,7 @@
     "upstream/networking.networkd.privacy": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.privacy",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1119,6 +1170,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.privacy"
@@ -1126,7 +1180,7 @@
     "upstream/networking.networkd.rename": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.rename",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1137,6 +1191,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.rename"
@@ -1144,7 +1201,7 @@
     "upstream/networking.networkd.routeType": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.routeType",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1160,6 +1217,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.routeType"
@@ -1167,7 +1227,7 @@
     "upstream/networking.networkd.routes": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.routes",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1194,6 +1254,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.routes"
@@ -1201,7 +1264,7 @@
     "upstream/networking.networkd.sit-6in4": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.sit-6in4",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1225,6 +1288,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.sit-6in4"
@@ -1232,7 +1298,7 @@
     "upstream/networking.networkd.sit-fou": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.sit-fou",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1263,6 +1329,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.sit-fou"
@@ -1270,7 +1339,7 @@
     "upstream/networking.networkd.static": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.static",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1292,6 +1361,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.static"
@@ -1299,7 +1371,7 @@
     "upstream/networking.networkd.virtual": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.virtual",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1322,6 +1394,9 @@
           "networking.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.virtual"
@@ -1329,7 +1404,7 @@
     "upstream/networking.networkd.vlan": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.vlan",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1347,6 +1422,9 @@
           "networking.vlans.<name>.interface"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.vlan"
@@ -1354,7 +1432,7 @@
     "upstream/networking.networkd.vlan-ping": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.vlan-ping",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1376,9 +1454,11 @@
       "upstreamAttr": "networking.networkd.vlan-ping"
     },
     "upstream/networking.networkd.wlanInterface": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.networking.networkd.wlanInterface",
-      "expectation": "untriaged",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/networking/networkd-and-scripted.nix"
       ],
@@ -1390,6 +1470,9 @@
           "networking.wlanInterfaces.<name>.mac"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wlanInterfaces are created by udev rules, which never run in a namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "networking.networkd.wlanInterface"

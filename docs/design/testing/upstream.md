@@ -99,7 +99,7 @@ When a case's test fails, a fix is looked for in this order:
 1. Fix the harness, if it set the test up differently from how a user would. The fix applies to every case.
 2. Fix the module, if the module should handle the problem.
 3. Add an adjustment: a user-facing one if users have to configure the same thing themselves, or an internal one if only this test's setup needs it.
-4. Add a warning to the module, if the configuration can't work and shows it. The case is then unsupported.
+4. Add a warning to the module, if the configuration can't work and shows it. The case is then unsupported. If the module already refuses the configuration with an assertion, the case is rejected instead.
 5. Mark the case a known issue, with the reason, if only the test script shows the problem.
 
 Earlier fixes are preferred. Only the last two leave the case not working.

@@ -42,19 +42,34 @@ let
       inherit (e) expectation;
       inherit (r) wrapped explain;
       adjustments = map (a: a.name) e.adjust;
-      reasons = reasonsOf id e r.unsupported;
+      reasons = reasonsOf id e r;
     }
   ) entries;
 
-  # A triaged case's reasons not to work, from what's reported unsupported
-  # (`warnings`): [ ] for one expected to work. Fails evaluation if that
-  # contradicts cases.nix.
+  # A triaged case's reasons not to work, from what the harness reports for
+  # it (`r`: the assertions it fails, and what's reported unsupported): [ ]
+  # for one expected to work. Fails evaluation if that contradicts cases.nix.
   reasonsOf =
-    id: e: warnings:
+    id: e: r:
     let
       list = lib.concatStringsSep "; ";
+      warnings = r.unsupported;
+      failed = r.failedAssertions;
     in
-    if expectedToWork e then
+    if e.expectation == "rejected" then
+      let
+        unlisted = lib.subtractLists e.assertions failed;
+        stale = lib.subtractLists failed e.assertions;
+      in
+      lib.throwIf (unlisted != [ ] || stale != [ ]) (
+        "cases.nix: ${id}'s h.rejected doesn't list exactly the assertions it fails."
+        + lib.optionalString (unlisted != [ ]) " Add: ${list unlisted}"
+        + lib.optionalString (stale != [ ])
+          " Remove these, which it doesn't fail (triage it again if it fails none): ${list stale}"
+      ) e.assertions
+    else if failed != [ ] then
+      throw "cases.nix: ${id} is expected to be ${e.expectation}, but it fails assertions, so its test can't be evaluated. Make it h.rejected, listing them: ${list failed}"
+    else if expectedToWork e then
       let
         ignored = if e.ignoreWarnings == null then [ ] else e.ignoreWarnings.warnings;
         isIgnored = w: lib.any (p: lib.hasPrefix p w) ignored;
@@ -84,7 +99,9 @@ let
     ) { } set;
   triaged = lib.filterAttrs (_: r: r.expectation != "untriaged") all;
   working = lib.filterAttrs (_: expectedToWork) triaged;
-  notWorking = lib.filterAttrs (_: r: !expectedToWork r) triaged;
+  # A rejected case is in neither: its test can't be evaluated, so there
+  # is nothing to build.
+  notWorking = lib.filterAttrs (_: r: !expectedToWork r && r.expectation != "rejected") triaged;
 
   # A triaged case's test, which fails evaluation if its expectation doesn't
   # hold. A case expected not to work only needs to fail, so a hang ends at a
@@ -119,8 +136,10 @@ in
   # Per case and node, what the harness does to it (harness.nix `explain`).
   explain = nest (r: r.explain) all;
   # Every triaged case by id: its `expectation` (cases.nix), `reasons` not
-  # to work ([ ] when it's expected to work), and its `test`, which the
-  # runner (scripts/run-set.sh) builds whatever the case is expected to do.
+  # to work ([ ] when it's expected to work; for a rejected case, the
+  # assertions it fails), and its `test`, which the runner
+  # (scripts/run-set.sh) builds whatever the case is expected to do. A
+  # rejected case's test fails to evaluate.
   triaged = lib.mapAttrs (_: r: {
     inherit (r) expectation reasons;
     test = test r;

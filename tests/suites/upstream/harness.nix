@@ -1,7 +1,8 @@
 # Runs an upstream NixOS VM test with each node's networking inside a network
-# namespace, `sut`: `adjust: test: { wrapped, unsupported, explain }`, where
-# `adjust` is the adjustments (adjustments.nix) the test runs with and `test`
-# its pkgs.nixosTests entry. Everything else here applies to every test.
+# namespace, `sut`: `adjust: test: { wrapped, unsupported, failedAssertions,
+# explain }`, where `adjust` is the adjustments (adjustments.nix) the test
+# runs with and `test` its pkgs.nixosTests entry. Everything else here
+# applies to every test.
 #
 # Where a node's module ends up. Upstream's `nodes.<n>` is evaluated twice,
 # with the test framework's own definitions for <n> (VLAN addresses,
@@ -289,6 +290,11 @@ let
       unsupported = lib.unique (
         stage4.config.netnsLimits ++ lib.concatMap (n: reasons stage4.config.nodes.${n}) names
       );
+      # The messages of the assertions any node or specialisation fails, which
+      # stop the test from being evaluated.
+      failedAssertions = lib.unique (
+        lib.concatMap (n: failedAssertionsOf stage4.config.nodes.${n}) names
+      );
       # What the rules above amount to, per node.
       explain = lib.genAttrs names (n: explain stage4.config.nodes.${n});
     };
@@ -307,6 +313,12 @@ let
     node:
     node.networking.namespaces.${ns}.unsupported
     ++ lib.concatMap (s: reasons s.configuration) (lib.attrValues node.specialisation);
+
+  # The messages of the assertions a stage-2 node and its specialisations fail.
+  failedAssertionsOf =
+    node:
+    map (a: a.message) (lib.filter (a: !a.assertion) node.assertions)
+    ++ lib.concatMap (s: failedAssertionsOf s.configuration) (lib.attrValues node.specialisation);
 
   # A stage-2 node (or specialisation) as the harness set it up: the NICs in
   # the namespace, the services harvested into it (by their upstream names),
