@@ -121,3 +121,154 @@ $ systemctl start netns-app.target nginx.service
 **A configuration change** never deletes and recreates the namespace. As on a host, `nixos-rebuild switch` restarts or reloads only the units whose configuration changed. For example, a new firewall rule reloads the namespace's firewall, and attached services keep running.
 
 **A veth pair between two namespaces** is deleted when either namespace stops, and created again when it starts. Everything set on its ends, such as addresses, comes back with it. [Limitations](../limitations.md#when-an-interface-goes-away) explains what that means for bridges and bonds.
+
+## Extras Module: Ergonomics
+
+`nixosModules.netns-extras` adds shorter options for common setups. It includes `nixosModules.default`, so import it in place of that module. Each of its options only writes options that NixOS and `nixosModules.default` already have, so you can always write the same setup without it.
+
+### Veth addresses, routes and masquerading
+
+Each end of a veth gets three options: `addresses`, `routes`, and `masquerade`. The example below gives the namespace from [Your First Namespace](#your-first-namespace) access to the internet through the host:
+
+```nix
+networking.veths.vapp = {
+  _host = {
+    addresses = [ "10.250.0.1/30" ];
+    # The host masquerades the namespace's traffic, so it leaves the host
+    # with the host's address.
+    masquerade = true;
+  };
+  app = {
+    addresses = [ "10.250.0.2/30" ];
+    # All IPv4 traffic goes through the host's end, 10.250.0.1.
+    routes = [ "0.0.0.0/0" ];
+  };
+};
+
+networking.namespaces.app.config.networking.nameservers = [ "9.9.9.9" ];
+```
+
+`addresses` sets the end's addresses, and takes IPv6 addresses too. `routes` sends traffic for each subnet through the other end, to the other end's first address of the same family. `masquerade` puts the end in `networking.nat.internalInterfaces` wherever the end is, which also turns on forwarding there.
+
+### Port forwards
+
+`networking.namespaces.<name>.portForwards` forwards ports from the host to a service in the namespace. The example below forwards port `8080` on the host's `eth0` to nginx in the namespace:
+
+```nix
+# Port forwards take traffic that comes in on this interface.
+networking.nat.externalInterface = "eth0";
+# Port forwards masquerade connections with an nftables table on the host.
+networking.nftables.enable = true;
+
+networking.namespaces.app.portForwards = [
+  { port = 80; hostPort = 8080; }
+];
+```
+
+The forward goes to the first address of the namespace's end of its veth to the host. The port is opened in the namespace's firewall on that veth only, so it isn't open on the namespace's other interfaces, such as a VPN tunnel. By default, the host also masquerades the forwarded connections, so replies come back over the veth whatever the namespace's default route is. The service then sees the host's address in place of each client's. With `masquerade = false`, the service sees each client's address, but the namespace then needs a route back to the clients through the veth.
+
+### Kill switch
+
+`networking.namespaces.<name>.killSwitch` lets new connections leave the namespace only through the listed interfaces, such as a VPN tunnel:
+
+```nix
+networking.namespaces.app.killSwitch = {
+  # New connections leave only through wg0.
+  interfaces = [ "wg0" ];
+  # Except connections to the LAN, which may leave through any interface.
+  allowedEgress = [ "192.168.1.0/24" ];
+};
+```
+
+The kill switch doesn't drop replies, so a port forward from the host keeps working. It's an nftables table in the namespace, so the namespace must use nftables, which is the default. Attached services start only after the table is loaded, unless `requireFirewall` is off. `allowedEgress` only allows the connections, so the namespace still needs a route to each subnet in it.
+
+The [VPN Namespace](vpn-namespace.md) guide uses all three together.
+
+## Pitfalls
+Here are some common pitfalls worth knowing when using netns-nixos:
+
+### Services in `config` don't run
+
+```nix
+networking.namespaces.app.config = {
+  # Doesn't run: only networking runs in the namespace, and evaluation warns
+  # about other services.
+  services.transmission.enable = true;
+};
+
+# Instead, enable the service on the host and attach it.
+services.transmission.enable = true;
+systemd.services.transmission.networkNamespace = "app";
+```
+
+### `openFirewall` opens the host's firewall
+
+```nix
+# Opens the port in the host's firewall: the service's module doesn't know
+# the service runs in a namespace.
+services.transmission.openFirewall = true;
+
+# Instead, open the port in the namespace's firewall.
+networking.namespaces.app.config.networking.firewall.allowedTCPPorts = [ 9091 ];
+```
+
+### Without nameservers, attached services use the host's
+
+```nix
+networking.namespaces.app.config = {
+  # Without this, attached services read the host's /etc/resolv.conf, and
+  # send their queries from inside the namespace to the host's nameservers.
+  # The namespace may not reach them, such as 127.0.0.53 on a host with
+  # systemd-resolved.
+  networking.nameservers = [ "9.9.9.9" ];
+};
+```
+
+### Interfaces must be in the namespace
+
+```nix
+networking.namespaces.app.config = {
+  # Doesn't work: eth1 is on the host, so the VLAN has no parent in the
+  # namespace. Evaluation warns.
+  networking.vlans.vlan10 = { id = 10; interface = "eth1"; };
+};
+
+# Instead, also move eth1 into the namespace.
+networking.namespaces.app.interfaces = [ "eth1" ];
+```
+
+### Override a networking unit in `config`
+
+```nix
+networking.namespaces.app.config = {
+  # Changes the namespace's firewall unit, netns-app-nftables.service on the
+  # host. The names of networking units and network targets in it, such as
+  # network-online.target, mean the namespace's.
+  systemd.services.nftables.serviceConfig.TimeoutStartSec = 30;
+
+  # Doesn't run: a namespace has no DHCP by default, so NixOS defines no
+  # dhcpcd unit to override, and evaluation warns.
+  systemd.services.dhcpcd.serviceConfig.Restart = "always";
+};
+```
+
+Overriding `netns-app-nftables.service` on the host also works, but unit names there keep their host meaning, so the override would have to name the namespace's units, such as `netns-app-online.target`, by hand.
+
+### Scripts must use the namespace's unit names
+
+```console
+$ systemctl restart network-addresses-eth1.service
+# This restarts the host's address unit for eth1, not the namespace's.
+# The namespace's unit has the namespace's prefix.
+$ systemctl restart netns-app-network-addresses-eth1.service
+```
+
+### Tools come from the host
+
+```nix
+# Commands run in the namespace, such as `ip netns exec app nft list ruleset`,
+# use the host's programs. Evaluation warns about the ones the host lacks.
+environment.systemPackages = [ pkgs.nftables pkgs.wireguard-tools ];
+```
+
+[Limitations](../limitations.md) lists everything else that doesn't work in a namespace, and what to do instead.
