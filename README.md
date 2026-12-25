@@ -71,7 +71,7 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 |---|---|
 | `enable` | Whether to create the namespace. On by default |
 | `config` | The namespace's networking, as an ordinary NixOS module: `networking.interfaces`, `networking.firewall`, `networking.nat`, `networking.wireguard`, `networking.nameservers`, … |
-| `interfaces` | Host interfaces to move into the namespace (see [Interfaces](#interfaces)) |
+| `interfaces` | Host interfaces to move into the namespace (see [Interfaces](docs/guides/basics.md#interfaces)) |
 | `requireFirewall` | Whether attached services are bound to the namespace's firewall, so they don't run without it. On by default |
 | `sysctl` | Extra `net.*` sysctls for the namespace, on top of those from `config.boot.kernel.sysctl` |
 | `killSwitch` | With `nixosModules.netns-extras`: let new connections leave only through the listed interfaces, such as a VPN tunnel |
@@ -88,7 +88,7 @@ Opinionated helpers are in a separate module, `nixosModules.netns-extras` (`modu
 
 ### Running services in a namespace
 
-Even though you can write any configuration under `networking.namesapces.<name>.config`, only networking configs will be applied.  
+Even though you can write any configuration under `networking.namespaces.<name>.config`, only networking configs will be applied.  
 To run something inside a namespace, attach it to the namespace:
 
 | Option | Attaches |
@@ -104,12 +104,7 @@ An attached service starts once the namespace is online, uses the namespace's na
 
 ### Interfaces
 
-A namespace starts with only a loopback interface. You can add other interfaces in these ways:
-
-- **Veths** (`networking.veths.<pair>.<namespace>`): a pair of linked interfaces, between a namespace and the host or another namespace.
-- **Moved interfaces** (`interfaces = [ "eth1" ]`): a host interface, such as a physical NIC, moves into the namespace when the namespace starts, and back to the host when it stops. Set its MAC address and MTU on the host (`networking.interfaces.eth1.mtu`), and its addresses in `config`.
-- **Interfaces created in `config`**: VLANs, bonds, bridges, macvlans, tunnels, WireGuard and tun/tap (`virtual = true`). They're built on interfaces in the same namespace, i.e. a VLAN's parent must be a veth or a moved interface in the same namespace.
-- **WireGuard with its socket on the host**: `networking.wireguard.interfaces.<name>.interfaceNamespace = "vpn"` on the host puts the interface in the namespace, while its encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)).
+A namespace starts with only a loopback interface. The [basics guide](docs/guides/basics.md#interfaces) shows how to add interfaces: veth pairs, host interfaces moved into the namespace, interfaces created in `config`, and WireGuard with its socket on the host.
 
 ## Compared with other approaches
 **ifstate** (`networking.ifstate`) configures all of a host's networking, namespaces included, from one declarative state. It has no firewall and doesn't attach services. It also replaces the host's networking, so it can't be combined with NetworkManager or `networking.useDHCP`. ifstate can configure interfaces in the initrd, though, which we don't support.
