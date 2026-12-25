@@ -52,3 +52,9 @@ html .md-typeset details.cases > p:last-child {
 .md-typeset .unit-kind.host { --unit-kind-color: #94a3b8; }
 .md-typeset .unit-kind.added { --unit-kind-color: #a855f7; }
 .md-typeset .unit-kind.dropped { --unit-kind-color: #ef4444; }
+
+/* A wider page than Material's 61rem, so the tables (limitations, options,
+   results) need less wrapping. */
+.md-grid {
+  max-width: 70rem;
+}
