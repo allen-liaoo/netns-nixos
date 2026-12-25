@@ -1,57 +1,57 @@
 # Limitations
 
-This page lists what doesn't work in a namespace, and what to do instead. Most of these cases warn when the configuration is evaluated, so `nixos-rebuild` tells you before anything runs.
+This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation warns about most of it, so `nixos-rebuild` tells you before anything runs. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
 
 ## Doesn't work in a namespace
 
-These can't work, because of how the kernel, systemd or the program itself works.
+These options can't work in a namespace, for one of three reasons. Some need a daemon that only one copy of can run on a system, such as systemd-networkd or firewalld. Some are applied by udev, which only sees the host's interfaces. Others, such as the hostname, aren't part of a network namespace at all. The last four rows are common mistakes rather than options, and the [pitfalls in Basics](../guides/basics.md#pitfalls) show them with examples.
 
-| Configuration | Cause | Instead |
-|---|---|---|
-| `networking.interfaces.<if>.macAddress`, `.mtu`, `.wakeOnLan` in `config` | NixOS applies them through udev, and the host's udev never sees interfaces inside a namespace. | For a moved interface, set them on the host (`networking.interfaces.eth1.mtu`): the move keeps them. For other interfaces, use `networking.localCommands` in `config` (`ip link set dev <if> mtu 1400`). |
-| `systemd.network.links`, `.netdevs`, `.networks` in `config` | They're read by udev and systemd-networkd, which don't run in the namespace. | Use `networking.*` options, or `localCommands`. |
-| `networking.useNetworkd`, `networking.networkmanager` or `services.resolved` in `config` | Each is a single system-wide daemon with a fixed D-Bus name and fixed paths, so a second copy can't run. | Use NixOS's default scripted networking in the namespace. The host can still use any of them. |
-| `networking.firewall.backend = "firewalld"` | firewalld is a single system-wide daemon. | Use the default nftables firewall, or iptables (`networking.nftables.enable = false`). |
-| `networking.bridges.<if>.rstp` | RSTP needs mstpd, a single system-wide daemon. | Bridges without RSTP. |
-| `networking.vswitches` (Open vSwitch) | Open vSwitch is a pair of system-wide daemons with one database. | Run Open vSwitch on the host and move its ports into the namespace. |
-| `networking.hostName` in `config` | The hostname isn't part of the network namespace, so the namespace shares the host's. | To give a service its own hostname, use systemd's `ProtectHostname=`. |
-| `networking.proxy` in `config` | It sets environment variables for login sessions, which are the host's. | Set it on the host. |
-| Any other service in `config` (`services.openssh`, …) | Only networking services run in the namespace. The rest of a service's configuration (its users, `/etc` files, state) would be lost. | Run the service on the host and attach it with `systemd.services.<name>.networkNamespace`. |
-| A script that names one of the namespace's networking units or targets by its usual name, such as `systemctl restart network-addresses-eth1` or `systemctl start network-online.target` | On the host, the namespace's networking units have the namespace's prefix, such as `netns-<name>-network-addresses-eth1`, and the namespace has its own copies of the network targets, such as `netns-<name>-online.target`. A script finds a unit by its name when it runs, so it reaches the host's unit of the usual name, or none. Evaluation warns when a networking service in `config` does this in its own scripts. | Use the prefixed name in the script. |
-| `openFirewall = true` on a service attached to a namespace | Service modules don't know the service is attached, so they open the **host's** firewall. | Open the port in the namespace's `config.networking.firewall`. |
+| Configuration | Instead |
+|---|---|
+| `networking.firewall.backend = "firewalld"` in `config` | Use the default nftables firewall, or iptables (`networking.nftables.enable = false`). |
+| `networking.interfaces.<if>.macAddress`, `.mtu` or `.wakeOnLan` in `config` | For a moved interface, set them on the host, such as `networking.interfaces.eth1.mtu`: the interface keeps them when it moves. For other interfaces, set them with `ip link set` in `networking.localCommands`, a shell script in `config` that runs in the namespace. |
+| `systemd.network.links`, `.netdevs` or `.networks` in `config` | Use `networking.*` options, or `localCommands`. |
+| `networking.useNetworkd`, `networking.networkmanager` or `services.resolved` in `config` | Keep NixOS's default scripted networking in the namespace. The host can use any of them. |
+| `networking.bridges.<if>.rstp` in `config` | Use a bridge without RSTP. |
+| `networking.vswitches` (Open vSwitch) in `config` | Run Open vSwitch on the host, and move its ports into the namespace. |
+| `networking.hostName` in `config` | To give a service its own hostname, use systemd's `ProtectHostname=` setting. |
+| `networking.proxy` in `config` | Set it on the host. |
+| An interface in `config` that isn't in the namespace, such as a VLAN whose parent is on the host | Move the interface in with `networking.namespaces.<name>.interfaces`, or create it in `config`. Evaluation can't see interfaces that `localCommands` creates, so it warns about those too. |
+| A service other than networking in `config`, such as `services.openssh` | Enable the service on the host, and attach it to the namespace with `systemd.services.<name>.networkNamespace`. |
+| `openFirewall = true` on an attached service | `openFirewall` opens the host's firewall, not the namespace's. Open the port in the namespace's `config.networking.firewall` instead. |
+| A script that names one of the namespace's networking units by its usual name, such as `systemctl restart network-addresses-eth1` | Use the name with the namespace's prefix, such as `netns-<name>-network-addresses-eth1`. |
 
 ## Not supported yet
 
 | Configuration | Status |
 |---|---|
-| `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used: set `networking.nameservers` in `config`. The host must define dhcpcd's user and group. |
+| `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used. Set `networking.nameservers` in `config`. |
 | `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`. |
-| `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces`. |
-| `networking.wireless`, `networking.wireless.iwd`, Wi-Fi interfaces | Wi-Fi can't be moved into a namespace yet. |
-| `networking.ifstate` in `config` | Not supported yet. |
-| MAC address and MTU of a veth | Not options yet. Use `localCommands`. |
-| A veth with both ends in one namespace | `networking.veths` names each end after the namespace it's in, so a pair's two ends are always in different places. Create such a pair with `ip link add` in `networking.localCommands` of the namespace's `config`. |
-| Host with `services.nscd.enableNsncd = false` | Attached services resolve names with the host's DNS. Keep NixOS's default, nsncd. |
-| podman, `virtualisation.oci-containers`, QEMU taps | No options yet. Joining `/run/netns/<name>` by hand is untested. |
-| A namespace created outside NixOS | The module always creates, and deletes, its own namespaces. |
+| `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces` instead. |
+| `networking.wireless`, `networking.wireless.iwd` | Wi-Fi interfaces can't be moved into a namespace yet. |
+| `networking.ifstate` in `config` | The module doesn't support it yet. |
+| MAC address and MTU of a veth | The module has no options for them yet. Set them with `ip link set` in `localCommands`. |
+| A veth with both ends in one namespace | Create the pair with `ip link add` in `localCommands`. |
+| A host with `services.nscd.enableNsncd = false` | Attached services look up names through the host's name service cache, so the lookups leave the namespace. Keep NixOS's default, nsncd, which gives each namespace its own cache. |
+| podman, `virtualisation.oci-containers`, QEMU taps | The module has no options for them yet. Joining the namespace by hand, through `/run/netns/<name>`, is untested. |
+| A namespace created outside NixOS | The module always creates and deletes its own namespaces. |
+| `networking.bridges` with members | Bridges without members work, but bridges with members are untested. Two bridges with the same name, one on the host and one in a namespace, can remove each other's members when either is reloaded. |
+| A host with `networking.useNetworkd` or `networking.networkmanager` | This is untested, although the namespace's networking doesn't depend on the host's. |
 
-## When an interface goes away
 
-In a namespace, each veth end, moved NIC and WireGuard interface is created, or moved in, by a systemd unit, such as `veth-<pair>.service` or `netns-<name>-move-<nic>.service`. Everything configured on the interface, such as its addresses, a bridge or VLAN over it, and its sysctls, stops when that unit stops, and starts again when the unit starts again. Two limitations follow from that.
+## When an interface is removed
 
-- **A bridge or bond is up only while all of its members exist.** For example, suppose a bridge in namespace `a` has veths to namespaces `b` and `c` as members. Stopping `b` takes the whole bridge down, including its traffic to `c`, and the bridge comes back when `b` starts again. A member that leaves and rejoins a bridge on its own isn't supported yet.
-- **An interface that goes away while its unit keeps running isn't followed.** If a moved NIC is unplugged, or an interface is deleted by hand with `ip link del`, the unit that created it stays active. So nothing configured on the interface stops, and nothing starts again when the NIC is plugged back in. To bring the interface back, restart its unit, for example `systemctl restart netns-vpn-move-eth1.service`.
+An interface in a namespace can be removed and created again while the system runs. For example, a veth between two namespaces is removed when either namespace stops, and created again when it starts.
 
-## Untested
+Each interface belongs to the systemd unit that creates it or moves it in, such as `veth-<pair>.service` or `netns-<name>-move-<nic>.service`. Everything configured on the interface, such as its addresses or a VLAN over it, stops when that unit stops, and starts again when the unit starts again. The module follows these units, not the interfaces themselves, and that has two consequences:
 
-| Configuration | What's known |
-|---|---|
-| `networking.bridges` with member interfaces | Bridges without members work. Two bridges with the same name, on the host and in a namespace or in two namespaces, can detach each other's members on reload. |
-| Host with `networking.useNetworkd` or `networking.networkmanager` | The namespace's networking doesn't depend on the host's, but this hasn't been run. |
+- **A bridge or bond goes down whenever one of its members is removed.** For example, a bridge with a veth to another namespace goes down when that namespace stops, so its traffic over the other members stops too. The bridge comes back when the namespace starts again.
+- **An interface removed without its unit stopping isn't noticed.** If a moved NIC is unplugged, or an interface is deleted with `ip link del`, its unit keeps running. Nothing configured on the interface stops, and nothing is configured again when the interface comes back. Once the interface is back, restart its unit, such as `netns-vpn-move-eth1.service`.
 
-## Requirements
+## Shared with the host
 
-- **Interfaces must be in the namespace.** Every interface `config` uses has to be created there (a veth, a VLAN, a tunnel, …) or moved in with `interfaces`. That includes a VLAN's, macvlan's or tunnel's parent and a bridge's or bond's members. An interface created by `localCommands` can't be seen at evaluation time, so it gets a warning too.
-- **Kernel modules are the host's.** A namespace uses the host's kernel. Most networking modules load when they're first used. `fou` (`networking.fooOverUDP`) doesn't: add it to the host's `boot.kernelModules`.
-- **Tools are the host's.** To run the namespace's tools from an attached service or `ip netns exec` (`nft`, `wg`, `dhcpcd`, …), add them to the host's `environment.systemPackages`. Evaluation warns about the ones the host lacks.
-- **Users are the host's.** A networking service that runs as its own user, such as dhcpcd, needs that user and group declared on the host.
+A namespace separates only the network, so it uses the host's kernel, programs and users.
+
+- **Kernel modules.** Most networking modules load when they're first used. `fou`, the module for `networking.fooOverUDP`, doesn't: add it to the host's `boot.kernelModules`.
+- **Programs.** To run the namespace's tools, such as `nft` or `wg`, from an attached service or `ip netns exec`, add them to the host's `environment.systemPackages`. Evaluation warns about the ones the host lacks.
+- **Users.** A networking service that runs as its own user, such as dhcpcd, needs that user and group declared on the host.
