@@ -3175,6 +3175,38 @@
       "repo": "netns-nixos",
       "type": "vm"
     },
+    "vm/examples-vpn-tunnel": {
+      "attr": "checks.{system}.examples-vpn-tunnel",
+      "expectation": "works",
+      "files": [
+        "tests/examples/vm/vpn-tunnel.nix",
+        "examples/vpn-tunnel/configuration.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.killSwitch.allowedEgress",
+          "networking.namespaces.<name>.killSwitch.interfaces",
+          "networking.namespaces.<name>.portForwards",
+          "networking.namespaces.<name>.portForwards.*.masquerade",
+          "networking.namespaces.<name>.portForwards.*.port",
+          "networking.veths",
+          "networking.veths.<name>.<name>.addresses",
+          "networking.veths.<name>.<name>.masquerade",
+          "networking.veths.<name>.<name>.routes",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.firewall.interfaces",
+          "networking.firewall.interfaces.<name>.allowedTCPPorts",
+          "networking.firewall.interfaces.<name>.allowedUDPPorts",
+          "networking.nameservers"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
     "vm/netns-containers": {
       "attr": "checks.{system}.netns-containers",
       "expectation": "works",

@@ -3,4 +3,5 @@
 vm: {
   isolating-services-router = vm ./isolating-services-router.nix;
   isolating-services-veth-pairs = vm ./isolating-services-veth-pairs.nix;
+  vpn-tunnel = vm ./vpn-tunnel.nix;
 }
