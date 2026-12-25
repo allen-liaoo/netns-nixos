@@ -7,13 +7,8 @@ The guide shows two ways to build that networking: a router namespace that all t
 ## The scenario
 
 In this guide, a service "talks to" another service when it may open connections to it. A service may always answer a connection that another service opened.
-
-| Service | Talks to |
-|---|---|
-| `a` | `b`, `c`, and the LAN |
-| `b` | `c` |
-| `c` | no one |
-
+1. Service `a` can talk to `b`, `c`, and the lan
+2. Service `b` can talk to `c`
 The namespaces refuse every other connection. For example, `b` can't open a connection to `a`, even though `a` can open a connection to `b`.
 
 **Why not systemd's IP address filtering?**

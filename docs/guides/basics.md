@@ -187,7 +187,7 @@ The [VPN Tunnel](vpn-tunnel.md) guide uses all three together.
 ## Pitfalls
 Here are some common pitfalls worth knowing when using netns-nixos:
 
-### Services in `config` don't run
+**Services in `config` don't run**
 
 ```nix
 networking.namespaces.app.config = {
@@ -201,7 +201,7 @@ services.transmission.enable = true;
 systemd.services.transmission.networkNamespace = "app";
 ```
 
-### `openFirewall` opens the host's firewall
+**`openFirewall` opens the host's firewall**
 
 ```nix
 # Opens the port in the host's firewall: the service's module doesn't know
@@ -212,7 +212,7 @@ services.transmission.openFirewall = true;
 networking.namespaces.app.config.networking.firewall.allowedTCPPorts = [ 9091 ];
 ```
 
-### Without nameservers, attached services use the host's
+**Without nameservers, attached services use the host's**
 
 ```nix
 networking.namespaces.app.config = {
@@ -224,7 +224,7 @@ networking.namespaces.app.config = {
 };
 ```
 
-### Interfaces must be in the namespace
+**Interfaces must be in the namespace**
 
 ```nix
 networking.namespaces.app.config = {
@@ -237,7 +237,7 @@ networking.namespaces.app.config = {
 networking.namespaces.app.interfaces = [ "eth1" ];
 ```
 
-### Override a networking unit in `config`
+**Override a networking unit in `config`**
 
 ```nix
 networking.namespaces.app.config = {
@@ -254,7 +254,7 @@ networking.namespaces.app.config = {
 
 Overriding `netns-app-nftables.service` on the host also works, but unit names there keep their host meaning, so the override would have to name the namespace's units, such as `netns-app-online.target`, by hand.
 
-### Scripts must use the namespace's unit names
+**Scripts must use the namespace's unit names**
 
 ```console
 $ systemctl restart network-addresses-eth1.service
@@ -263,7 +263,7 @@ $ systemctl restart network-addresses-eth1.service
 $ systemctl restart netns-app-network-addresses-eth1.service
 ```
 
-### Tools come from the host
+**Tools come from the host**
 
 ```nix
 # Commands run in the namespace, such as `ip netns exec app nft list ruleset`,
