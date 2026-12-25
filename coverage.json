@@ -51,13 +51,13 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/eval/default.nix",
-        "tests/netns/eval/host.nix",
-        "tests/netns/eval/harvest.nix",
-        "tests/netns/eval/interfaces.nix",
-        "tests/netns/eval/sysctl.nix",
-        "tests/netns/eval/attach.nix",
-        "tests/netns/eval/warnings.nix"
+        "tests/suites/netns/eval/default.nix",
+        "tests/suites/netns/eval/host.nix",
+        "tests/suites/netns/eval/harvest.nix",
+        "tests/suites/netns/eval/interfaces.nix",
+        "tests/suites/netns/eval/sysctl.nix",
+        "tests/suites/netns/eval/attach.nix",
+        "tests/suites/netns/eval/warnings.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -73,10 +73,10 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/extras/eval/default.nix",
-        "tests/extras/eval/kill-switch.nix",
-        "tests/extras/eval/port-forwards.nix",
-        "tests/extras/eval/veths.nix"
+        "tests/suites/netns-extras/eval/default.nix",
+        "tests/suites/netns-extras/eval/kill-switch.nix",
+        "tests/suites/netns-extras/eval/port-forwards.nix",
+        "tests/suites/netns-extras/eval/veths.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1575,13 +1575,13 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 272
+          "seconds": 108
         }
       ],
       "expectation": "works",
       "files": [
-        "tests/examples/vm/isolating-services-router.nix",
-        "tests/examples/vm/isolating-services.nix",
+        "tests/suites/examples/vm/isolating-services-router.nix",
+        "tests/suites/examples/vm/isolating-services.nix",
         "examples/isolating-services/router.nix",
         "examples/isolating-services/options.nix",
         "examples/isolating-services/services.nix"
@@ -1595,16 +1595,33 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 249
+          "seconds": 97
         }
       ],
       "expectation": "works",
       "files": [
-        "tests/examples/vm/isolating-services-veth-pairs.nix",
-        "tests/examples/vm/isolating-services.nix",
+        "tests/suites/examples/vm/isolating-services-veth-pairs.nix",
+        "tests/suites/examples/vm/isolating-services.nix",
         "examples/isolating-services/veth-pairs.nix",
         "examples/isolating-services/options.nix",
         "examples/isolating-services/services.nix"
+      ],
+      "outcome": "passed",
+      "repo": "netns-nixos",
+      "suite": "examples",
+      "type": "vm"
+    },
+    "vm/examples-vpn-tunnel": {
+      "attempts": [
+        {
+          "outcome": "passed",
+          "seconds": 73
+        }
+      ],
+      "expectation": "works",
+      "files": [
+        "tests/suites/examples/vm/vpn-tunnel.nix",
+        "examples/vpn-tunnel/configuration.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1620,7 +1637,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/containers.nix"
+        "tests/suites/netns/vm/containers.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1636,7 +1653,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/dns.nix"
+        "tests/suites/netns/vm/dns.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1652,7 +1669,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/extras/vm/kill-switch.nix"
+        "tests/suites/netns-extras/vm/kill-switch.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1668,7 +1685,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/extras/vm/port-forwards.nix"
+        "tests/suites/netns-extras/vm/port-forwards.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1684,7 +1701,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/extras/vm/veths.nix"
+        "tests/suites/netns-extras/vm/veths.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1700,7 +1717,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/firewall.nix"
+        "tests/suites/netns/vm/firewall.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1716,7 +1733,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/lifecycle.nix"
+        "tests/suites/netns/vm/lifecycle.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1732,7 +1749,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/mdns.nix"
+        "tests/suites/netns/vm/mdns.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1748,7 +1765,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/sockets.nix"
+        "tests/suites/netns/vm/sockets.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1764,7 +1781,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/switch.nix"
+        "tests/suites/netns/vm/switch.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1780,7 +1797,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/tuntap.nix"
+        "tests/suites/netns/vm/tuntap.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1796,7 +1813,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/veth.nix"
+        "tests/suites/netns/vm/veth.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1812,7 +1829,7 @@
       ],
       "expectation": "works",
       "files": [
-        "tests/netns/vm/wireguard.nix"
+        "tests/suites/netns/vm/wireguard.nix"
       ],
       "outcome": "passed",
       "repo": "netns-nixos",
@@ -1842,6 +1859,7 @@
           "eval/netns-extras-eval",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -1858,9 +1876,9 @@
         ],
         "declaredIn": [
           "modules/netns/options.nix",
-          "modules/extras/veths.nix",
-          "modules/extras/port-forwards.nix",
-          "modules/extras/kill-switch.nix"
+          "modules/netns-extras/veths.nix",
+          "modules/netns-extras/port-forwards.nix",
+          "modules/netns-extras/kill-switch.nix"
         ],
         "loc": [
           "networking",
@@ -1872,6 +1890,7 @@
           "eval/netns-eval",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -1927,10 +1946,11 @@
       "networking.namespaces.<name>.killSwitch.allowedEgress": {
         "cases": [
           "eval/netns-extras-eval",
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
-          "modules/extras/kill-switch.nix"
+          "modules/netns-extras/kill-switch.nix"
         ],
         "loc": [
           "networking",
@@ -1943,10 +1963,11 @@
       "networking.namespaces.<name>.killSwitch.interfaces": {
         "cases": [
           "eval/netns-extras-eval",
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
-          "modules/extras/kill-switch.nix"
+          "modules/netns-extras/kill-switch.nix"
         ],
         "loc": [
           "networking",
@@ -1982,10 +2003,11 @@
       },
       "networking.namespaces.<name>.portForwards": {
         "cases": [
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -1999,7 +2021,7 @@
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2013,7 +2035,7 @@
       "networking.namespaces.<name>.portForwards.*.hostAddress6": {
         "cases": [],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2029,7 +2051,7 @@
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2045,7 +2067,7 @@
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2058,10 +2080,11 @@
       },
       "networking.namespaces.<name>.portForwards.*.masquerade": {
         "cases": [
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2074,10 +2097,11 @@
       },
       "networking.namespaces.<name>.portForwards.*.port": {
         "cases": [
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2093,7 +2117,7 @@
           "vm/netns-extras-port-forwards"
         ],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2107,7 +2131,7 @@
       "networking.namespaces.<name>.portForwards.*.veth": {
         "cases": [],
         "declaredIn": [
-          "modules/extras/port-forwards.nix"
+          "modules/netns-extras/port-forwards.nix"
         ],
         "loc": [
           "networking",
@@ -2156,6 +2180,7 @@
           "eval/netns-extras-eval",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
@@ -2171,7 +2196,7 @@
         ],
         "declaredIn": [
           "modules/netns/options.nix",
-          "modules/extras/veths.nix"
+          "modules/netns-extras/veths.nix"
         ],
         "loc": [
           "networking",
@@ -2181,7 +2206,7 @@
       "networking.veths.<pair>.<namespace>.addresses": {
         "cases": [],
         "declaredIn": [
-          "modules/extras/veths.nix"
+          "modules/netns-extras/veths.nix"
         ],
         "loc": [
           "networking",
@@ -2220,7 +2245,7 @@
       "networking.veths.<pair>.<namespace>.masquerade": {
         "cases": [],
         "declaredIn": [
-          "modules/extras/veths.nix"
+          "modules/netns-extras/veths.nix"
         ],
         "loc": [
           "networking",
@@ -2233,7 +2258,7 @@
       "networking.veths.<pair>.<namespace>.routes": {
         "cases": [],
         "declaredIn": [
-          "modules/extras/veths.nix"
+          "modules/netns-extras/veths.nix"
         ],
         "loc": [
           "networking",
@@ -2248,6 +2273,7 @@
           "eval/netns-eval",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-dns",
           "vm/netns-extras-kill-switch",
           "vm/netns-extras-port-forwards",
@@ -3053,6 +3079,7 @@
           "upstream/ifstate.wireguard",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
@@ -3088,6 +3115,7 @@
           "upstream/firewall-nftables",
           "vm/examples-isolating-services-router",
           "vm/examples-isolating-services-veth-pairs",
+          "vm/examples-vpn-tunnel",
           "vm/netns-extras-kill-switch"
         ],
         "declaredIn": [
@@ -3123,7 +3151,8 @@
           "upstream/firewall",
           "upstream/firewall-firewalld",
           "upstream/firewall-nftables",
-          "upstream/ifstate.wireguard"
+          "upstream/ifstate.wireguard",
+          "vm/examples-vpn-tunnel"
         ],
         "declaredIn": [
           "nixos/modules/services/networking/firewall.nix"
@@ -4927,6 +4956,7 @@
       "networking.nameservers": {
         "cases": [
           "eval/netns-eval",
+          "vm/examples-vpn-tunnel",
           "vm/netns-containers",
           "vm/netns-dns",
           "vm/netns-mdns"
@@ -8547,14 +8577,14 @@
     }
   },
   "revisions": {
-    "netns-nixos": "c6e5bf96e2cfc3179e60955dfbd5c6f6005f31ff",
+    "netns-nixos": "47047aaab0e4f8ba660035b8127b1c4f80bd7c94",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
     "examples": {
-      "finished": "2026-12-25T01:12:59Z",
+      "finished": "2026-12-25T03:23:40Z",
       "revisions": {
-        "netns-nixos": "1387c67d425da77f711b4f9bf0b7a49f86037c95",
+        "netns-nixos": "47047aaab0e4f8ba660035b8127b1c4f80bd7c94",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
