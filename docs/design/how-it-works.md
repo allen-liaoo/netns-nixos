@@ -4,7 +4,7 @@ A namespace is configured with ordinary NixOS networking options, and NixOS's ow
 
 1. [**Evaluate**](#evaluating-config) the namespace's `config` as a NixOS configuration of its own.
 2. [**Harvest**](#harvesting) the systemd unit configs that the scripted networking backend generates in the evaluation, then modify and rebuild them on the host so they run inside the namespace, in the right order.
-3. **Check** the evaluation for configuration that evaluates fine but can't work in a namespace, and warn at build time. [Limitations](limitations.md) lists these cases.
+3. **Check** the evaluation for configuration that evaluates fine but can't work in a namespace, and warn at build time. [Limitations](../reference/limitations.md) lists these cases.
 
 The examples on this page use this configuration:
 
@@ -87,7 +87,7 @@ Filtering by unit names alone can't do this. Most networking units are named aft
 
 A service needs only one definition from these files. If `config` also sets `systemd.services.nftables.serviceConfig.TimeoutStartSec = "30s"`, `nftables` has two definitions, one from NixOS's `nftables.nix` and one from your file. It's still harvested, with your setting merged in.
 
-Two values that aren't systemd units are carried over too: the nested evaluation's `net.*` sysctls, and its `networking.nameservers` and `networking.search`, which become the namespace's `resolv.conf` (see [DNS](#dns)). Everything else, such as `environment.etc`, `users.users` and udev rules, is dropped. [Limitations](limitations.md) details what that means.
+Two values that aren't systemd units are carried over too: the nested evaluation's `net.*` sysctls, and its `networking.nameservers` and `networking.search`, which become the namespace's `resolv.conf` (see [DNS](#dns)). Everything else, such as `environment.etc`, `users.users` and udev rules, is dropped. [Limitations](../reference/limitations.md) details what that means.
 
 ### Rebuilding a Unit
 

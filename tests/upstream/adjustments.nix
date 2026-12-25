@@ -7,7 +7,7 @@
 #
 # Adjustments come in two sections:
 #   user-facing: what a user of this module has to write too, for the same
-#     configuration. docs/testing/upstream.md sends users here.
+#     configuration. docs/design/testing/upstream.md sends users here.
 #   internal: needed only because of how the harness runs the test: the
 #     test script drives the machine from a shell attached to the namespace,
 #     and the harness splits each node into host and namespace by its own

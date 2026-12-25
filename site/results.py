@@ -1,7 +1,7 @@
-"""The results page (testing/results.md), from a coverage.json
+"""The results page (design/testing/results.md), from a coverage.json
 (tests/schemas/coverage.schema.json): each suite's latest run, the coverage
 of every option, and every case with its result: its expectation (as
-docs/testing/index.md explains them) against what its test did.
+docs/design/testing/index.md explains them) against what its test did.
 
 Usage: results.py <coverage.json> > results.md
 """

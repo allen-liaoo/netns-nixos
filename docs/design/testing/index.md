@@ -35,7 +35,7 @@ Each run of a case's test ends in one of four results:
 - **errors**: the test never started, because it couldn't be evaluated or built.
 - **didn't run**: the case is untriaged, its test hasn't run since the case was added, or the machine that ran the tests had no KVM.
 
-The [results page](https://allen-liaoo.github.io/netns-nixos/testing/results/) shows each case's result next to its expectation, from *expected (pass)* to *unexpected (errors)*.
+The [results page](https://allen-liaoo.github.io/netns-nixos/design/testing/results/) shows each case's result next to its expectation, from *expected (pass)* to *unexpected (errors)*.
 
 ## Running the tests
 

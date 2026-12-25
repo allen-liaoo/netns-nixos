@@ -36,6 +36,8 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
+    # A section's first page, listed without a title, opens from the section's name.
+    - navigation.indexes
     - navigation.top
     - navigation.footer
     - search.suggest
@@ -80,17 +82,18 @@ validation:
     unrecognized_links: warn
 
 nav:
-  - Home: 
-      - Readme: index.md
-      - Limitations: limitations.md
-      - How it works: how-it-works.md
-  - Guides: 
+  - Home: index.md
+  - Guides:
       - Basics: guides/basics.md
       - VPN Tunnel: guides/vpn-tunnel.md
       - Isolating Services: guides/isolating-services.md
-  - Testing:
-      - testing/index.md
-      - Upstream tests: testing/upstream.md
-      - Coverage: testing/coverage.md
-      - Results: testing/results.md
-  - Reference: reference/options.md
+  - Reference:
+      - Options: reference/options.md
+      - Limitations: reference/limitations.md
+  - Design:
+      - How it works: design/how-it-works.md
+      - Testing:
+          - design/testing/index.md
+          - Upstream tests: design/testing/upstream.md
+          - Coverage: design/testing/coverage.md
+          - Results: design/testing/results.md

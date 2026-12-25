@@ -1,10 +1,10 @@
 # Coverage
 
-This page explains how the tests are matched to the options they set, and what an option's coverage tells you. The [results page](https://allen-liaoo.github.io/netns-nixos/testing/results/) lists every option's coverage and every case.
+This page explains how the tests are matched to the options they set, and what an option's coverage tells you. The [results page](https://allen-liaoo.github.io/netns-nixos/design/testing/results/) lists every option's coverage and every case.
 
 ## The catalog
 
-The catalog ([`tests/catalog.json`](../../tests/catalog.json)) lists every case: each upstream test in [`cases.nix`](../../tests/upstream/cases.nix), including the untriaged ones, and each of this repository's tests. For each case, the catalog records:
+The catalog ([`tests/catalog.json`](../../../tests/catalog.json)) lists every case: each upstream test in [`cases.nix`](../../../tests/upstream/cases.nix), including the untriaged ones, and each of this repository's tests. For each case, the catalog records:
 
 - the files the case's configuration comes from;
 - the options its configuration sets;

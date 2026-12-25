@@ -45,14 +45,14 @@ pkgs.stdenvNoCC.mkDerivation {
     ${
       if coverage == null then
         ''
-          cat > docs/testing/results.md <<'MD'
+          cat > docs/design/testing/results.md <<'MD'
           # Results
 
           This build of the site has no coverage data. `nix run .#build-site` builds it with some.
           MD
         ''
       else
-        "python3 -I site/results.py ${coverage} > docs/testing/results.md"
+        "python3 -I site/results.py ${coverage} > docs/design/testing/results.md"
     }
     NETNS_REPO=$PWD NETNS_REV=${rev} mkdocs build --strict --config-file site/mkdocs.yml --site-dir $out
     runHook postBuild

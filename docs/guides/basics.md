@@ -120,7 +120,7 @@ $ systemctl start netns-app.target nginx.service
 
 **A configuration change** never deletes and recreates the namespace. As on a host, `nixos-rebuild switch` restarts or reloads only the units whose configuration changed. For example, a new firewall rule reloads the namespace's firewall, and attached services keep running.
 
-**A veth pair between two namespaces** is deleted when either namespace stops, and created again when it starts. Everything set on its ends, such as addresses, comes back with it. [Limitations](../limitations.md#when-an-interface-goes-away) explains what that means for bridges and bonds.
+**A veth pair between two namespaces** is deleted when either namespace stops, and created again when it starts. Everything set on its ends, such as addresses, comes back with it. [Limitations](../reference/limitations.md#when-an-interface-goes-away) explains what that means for bridges and bonds.
 
 ## Extras Module: Ergonomics
 
@@ -271,4 +271,4 @@ $ systemctl restart netns-app-network-addresses-eth1.service
 environment.systemPackages = [ pkgs.nftables pkgs.wireguard-tools ];
 ```
 
-[Limitations](../limitations.md) lists everything else that doesn't work in a namespace, and what to do instead.
+[Limitations](../reference/limitations.md) lists everything else that doesn't work in a namespace, and what to do instead.
