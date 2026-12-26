@@ -181,13 +181,22 @@ in
       };
   }
 
-  # nd, fwd, ovs, stp, nm, ifs, wgq, wpa, iwd (bad host): each picks a
+  # nd, wgn, fwd, ovs, stp, nm, ifs, wgq, wpa, iwd (bad host): each picks a
   # networking stack or daemon that doesn't run in a namespace: the networkd
-  # backend, the firewalld firewall backend, Open vSwitch, a bridge with RSTP,
-  # NetworkManager, IfState, wg-quick, wpa_supplicant and iwd.
+  # backend, the networkd backend for WireGuard alone, the firewalld firewall
+  # backend, Open vSwitch, a bridge with RSTP, NetworkManager, IfState,
+  # wg-quick, wpa_supplicant and iwd.
   {
     badModule.networking.namespaces = {
-      nd.config.networking.useNetworkd = true;
+      nd.config.networking = {
+        useNetworkd = true;
+        # So that WireGuard's networkd backend is on too, by default.
+        wireguard.interfaces.wg0.privateKeyFile = "/run/keys/wg0";
+      };
+      wgn.config.networking.wireguard = {
+        useNetworkd = true;
+        interfaces.wg0.privateKeyFile = "/run/keys/wg0";
+      };
       fwd.config.networking.firewall.backend = "firewalld";
       ovs.config.networking.vswitches.sw0.interfaces = { };
       stp.config.networking.bridges.br0 = {
@@ -213,6 +222,24 @@ in
           expected = [
             "networking.namespaces.nd.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
           ];
+        };
+
+        # WireGuard's networkd backend generates no services to harvest, so a
+        # warning would let the namespace start without its WireGuard
+        # interfaces.
+        testWireguardNetworkdInNamespaceIsRejected = {
+          expr = lib.filter (lib.hasInfix "wireguard.useNetworkd") (h.failedWith "networking.namespaces.wgn." bad);
+          expected = [
+            "networking.namespaces.wgn.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config."
+          ];
+        };
+
+        # networking.wireguard.useNetworkd defaults to networking.useNetworkd,
+        # whose message already says that networkd doesn't run, so a namespace
+        # with both (nd) gets only that one.
+        testWireguardNetworkdNotRepeatedForNetworkd = {
+          expr = lib.filter (lib.hasInfix "wireguard.useNetworkd") (h.failedWith "networking.namespaces.nd." bad);
+          expected = [ ];
         };
 
         # firewalld isn't harvested, so a warning would let the namespace

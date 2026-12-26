@@ -49,6 +49,7 @@ let
   # (modules/netns/lib/limitations.nix), as the harness's namespace gets them.
   refused = {
     useNetworkd = "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.";
+    wireguardNetworkd = "networking.namespaces.sut.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config.";
     firewalld = "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\".";
     vswitches = "networking.namespaces.sut.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces.";
     rstpOnBr0 = "networking.namespaces.sut.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config.";
@@ -311,16 +312,22 @@ in
           refused.useNetworkd
         ];
       };
+      wireguardNetworkd = h.rejected { assertions = [ refused.wireguardNetworkd ]; };
     in
     {
       wireguard-amneziawg-linux-latest = h.untriaged;
       wireguard-amneziawg-quick-linux-latest = wgQuick;
-      wireguard-basic-linux-latest = h.untriaged;
+      wireguard-basic-linux-latest = h.works { };
       wireguard-dynamic-refresh-linux-latest = h.untriaged;
-      wireguard-dynamic-refresh-networkd-linux-latest = h.untriaged;
-      wireguard-generated-linux-latest = h.untriaged;
+      wireguard-dynamic-refresh-networkd-linux-latest = wireguardNetworkd;
+      wireguard-generated-linux-latest = h.works {
+        adjust = [
+          a.host-users
+          a.host-tools
+        ];
+      };
       wireguard-namespaces-linux-latest = h.untriaged;
-      wireguard-networkd-linux-latest = h.untriaged;
+      wireguard-networkd-linux-latest = wireguardNetworkd;
       wireguard-wg-quick-linux-latest = wgQuick;
       wireguard-wg-quick-nftables-linux-latest = wgQuick;
     };

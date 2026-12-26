@@ -2822,7 +2822,7 @@
     "upstream/wireguard.wireguard-basic-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-basic-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/wireguard/basic.nix"
       ],
@@ -2886,7 +2886,7 @@
     "upstream/wireguard.wireguard-dynamic-refresh-networkd-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-dynamic-refresh-networkd-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wireguard/dynamic-refresh.nix"
       ],
@@ -2907,14 +2907,20 @@
           "networking.wireguard.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-dynamic-refresh-networkd-linux-latest"
     },
     "upstream/wireguard.wireguard-generated-linux-latest": {
-      "adjustments": [],
+      "adjustments": [
+        "host-tools",
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-generated-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/wireguard/generated.nix"
       ],
@@ -2961,7 +2967,7 @@
     "upstream/wireguard.wireguard-networkd-linux-latest": {
       "adjustments": [],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-networkd-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "rejected",
       "files": [
         "nixos/tests/wireguard/networkd.nix"
       ],
@@ -2991,6 +2997,9 @@
           "networking.wireguard.useNetworkd"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-networkd-linux-latest"

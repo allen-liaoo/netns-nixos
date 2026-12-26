@@ -134,6 +134,9 @@ in
     # The networkd backend generates no services to harvest, only config for
     # a systemd-networkd that can't run in the namespace.
     lib.optional c.useNetworkd "networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+    ++ lib.optional (
+      c.wireguard.enable && c.wireguard.useNetworkd && !c.useNetworkd
+    ) "networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config."
     ++ lib.optional (c.firewall.enable && c.firewall.backend == "firewalld") "networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
     ++ lib.optional (c.vswitches != { }) "networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
     # A bridge with RSTP binds to mstpd.service, which isn't harvested, so it
