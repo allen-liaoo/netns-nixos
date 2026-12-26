@@ -52,6 +52,6 @@ Each interface belongs to the systemd unit that creates it or moves it in, such 
 
 A namespace separates only the network, so it uses the host's kernel, programs and users.
 
-- **Kernel modules.** Most networking modules load when they're first used. `fou`, the module for `networking.fooOverUDP`, doesn't: add it to the host's `boot.kernelModules`.
+- **Kernel modules.** Most networking modules load when they're first used. `fou`, the module for `networking.fooOverUDP`, doesn't: add it to the host's `boot.kernelModules`. A module that isn't part of the kernel, such as AmneziaWG's, comes in a package: add the package to the host's `boot.extraModulePackages`, such as `config.boot.kernelPackages.amneziawg`. Evaluation warns about the packages the host lacks.
 - **Programs.** To run the namespace's tools, such as `nft` or `wg`, from an attached service or `ip netns exec`, add them to the host's `environment.systemPackages`. Evaluation warns about the ones the host lacks.
 - **Users.** A networking service that runs as its own user, such as dhcpcd, needs that user and group declared on the host.

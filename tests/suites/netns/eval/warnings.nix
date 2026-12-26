@@ -81,6 +81,43 @@ in
       };
   }
 
+  # awg: an AmneziaWG interface, whose kernel module package the host lacks,
+  # on a host that runs a kernel other than NixOS's default. Isolated: the
+  # host's kernel and module packages are host-wide, and on the merged host
+  # the wg group's AmneziaWG interface (interfaces.nix) adds the package.
+  {
+    isolate = true;
+    module = {
+      boot.kernelPackages = h.pkgs.linuxPackages_latest;
+      networking.namespaces.awg.config.networking.wireguard.interfaces.awg9 = {
+        type = "amneziawg";
+        ips = [ "10.66.0.2/32" ];
+        privateKeyFile = "/run/keys/awg9";
+      };
+    };
+
+    tests =
+      { cfg, ... }:
+      {
+        # Every namespace runs on the host's kernel, so upstream's modules pick
+        # kernel module packages for the host's kernel packages.
+        testNestedEvaluationUsesHostKernel = {
+          expr = cfg.networking.namespaces.awg.eval.config.boot.kernelPackages.kernel.version;
+          expected = cfg.boot.kernelPackages.kernel.version;
+        };
+
+        # Without its module package, the amneziawg module doesn't exist on the
+        # host's kernel, so awg9 can't be created: unsupported until the user
+        # adds the package.
+        testMissingKernelModulePackageIsUnsupported = {
+          expr = lib.filter (lib.hasInfix "kernel module package") cfg.networking.namespaces.awg.unsupported;
+          expected = [
+            "networking.namespaces.awg.config: The namespace's networking needs the kernel module package amneziawg, which the host's boot.extraModulePackages doesn't have. Every namespace runs on the host's kernel, so without the package its modules don't exist, and the interfaces that need them can't be created. Add config.boot.kernelPackages.amneziawg to the host's boot.extraModulePackages."
+          ];
+        };
+      };
+  }
+
   # Each warning below shows up in one of these namespaces and not the other.
   # lab: DHCP, on a host that keeps the default hostname, the host's proxy,
   # and a sit tunnel over its moved NIC.

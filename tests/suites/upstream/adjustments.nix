@@ -89,6 +89,25 @@ let
         };
     };
 
+    host-kernel-module-packages = {
+      kind = "host-requirement";
+      # AmneziaWG interfaces fail with "Unknown device type" without the
+      # amneziawg module.
+      description = ''
+        Adds the kernel module packages the namespace's networking needs to the host
+        (boot.extraModulePackages), such as amneziawg for AmneziaWG interfaces. Every namespace runs
+        on the host's kernel, and upstream's networking modules add the packages only in the
+        namespace's configuration. The module's warning names the ones the host lacks.
+      '';
+      action =
+        { config, ... }:
+        {
+          boot.extraModulePackages = lib.concatMap (
+            ns: lib.concatLists (harvest.networkingDefinitions ns.eval.options.boot.extraModulePackages)
+          ) (lib.attrValues config.networking.namespaces);
+        };
+    };
+
     host-nic-mtu = {
       kind = "host-requirement";
       # The test checks enp1s0's MTU, set only in the namespace's

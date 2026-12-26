@@ -114,6 +114,9 @@ in
       g: "A service of this namespace runs with group ${g}, which the host doesn't define. Declare users.groups.${g} in the host's configuration."
     ) gaps.groups
     ++ map (
+      p: "The namespace's networking needs the kernel module package ${p}, which the host's boot.extraModulePackages doesn't have. Every namespace runs on the host's kernel, so without the package its modules don't exist, and the interfaces that need them can't be created. Add config.boot.kernelPackages.${p} to the host's boot.extraModulePackages."
+    ) gaps.kernelModulePackages
+    ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees interfaces inside a namespace."
     ) (harvest.userNetworkEntries ns.eval "links")
     ++ map (

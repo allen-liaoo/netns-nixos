@@ -315,7 +315,9 @@ in
       wireguardNetworkd = h.rejected { assertions = [ refused.wireguardNetworkd ]; };
     in
     {
-      wireguard-amneziawg-linux-latest = h.untriaged;
+      wireguard-amneziawg-linux-latest = h.works {
+        adjust = [ a.host-kernel-module-packages ];
+      };
       wireguard-amneziawg-quick-linux-latest = wgQuick;
       wireguard-basic-linux-latest = h.works { };
       wireguard-dynamic-refresh-linux-latest = h.untriaged;

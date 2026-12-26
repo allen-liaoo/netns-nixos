@@ -10,6 +10,11 @@
       "internal": true,
       "kind": "host-requirement"
     },
+    "host-kernel-module-packages": {
+      "description": "Adds the kernel module packages the namespace's networking needs to the host (boot.extraModulePackages), such as amneziawg for AmneziaWG interfaces. Every namespace runs on the host's kernel, and upstream's networking modules add the packages only in the namespace's configuration. The module's warning names the ones the host lacks.",
+      "internal": false,
+      "kind": "host-requirement"
+    },
     "host-kernel-modules": {
       "description": "Loads the fou kernel module on the host (boot.kernelModules): every namespace runs on the host's kernel, and fou doesn't load on demand. Upstream's networking module asks for it only in the namespace's configuration.",
       "internal": false,
@@ -108,7 +113,8 @@
           "networking.wireguard.interfaces.<name>.peers.*.allowedIPs",
           "networking.wireguard.interfaces.<name>.peers.*.name",
           "networking.wireguard.interfaces.<name>.peers.*.publicKey",
-          "networking.wireguard.interfaces.<name>.privateKeyFile"
+          "networking.wireguard.interfaces.<name>.privateKeyFile",
+          "networking.wireguard.interfaces.<name>.type"
         ]
       },
       "repo": "netns-nixos",
@@ -2739,9 +2745,11 @@
       "upstreamAttr": "ucarp"
     },
     "upstream/wireguard.wireguard-amneziawg-linux-latest": {
-      "adjustments": [],
+      "adjustments": [
+        "host-kernel-module-packages"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-amneziawg-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/wireguard/amneziawg.nix"
       ],
