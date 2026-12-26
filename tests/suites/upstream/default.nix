@@ -49,15 +49,19 @@ let
   # A triaged case's reasons not to work, from what the harness reports for
   # it (`r`: the assertions it fails, and what's reported unsupported): [ ]
   # for one expected to work. Fails evaluation if that contradicts cases.nix.
+  # Only a rejected case's failed assertions are collected here: that
+  # evaluates every NixOS assertion of every node, about as costly as the rest
+  # of the check. Any other case that fails an assertion errors when it's
+  # built, which the runner reports as unexpected.
   reasonsOf =
     id: e: r:
     let
       list = lib.concatStringsSep "; ";
       warnings = r.unsupported;
-      failed = r.failedAssertions;
     in
     if e.expectation == "rejected" then
       let
+        failed = r.failedAssertions;
         unlisted = lib.subtractLists e.assertions failed;
         stale = lib.subtractLists failed e.assertions;
       in
@@ -67,8 +71,6 @@ let
         + lib.optionalString (stale != [ ])
           " Remove these, which it doesn't fail (triage it again if it fails none): ${list stale}"
       ) e.assertions
-    else if failed != [ ] then
-      throw "cases.nix: ${id} is expected to be ${e.expectation}, but it fails assertions, so its test can't be evaluated. Make it h.rejected, listing them: ${list failed}"
     else if expectedToWork e then
       let
         ignored = if e.ignoreWarnings == null then [ ] else e.ignoreWarnings.warnings;

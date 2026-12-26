@@ -25,7 +25,7 @@ Every upstream case has an expectation, written down before the case runs. The e
 
 This repository's own tests are always expected to work.
 
-The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer gets one, if a works-anyway case's warnings change, or if a case fails assertions other than exactly the ones it lists as rejected. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
+The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer gets one, if a works-anyway case's warnings change, or if a case marked rejected doesn't fail exactly the assertions it lists. A case with another expectation that fails an assertion can't be built, so its run shows an unexpected error. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
 
 ## Test results
 

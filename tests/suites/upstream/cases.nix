@@ -38,10 +38,10 @@
 # harvested and attached services.
 #
 # Evaluation fails if an expectation doesn't hold (h.works for a case the
-# module warns about, h.unsupported for one it no longer warns about, a
-# case other than h.rejected that fails an assertion, or an h.rejected case
-# whose failed assertions differ from the ones it lists), or if the entries
-# here and the catalog's cases differ.
+# module warns about, h.unsupported for one it no longer warns about, or an
+# h.rejected case whose failed assertions differ from the ones it lists), or
+# if the entries here and the catalog's cases differ. Any other case that
+# fails an assertion can't be built, so its run errors unexpectedly.
 { h }:
 let
   a = h.adjust;
