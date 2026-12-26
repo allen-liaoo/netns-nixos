@@ -3763,13 +3763,15 @@
           "networking.interfaces.<name>.ipv4.addresses.*.address",
           "networking.interfaces.<name>.ipv4.addresses.*.prefixLength",
           "networking.wireguard.interfaces",
+          "networking.wireguard.interfaces.<name>.interfaceNamespace",
           "networking.wireguard.interfaces.<name>.ips",
           "networking.wireguard.interfaces.<name>.listenPort",
           "networking.wireguard.interfaces.<name>.peers",
           "networking.wireguard.interfaces.<name>.peers.*.allowedIPs",
           "networking.wireguard.interfaces.<name>.peers.*.endpoint",
           "networking.wireguard.interfaces.<name>.peers.*.publicKey",
-          "networking.wireguard.interfaces.<name>.privateKeyFile"
+          "networking.wireguard.interfaces.<name>.privateKeyFile",
+          "networking.wireguard.interfaces.<name>.socketNamespace"
         ]
       },
       "repo": "netns-nixos",

@@ -112,6 +112,28 @@ in
       undeclaredNamespaceRefs = lib.filter (
         r: r.target != null && !(hostConfig.networking.namespaces ? ${r.target})
       ) wireguardNamespaceRefs;
+      # Where each WireGuard interface ends up, as upstream moves it: its
+      # interfaceNamespace, or else the socketNamespace it's created in, or
+      # else this namespace (target null).
+      wireguardDestinations = lib.mapAttrsToList (
+        i: w:
+        if w.interfaceNamespace != null then
+          {
+            interface = i;
+            option = "interfaceNamespace";
+            target = w.interfaceNamespace;
+          }
+        else
+          {
+            interface = i;
+            option = "socketNamespace";
+            target = w.socketNamespace;
+          }
+      ) c.wireguard.interfaces;
+      # Those that end up in another declared namespace.
+      interfacesElsewhere = lib.filter (
+        d: d.target != null && d.target != n && hostConfig.networking.namespaces ? ${d.target}
+      ) wireguardDestinations;
     in
     map (
       i:
@@ -159,6 +181,9 @@ in
     ++ map (
       r: "networking.wireguard.interfaces.${r.interface}.${r.option} names the network namespace \"${r.target}\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.${r.target}, or use \"init\" for this namespace."
     ) undeclaredNamespaceRefs
+    ++ map (
+      d: "networking.wireguard.interfaces.${d.interface} ends up in the network namespace \"${d.target}\" (its ${d.option}), not in this one. The module tracks the interface as this namespace's, so ${d.target}'s units can't follow it, and this namespace's units can't reach it. Declare the interface in networking.namespaces.${d.target}.config instead; its socketNamespace can name this namespace, \"${n}\", to keep its UDP socket here."
+    ) interfacesElsewhere
     ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees interfaces inside a namespace."
     ) (harvest.userNetworkEntries ns.eval "links")

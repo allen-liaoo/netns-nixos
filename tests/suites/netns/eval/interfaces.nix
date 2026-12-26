@@ -391,7 +391,8 @@ in
   }
 
   # wgu: WireGuard interfaces with their sockets in another namespace: one the
-  # module declares (wgs, for wgu1), and one it doesn't (elsewhere, for wgu2).
+  # module declares (wgs, for wgu1 and wgu3), and one it doesn't (elsewhere,
+  # for wgu2). wgu1 and wgu2 move into wgu itself, and wgu3 stays in wgs.
   {
     module.networking.namespaces = {
       wgs = { };
@@ -406,6 +407,10 @@ in
           interfaceNamespace = "init";
           privateKeyFile = "/run/keys/wgu2";
         };
+        wgu3 = {
+          socketNamespace = "wgs";
+          privateKeyFile = "/run/keys/wgu3";
+        };
       };
     };
 
@@ -419,6 +424,35 @@ in
           expr = lib.filter (lib.hasInfix "networking.namespaces doesn't declare") cfg.networking.namespaces.wgu.unsupported;
           expected = [
             "networking.namespaces.wgu.config: networking.wireguard.interfaces.wgu2.socketNamespace names the network namespace \"elsewhere\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.elsewhere, or use \"init\" for this namespace."
+          ];
+        };
+
+        # wgu1's unit runs ip netns exec wgs, so wgs has to exist first, the
+        # socket goes when wgs does, and comes back with it, as for host-level
+        # WireGuard with interfaceNamespace.
+        testWireGuardOrderedAfterItsSocketNamespace =
+          let
+            s = cfg.systemd.services.netns-wgu-wireguard-wgu1;
+          in
+          {
+            expr = {
+              bindsTo = lib.elem "netns@wgs.service" (h.directive s "BindsTo");
+              after = lib.elem "netns@wgs.service" (h.directive s "After");
+              wantedBy = lib.elem "netns-wgs-pre.target" s.wantedBy;
+            };
+            expected = {
+              bindsTo = true;
+              after = true;
+              wantedBy = true;
+            };
+          };
+
+        # wgu3 isn't moved, so it stays in wgs, where it's created; wgu1 moves
+        # into wgu. Only wgu3 is in a namespace other than the one tracking it.
+        testWireGuardElsewhereIsUnsupported = {
+          expr = lib.filter (lib.hasInfix "ends up in the network namespace") cfg.networking.namespaces.wgu.unsupported;
+          expected = [
+            "networking.namespaces.wgu.config: networking.wireguard.interfaces.wgu3 ends up in the network namespace \"wgs\" (its socketNamespace), not in this one. The module tracks the interface as this namespace's, so wgs's units can't follow it, and this namespace's units can't reach it. Declare the interface in networking.namespaces.wgs.config instead; its socketNamespace can name this namespace, \"wgu\", to keep its UDP socket here."
           ];
         };
       };
