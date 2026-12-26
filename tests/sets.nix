@@ -11,11 +11,15 @@
 # Case ids are the coverage data's (catalog.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
 # which test file each is in. Each case is
-# { id, type, installable, expectation, reasons?, stale }: `installable` is
+# { id, type, installable, expectation, check?, catalog }: `installable` is
 # what to build, relative to the flake; `expectation` is cases.nix's (works
-# for this repo's), with `reasons` when it's expected not to work. That's
-# evaluated here, and catalog.json records it too: `stale` if the two differ,
-# so catalog.json needs regenerating (nix run .#generate-catalog).
+# for this repo's). An upstream case's `check` is what to evaluate for its
+# reasons not to work, which checks its expectation (suites/upstream). It
+# isn't evaluated here: an upstream case's evaluation takes gigabytes, and
+# the runner evaluates one case at a time. `catalog` is what catalog.json
+# records for the case ({ expectation; reasons; }), which the runner compares
+# with what it evaluates; if they differ, catalog.json needs regenerating
+# (nix run .#generate-catalog).
 {
   lib,
   system,
@@ -35,11 +39,11 @@ let
     check:
     lib.findFirst (p: lib.hasPrefix "${p}-" check) (throw "sets.nix: ${check} matches no suite") prefixes;
 
-  # Whether catalog.json records a different expectation for case `id`.
-  stale =
-    id: e:
-    (catalog.${id}.expectation or null) != e.expectation
-    || (catalog.${id}.reasons or [ ]) != (e.reasons or [ ]);
+  # What catalog.json records for case `id`.
+  recorded = id: {
+    expectation = catalog.${id}.expectation or null;
+    reasons = catalog.${id}.reasons or [ ];
+  };
 
   # A suite's evaluation check is <prefix>-eval; the rest are VM tests (see
   # netns/default.nix).
@@ -57,7 +61,7 @@ let
         inherit type;
         installable = "checks.${system}.${check}";
         expectation = "works";
-        stale = stale "${type}/${check}" { expectation = "works"; };
+        catalog = recorded "${type}/${check}";
       };
     };
 
@@ -65,14 +69,7 @@ let
     id: c:
     let
       t = upstreamTests.triaged.${c.upstreamAttr};
-      # Evaluating reasons checks the expectation (upstream/cases.nix).
-      e = builtins.seq t.reasons (
-        {
-          inherit (t) expectation;
-          installable = "legacyPackages.${system}.upstreamTests.triaged.\"${c.upstreamAttr}\".test";
-        }
-        // lib.optionalAttrs (t.reasons != [ ]) { inherit (t) reasons; }
-      );
+      attr = "legacyPackages.${system}.upstreamTests.triaged.\"${c.upstreamAttr}\"";
     in
     {
       suite = "upstream";
@@ -80,9 +77,11 @@ let
       case = {
         inherit id;
         inherit (c) type;
-        stale = stale id e;
-      }
-      // e;
+        inherit (t) expectation;
+        installable = "${attr}.test";
+        check = "${attr}.reasons";
+        catalog = recorded id;
+      };
     };
 
   entries =
