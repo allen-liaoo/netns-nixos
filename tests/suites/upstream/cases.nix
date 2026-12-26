@@ -45,19 +45,10 @@
 { h }:
 let
   a = h.adjust;
-  # The messages of the assertions the module refuses configuration with
-  # (modules/netns/lib/limitations.nix), as the harness's namespace gets them.
-  refused = {
-    useNetworkd = "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.";
-    wireguardNetworkd = "networking.namespaces.sut.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config.";
-    firewalld = "networking.namespaces.sut.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\".";
-    vswitches = "networking.namespaces.sut.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces.";
-    rstpOnBr0 = "networking.namespaces.sut.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config.";
-    networkmanager = "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.";
-    ifstate = "networking.namespaces.sut.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config.";
-    wgQuick = "networking.namespaces.sut.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead.";
-    wireless = "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration.";
-  };
+  # The module's messages (modules/netns/lib/limitations.nix). `sut msg` is
+  # one as the harness's namespace, sut, gets it.
+  m = h.messages;
+  sut = h.inNamespace "sut";
   # Upstream's assertion that IfState in initrd comes with IfState in stage 2.
   # A host with IfState in initrd fails it once networking.ifstate moves into
   # a namespace's config.
@@ -77,7 +68,7 @@ in
   };
   firewall-firewalld = h.rejected {
     adjust = [ a.host-nftables ];
-    assertions = [ refused.firewalld ];
+    assertions = [ (sut m.rejected.firewalldBackend) ];
   };
   firewall-nftables = h.works {
     adjust = [
@@ -100,10 +91,10 @@ in
   # nixos/tests/ifstate/
   ifstate =
     let
-      ifstate = h.rejected { assertions = [ refused.ifstate ]; };
+      ifstate = h.rejected { assertions = [ (sut m.rejected.ifstateEnabled) ]; };
       ifstateWithInitrd = h.rejected {
         assertions = [
-          refused.ifstate
+          (sut m.rejected.ifstateEnabled)
           ifstateInitrdWithoutStage2
         ];
       };
@@ -142,7 +133,7 @@ in
   networking.networkd =
     let
       # Every case that sets networking.useNetworkd, which the module refuses.
-      useNetworkd = h.rejected { assertions = [ refused.useNetworkd ]; };
+      useNetworkd = h.rejected { assertions = [ (sut m.rejected.useNetworkd) ]; };
     in
     {
       bond = useNetworkd;
@@ -184,8 +175,18 @@ in
       ignoreWarnings = {
         checks = "A bridge over the router's two NICs: every machine pings every other through it.";
         warnings = [
-          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace"
-          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace"
+          (sut (
+            m.unsupported.interfaceNotInNamespace {
+              options = [ "networking.interfaces.eth1" ];
+              interface = "eth1";
+            }
+          ))
+          (sut (
+            m.unsupported.interfaceNotInNamespace {
+              options = [ "networking.interfaces.eth2" ];
+              interface = "eth2";
+            }
+          ))
         ];
         why = ''
           The router's config still mentions eth1 and eth2 (to clear their addresses), left over from
@@ -250,21 +251,21 @@ in
   # nixos/tests/networking/networkmanager.nix
   networking.networkmanager =
     let
-      networkmanager = h.rejected { assertions = [ refused.networkmanager ]; };
+      networkmanager = h.rejected { assertions = [ (sut m.rejected.networkmanagerEnabled) ]; };
       # These also set networking.useNetworkd.
       withNetworkd = h.rejected {
         assertions = [
-          refused.networkmanager
-          refused.useNetworkd
+          (sut m.rejected.networkmanagerEnabled)
+          (sut m.rejected.useNetworkd)
         ];
       };
       # These also set networking.useNetworkd, and enable wpa_supplicant for
       # EAP.
       withNetworkdAndWireless = h.rejected {
         assertions = [
-          refused.networkmanager
-          refused.useNetworkd
-          refused.wireless
+          (sut m.rejected.networkmanagerEnabled)
+          (sut m.rejected.useNetworkd)
+          (sut m.rejected.wirelessEnabled)
         ];
       };
     in
@@ -288,13 +289,13 @@ in
   # nixos/tests/openvswitch.nix
   openvswitch = h.rejected {
     assertions = [
-      refused.useNetworkd
-      refused.vswitches
+      (sut m.rejected.useNetworkd)
+      (sut m.rejected.vswitches)
     ];
   };
 
   # nixos/tests/rstp.nix
-  rstp = h.rejected { assertions = [ refused.rstpOnBr0 ]; };
+  rstp = h.rejected { assertions = [ (sut (m.rejected.bridgeRstp { bridge = "br0"; })) ]; };
 
   # nixos/tests/rxe.nix
   rxe = h.untriaged;
@@ -308,11 +309,11 @@ in
       # These also set networking.useNetworkd.
       wgQuick = h.rejected {
         assertions = [
-          refused.wgQuick
-          refused.useNetworkd
+          (sut m.rejected.wgQuickInterfaces)
+          (sut m.rejected.useNetworkd)
         ];
       };
-      wireguardNetworkd = h.rejected { assertions = [ refused.wireguardNetworkd ]; };
+      wireguardNetworkd = h.rejected { assertions = [ (sut m.rejected.wireguardUseNetworkd) ]; };
     in
     {
       wireguard-amneziawg-linux-latest = h.works {
@@ -347,7 +348,7 @@ in
   # nixos/tests/wpa_supplicant.nix
   wpa_supplicant =
     let
-      wireless = h.rejected { assertions = [ refused.wireless ]; };
+      wireless = h.rejected { assertions = [ (sut m.rejected.wirelessEnabled) ]; };
     in
     {
       basic = wireless;
