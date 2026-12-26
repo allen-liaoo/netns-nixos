@@ -1,13 +1,19 @@
 # Builds an evaluation-only check from pieces, the files of a suite's eval/.
 # Each piece is a file `{ lib, h }: [ group … ]` (or a single group), and a
 # group is a fixture with the tests that read it:
-#   { module ? { }; badModule ? { }; tests = { cfg, bad }: { … }; }
+#   { module ? { }; badModule ? { }; isolate ? false; tests = { cfg, bad }: { … }; }
 # Every group's module is merged into one host (`cfg`), and every badModule
 # into a second host for configuration that fails assertions (`bad`), so the
 # check is at most two evaluations, however many groups there are. A host no
 # test reads isn't evaluated. A group owns its namespaces and services, and
 # its tests look only at those, so the groups don't depend on each other.
 # Merging them also checks that many namespaces coexist on one host.
+#
+# Host-wide settings, such as the host's kernel or its packages, aren't
+# anyone's to own: on the merged host, every group sees the others'. A group
+# whose fixture is such a setting, or whose tests depend on one, sets
+# `isolate = true` and gets hosts of its own, with only its module (and
+# badModule), at the cost of an evaluation each.
 #
 # The tests use nixpkgs' lib.debug.runTests: each is `{ expr; expected; }`,
 # with a comment saying why it's there. A failure prints every failed test
@@ -81,8 +87,20 @@ let
       ++ modules;
     }).config;
 
-  cfg = evalHost (map (g: g.module or { }) groups);
-  bad = evalHost (map (g: g.badModule or { }) groups);
+  # The groups that share the merged hosts.
+  shared = lib.filter (g: !(g.isolate or false)) groups;
+  cfg = evalHost (map (g: g.module or { }) shared);
+  bad = evalHost (map (g: g.badModule or { }) shared);
+  # The hosts group `g`'s tests read: its own for an isolated group.
+  hostsOf =
+    g:
+    if g.isolate or false then
+      {
+        cfg = evalHost [ (g.module or { }) ];
+        bad = evalHost [ (g.badModule or { }) ];
+      }
+    else
+      { inherit cfg bad; };
 
   # Two groups defining the same test name would silently drop one.
   tests = lib.foldl' (
@@ -91,7 +109,7 @@ let
       dup = lib.intersectLists (lib.attrNames acc) (lib.attrNames t);
     in
     if dup == [ ] then acc // t else throw "${name} tests defined twice: ${toString dup}"
-  ) { } (map (g: g.tests { inherit cfg bad; }) groups);
+  ) { } (map (g: g.tests (hostsOf g)) groups);
   failures = lib.debug.runTests tests;
 in
 # The failures are checked in the file's text, which only building reads,

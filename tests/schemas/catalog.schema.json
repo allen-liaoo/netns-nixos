@@ -128,17 +128,18 @@
           "$ref": "#/$defs/options"
         },
         "expectation": {
-          "description": "What the case is expected to do, as tests/suites/upstream/cases.nix records it and evaluation checks. works: the test passes. works-anyway: the test passes, although the module warns about configuration it doesn't check (ignoreWarnings). unsupported: the module or a harness limit reports the configuration unsupported, and the test fails. known-issue: the test fails for a reason the module can't see (knownIssue). untriaged: an upstream case not worked through yet, which isn't run. This repo's own cases are always works.",
+          "description": "What the case is expected to do, as tests/suites/upstream/cases.nix records it and evaluation checks. works: the test passes. works-anyway: the test passes, although the module warns about configuration it doesn't check (ignoreWarnings). unsupported: the module or a harness limit reports the configuration unsupported, and the test fails. rejected: the module refuses the configuration with an assertion, so the test can't be evaluated and errors. known-issue: the test fails for a reason the module can't see (knownIssue). untriaged: an upstream case not worked through yet, which isn't run. This repo's own cases are always works.",
           "enum": [
             "works",
             "works-anyway",
             "unsupported",
+            "rejected",
             "known-issue",
             "untriaged"
           ]
         },
         "reasons": {
-          "description": "Why the case is expected not to work. Present exactly when expectation is unsupported or known-issue.",
+          "description": "Why the case is expected not to work. Present exactly when expectation is unsupported, rejected (the messages of the assertions it fails, exactly) or known-issue.",
           "type": "array",
           "items": {
             "type": "string"
@@ -212,6 +213,7 @@
               "expectation": {
                 "enum": [
                   "unsupported",
+                  "rejected",
                   "known-issue"
                 ]
               }

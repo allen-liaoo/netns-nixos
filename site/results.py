@@ -61,11 +61,13 @@ def result(case):
     outcome = case.get("outcome")
     if outcome in (None, "skipped"):
         return "unexpected (didn't run)"
+    # A rejected case's test is expected to error: it can't be evaluated.
+    rejected = case["expectation"] == "rejected"
     if outcome == "error":
-        return "unexpected (errors)"
+        return "{} (errors)".format("expected" if rejected else "unexpected")
     passed = outcome == "passed"
     return "{} ({})".format(
-        "expected" if passed == expected_to_work(case) else "unexpected",
+        "expected" if passed == expected_to_work(case) and not rejected else "unexpected",
         "pass" if passed else "fail",
     )
 
@@ -266,8 +268,8 @@ def main(path):
         if outcome == "untriaged":
             # Untriaged cases aren't run, as expected.
             key = "untriaged" if row == "expected" else None
-        elif row == "expected" and outcome in ("errors", "didn't run"):
-            # A case that's run is never expected to error or not run.
+        elif row == "expected" and outcome == "didn't run":
+            # A case that's run is never expected not to run.
             key = None
         else:
             key = "{} ({})".format(row, outcome)

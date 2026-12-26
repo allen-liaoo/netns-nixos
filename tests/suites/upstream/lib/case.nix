@@ -50,6 +50,22 @@ in
         inherit adjust;
       };
 
+    # Expected not to work, because the module refuses the configuration with
+    # an assertion: the test can't be evaluated, so it isn't run.
+    #   assertions: the message of every assertion the case fails, exactly.
+    #     Evaluation fails if the case fails any other, or no longer fails
+    #     a listed one.
+    rejected =
+      {
+        adjust ? [ ],
+        assertions,
+      }:
+      assert lib.assertMsg (assertions != [ ]) "h.rejected needs the assertions the case fails.";
+      entry {
+        expectation = "rejected";
+        inherit adjust assertions;
+      };
+
     # Expected not to work, for a reason the module can't see in the
     # configuration, usually something the test script does: the test fails.
     #   checks: what the test checks.

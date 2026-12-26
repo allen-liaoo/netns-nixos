@@ -2,9 +2,10 @@
 # evaluation (see nested.nix), not for the host.
 #
 # `required` is what any configuration needs to work inside a network
-# namespace. `defaults` is this module's choice for user-declared
-# namespaces. The upstream-test harness applies only `required`, so upstream
-# tests keep their own backend choices.
+# namespace, and so is `rootNamespaceIs n` for namespace `n`. `defaults` is
+# this module's choice for user-declared namespaces. The upstream-test
+# harness applies only the first two, so upstream tests keep their own
+# backend choices.
 { lib }:
 {
   required = {
@@ -30,6 +31,35 @@
     boot.kernel.sysctl."net.ipv4.conf.all.forwarding" = lib.mkOptionDefault false;
     boot.kernel.sysctl."net.ipv4.conf.default.forwarding" = lib.mkOptionDefault false;
   };
+
+  # For namespace `n`'s configuration: a name for the root network namespace
+  # means the namespace, as root's network targets do (mapUnitName).
+  # WireGuard's "init" is one. Upstream reaches it through PID 1
+  # (ip link set netns 1), whose network namespace depends on the unit's PID
+  # namespace; the namespace's name reaches /run/netns/<n> from any.
+  rootNamespaceIs =
+    n:
+    { lib, ... }:
+    {
+      options.networking.wireguard.interfaces = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule {
+            options =
+              lib.genAttrs
+                [
+                  "interfaceNamespace"
+                  "socketNamespace"
+                ]
+                (
+                  _:
+                  lib.mkOption {
+                    apply = v: if v == "init" then n else v;
+                  }
+                );
+          }
+        );
+      };
+    };
 
   defaults = {
     networking.useDHCP = lib.mkDefault false;

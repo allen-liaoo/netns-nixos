@@ -12,7 +12,7 @@
 let
   namespaces = import ./lib/namespaces.nix { inherit lib; };
   nested = import ./lib/nested.nix { inherit lib; };
-  unsupported = import ./lib/unsupported.nix { inherit lib; };
+  limitations = import ./lib/limitations.nix { inherit lib; };
   harvest = import ./lib/harvest.nix { inherit lib; };
   inherit (namespaces) anchor preTarget networkTarget onlineTarget;
 
@@ -97,15 +97,10 @@ in
         map (a: a // { message = "networking.namespaces.${n}.config: ${a.message}"; }) (
           harvest.passedOnDefs modulesPath ns.eval.options.assertions
         )
-        ++ [
-          # The networkd backend generates no services to harvest, only
-          # config for a systemd-networkd that can't run in the namespace,
-          # so none of the namespace's interfaces would be configured.
-          {
-            assertion = !ns.eval.config.networking.useNetworkd;
-            message = "networking.namespaces.${n}.config: networking.useNetworkd is true inside the namespace config, but systemd-networkd can't run in a namespace, so none of its interfaces would be configured. Set it to false.";
-          }
-        ]
+        ++ map (m: {
+          assertion = false;
+          message = "networking.namespaces.${n}.config: ${m}";
+        }) (limitations.rejectedOf ns)
         ++ map (u: {
           assertion = false;
           message = dropInMessage n ns u;
@@ -128,7 +123,7 @@ in
           + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
           + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.<n>.extraHarvest."
         )
-        ++ map (m: "networking.namespaces.${n}.config: ${m}") (unsupported.advisoriesOf config ns)
+        ++ map (m: "networking.namespaces.${n}.config: ${m}") (limitations.advisoriesOf config ns)
         ++ map (
           i:
           let

@@ -103,6 +103,9 @@ rec {
   #     SupplementaryGroups=; not DynamicUser=). They fail to start without.
   #   kernelModules: what upstream's networking modules load at boot. Most
   #     load on demand anyway; fou and conntrack helpers don't.
+  #   kernelModulePackages: the out-of-tree kernel module packages upstream's
+  #     networking modules add (boot.extraModulePackages), by name. Without
+  #     one, its modules don't exist on the host's kernel.
   #   tools: what upstream's networking modules put on PATH (dhcpcd, nft,
   #     wg), for running them in the namespace.
   hostGapsOf =
@@ -117,6 +120,7 @@ rec {
         );
       fromModules = option: lib.unique (lib.concatLists (networkingDefinitions option));
       hostTools = map lib.getName hostConfig.environment.systemPackages;
+      hostModulePackages = map lib.getName hostConfig.boot.extraModulePackages;
     in
     {
       users = lib.filter (u: !(hostConfig.users.users ? ${u})) (runAs [ "User" ]);
@@ -128,6 +132,11 @@ rec {
       );
       kernelModules = lib.subtractLists hostConfig.boot.kernelModules (
         fromModules ns.eval.options.boot.kernelModules
+      );
+      kernelModulePackages = map lib.getName (
+        lib.filter (p: !(lib.elem (lib.getName p) hostModulePackages)) (
+          fromModules ns.eval.options.boot.extraModulePackages
+        )
       );
       tools = map lib.getName (
         lib.filter (p: !(lib.elem (lib.getName p) hostTools)) (
