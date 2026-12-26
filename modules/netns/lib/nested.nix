@@ -24,6 +24,7 @@ in
       ];
       modules = [
         nestedBase.required
+        (nestedBase.rootNamespaceIs n)
         nestedBase.defaults
         {
           # Share the host's package set: no second nixpkgs evaluation, and

@@ -108,12 +108,14 @@
           "networking.vlans.<name>.id",
           "networking.vlans.<name>.interface",
           "networking.wireguard.interfaces",
+          "networking.wireguard.interfaces.<name>.interfaceNamespace",
           "networking.wireguard.interfaces.<name>.ips",
           "networking.wireguard.interfaces.<name>.peers",
           "networking.wireguard.interfaces.<name>.peers.*.allowedIPs",
           "networking.wireguard.interfaces.<name>.peers.*.name",
           "networking.wireguard.interfaces.<name>.peers.*.publicKey",
           "networking.wireguard.interfaces.<name>.privateKeyFile",
+          "networking.wireguard.interfaces.<name>.socketNamespace",
           "networking.wireguard.interfaces.<name>.type"
         ]
       },

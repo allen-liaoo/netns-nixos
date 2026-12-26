@@ -10,6 +10,8 @@ Each namespace's `config` is a **nested NixOS evaluation**, using `nixos/lib/eva
 - `resolvconf.enable = false` at `mkDefault`, because resolvconf would write the host's `/etc/resolv.conf`,
 - IPv4 forwarding reset to off at the lowest priority (`mkOptionDefault`), because a new namespace copies root's IPv4 `conf/{all,default}`. Anything upstream that turns it on still wins: `networking.nat`, and `proxyARP`, which sets it at `mkDefault`.
 
+`rootNamespaceIs <ns>`, also required, maps upstream's names for the root network namespace to the namespace. A namespace's `config` is written like a host's networking, so a name for root's networking means the namespace's, as root's network targets do (see the target chain below). Upstream's only such name is WireGuard's `"init"`, in `interfaceNamespace` and `socketNamespace`. An option declaration with only an `apply` function turns it into the namespace's name before upstream builds the start script. Upstream reaches `"init"` through PID 1 (`ip link set … netns 1`), and PID 1's network namespace depends on the unit's PID namespace: by default it's the host's root namespace, and with `PrivatePIDs=` it's the unit's own. The namespace's name reaches `/run/netns/<ns>` from any PID namespace.
+
 `defaults`, this module's choices for namespaces you declare, both at `mkDefault`: `useDHCP = false`, so dhcpcd runs only on the interfaces it's enabled for rather than on every interface, and `nftables.enable = true`, because nftables replaces a ruleset atomically and keeps the old one if the new one fails to load (see `requireFirewall` under Attached services). The upstream-test harness applies only `required`, so upstream tests keep their own backend choices.
 
 ## How services are harvested

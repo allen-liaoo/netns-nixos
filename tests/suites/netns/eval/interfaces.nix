@@ -356,6 +356,40 @@ in
       };
   }
 
+  # wgi: a WireGuard interface (wgi1) created in a namespace of its own and
+  # moved to the root network namespace, by upstream's name for it, "init".
+  {
+    module.networking.namespaces.wgi.config.networking.wireguard.interfaces.wgi1 = {
+      socketNamespace = "wgi-sock";
+      interfaceNamespace = "init";
+      ips = [ "10.64.3.2/32" ];
+      privateKeyFile = "/run/keys/wgi1";
+    };
+
+    tests =
+      { cfg, ... }:
+      {
+        # In a namespace's config, the root network namespace is the
+        # namespace. Upstream would move wgi1 to PID 1's network namespace,
+        # which is the host's unless the unit has a PID namespace of its own;
+        # by name, wgi1 goes to /run/netns/wgi from any PID namespace.
+        testWireGuardInitMeansTheNamespace =
+          let
+            script = cfg.networking.namespaces.wgi.eval.config.systemd.services.wireguard-wgi1.script;
+          in
+          {
+            expr = {
+              movesToNamespace = lib.hasInfix ''link set "wgi1" netns "wgi"'' script;
+              movesToPid1 = lib.hasInfix ''netns "1"'' script;
+            };
+            expected = {
+              movesToNamespace = true;
+              movesToPid1 = false;
+            };
+          };
+      };
+  }
+
   # wg: a WireGuard interface in its config (wg1), and a host WireGuard
   # interface moved in with interfaceNamespace (wg2), each with an address.
   {

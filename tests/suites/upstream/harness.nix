@@ -41,6 +41,7 @@ let
     # The module's required defaults, not its `defaults`, so the test keeps
     # its own choices (firewall backend, DHCP).
     required = base.required;
+    rootNamespaceIs = base.rootNamespaceIs ns;
 
     # Store options to refer to later when adding them into nested netns module
     exportOptions =
