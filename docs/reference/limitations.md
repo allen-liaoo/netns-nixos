@@ -26,7 +26,7 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | Configuration | Status |
 |---|---|
 | `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used. Set `networking.nameservers` in `config`. |
-| `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`. |
+| `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`, so evaluation warns about them. Set them in the host's `networking.hosts` or `networking.extraHosts` instead. |
 | `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces` instead. |
 | `networking.wireless`, `networking.wireless.iwd` in `config` | Wi-Fi interfaces can't be moved into a namespace yet. Keep them in the host's configuration. |
 | `networking.ifstate` in `config` | The module doesn't support it yet. Use NixOS's scripted networking options, such as `networking.interfaces`. |

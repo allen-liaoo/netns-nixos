@@ -76,6 +76,20 @@ in
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
       hostIfs = hostConfig.networking.interfaces;
       gaps = harvest.hostGapsOf hostConfig ns;
+      # The values `option` is defined to outside NixOS's own modules and test
+      # framework, which add localhost, the hostname and test nodes' names to
+      # networking.hosts and networking.extraHosts.
+      userDefinitions =
+        option:
+        map (d: d.value) (
+          lib.filter (
+            d: builtins.match ".*/nixos/(modules|lib)/.*" (toString d.file) == null
+          ) option.definitionsWithLocations
+        );
+      # Whether the namespace's config adds /etc/hosts entries of its own.
+      addsHostsEntries =
+        lib.any (hosts: hosts != { }) (userDefinitions ns.eval.options.networking.hosts)
+        || lib.any (text: lib.trim text != "") (userDefinitions ns.eval.options.networking.extraHosts);
       # Each WireGuard interface's namespace options, with the namespace each
       # names (null for none).
       wireguardNamespaceRefs = lib.concatLists (
@@ -127,6 +141,7 @@ in
     ++ lib.optional (
       c.proxy.envVars != { } && c.proxy.envVars != hostConfig.networking.proxy.envVars
     ) "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
+    ++ lib.optional addsHostsEntries "networking.hosts or networking.extraHosts adds entries to /etc/hosts, which the namespace's services don't read: /etc isn't per network namespace, so they read the host's /etc/hosts. Set the entries in the host's networking.hosts or networking.extraHosts."
     # Users and groups exist host-wide, and the namespace's own users.users
     # isn't carried over (lib/harvest.nix, hostGapsOf).
     ++ map (

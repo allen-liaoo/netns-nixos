@@ -81,6 +81,7 @@
           "networking.defaultGateway",
           "networking.dhcpcd.setHostname",
           "networking.enableIPv6",
+          "networking.extraHosts",
           "networking.firewall.allowedTCPPorts",
           "networking.fooOverUDP",
           "networking.fooOverUDP.<name>.port",

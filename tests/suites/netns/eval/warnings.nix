@@ -146,6 +146,7 @@ in
         config = {
           networking.interfaces.ve-ign.wakeOnLan.enable = true;
           networking.hostName = "elsewhere";
+          networking.extraHosts = "192.0.2.11 only-here.example";
           networking.proxy.default = "http://elsewhere.example:3128";
           networking.sits.s9 = {
             dev = "nope0";
@@ -174,6 +175,14 @@ in
         testHostUsersCount = {
           expr = lib.any (lib.hasInfix "which the host doesn't define") cfg.networking.namespaces.lab.unsupported;
           expected = false;
+        };
+
+        # The namespace's services read the host's /etc/hosts, so entries the
+        # namespace's config adds (in ignored) are ignored and warned about. The
+        # ones NixOS adds itself, such as for ignored's own hostname, don't count.
+        testHostsWarningOnlyWhereEntriesAreAdded = {
+          expr = warnedNamespaces cfg "networking.hosts or networking.extraHosts";
+          expected = [ "ignored" ];
         };
 
         # A namespace's hostName defaults to the host's, so only a different
@@ -211,6 +220,7 @@ in
             "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
             "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
             "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
+            "networking.hosts or networking.extraHosts adds entries to /etc/hosts, which the namespace's services don't read: /etc isn't per network namespace, so they read the host's /etc/hosts. Set the entries in the host's networking.hosts or networking.extraHosts."
             "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
             "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
           ];
