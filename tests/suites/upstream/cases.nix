@@ -320,6 +320,14 @@ in
       };
       wireguard-amneziawg-quick-linux-latest = wgQuick;
       wireguard-basic-linux-latest = h.works { };
+      # Untriaged: the harness passes upstream's script rendered against the
+      # original nodes (harness.nix, stage 3). The script runs
+      #   ${nodes.client.system.build.toplevel}/specialisation/update-hosts/bin/switch-to-configuration test
+      # with `nodes` being the original nodes, so it switches to upstream's own
+      # client system, which stops the namespace and the test's shell. The
+      # case also changes networking.extraHosts in the namespace's config,
+      # which the namespace's services don't read: they use the host's
+      # /etc/hosts.
       wireguard-dynamic-refresh-linux-latest = h.untriaged;
       wireguard-dynamic-refresh-networkd-linux-latest = wireguardNetworkd;
       wireguard-generated-linux-latest = h.works {
