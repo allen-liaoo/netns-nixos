@@ -89,6 +89,25 @@ let
         };
     };
 
+    host-kernel-module-packages = {
+      kind = "host-requirement";
+      # AmneziaWG interfaces fail with "Unknown device type" without the
+      # amneziawg module.
+      description = ''
+        Adds the kernel module packages the namespace's networking needs to the host
+        (boot.extraModulePackages), such as amneziawg for AmneziaWG interfaces. Every namespace runs
+        on the host's kernel, and upstream's networking modules add the packages only in the
+        namespace's configuration. The module's warning names the ones the host lacks.
+      '';
+      action =
+        { config, ... }:
+        {
+          boot.extraModulePackages = lib.concatMap (
+            ns: lib.concatLists (harvest.networkingDefinitions ns.eval.options.boot.extraModulePackages)
+          ) (lib.attrValues config.networking.namespaces);
+        };
+    };
+
     host-nic-mtu = {
       kind = "host-requirement";
       # The test checks enp1s0's MTU, set only in the namespace's
@@ -154,14 +173,14 @@ let
 
     host-nftables = {
       kind = "host-requirement";
-      # Without it, the host's configuration fails firewalld's assertion, so
-      # the test can't be built and never runs.
+      # Without it, the host's configuration also fails firewalld's own
+      # assertion, besides the module's refusal of the firewalld backend.
       description = ''
-        Enables nftables on the host (networking.nftables.enable), so the configuration builds. The
-        harness keeps the test's firewalld (services.firewalld, a service) on the host and puts its
-        nftables setting (networking) in the namespace, but firewalld requires nftables where it
-        runs. A user wouldn't split them so. The namespace's firewall settings still don't
-        configure firewalld.
+        Enables nftables on the host (networking.nftables.enable), so the host passes firewalld's
+        own assertion. The harness keeps the test's firewalld (services.firewalld, a service) on the
+        host and puts its nftables setting (networking) in the namespace, but firewalld requires
+        nftables where it runs. A user wouldn't split them so. The namespace's firewall settings
+        still don't configure firewalld.
       '';
       action =
         { ... }:

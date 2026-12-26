@@ -15,7 +15,8 @@
 #   RETRIES times a VM or upstream case is built again if it doesn't do what
 #           was expected (default: 1), so a flaky test doesn't fail the run.
 #           The result counts the attempts and keeps the last one's outcome.
-#           An eval case isn't retried: evaluation is deterministic.
+#           An eval case or a rejected upstream case isn't retried:
+#           evaluation is deterministic.
 #   FLAKE   the flake (default: the working tree as a path: flake, so files git
 #           doesn't track yet count)
 #
@@ -33,8 +34,9 @@
 #   failed   the test ran and didn't: a check failed, a VM didn't boot, or it
 #            ran out of time (an eval check: one of its steps failed).
 #   skipped  nix refused to build a VM test here (no KVM), so it didn't run.
-# A case did what was expected when it's expected to work and passed, or is
-# expected not to work and failed. Anything else fails the run.
+# A case did what was expected when it's expected to work and passed, is
+# expected not to work and failed, or is rejected (the module refuses its
+# configuration with an assertion) and errors. Anything else fails the run.
 #
 # What a case is expected to do is evaluated (tests/sets.nix), and the results
 # don't repeat it: the coverage data takes it from catalog.json. So a case
@@ -101,9 +103,11 @@ run_case() {
   id=$(jq -r .id <<<"$c")
   inst=$(jq -r .installable <<<"$c")
   expectation=$(jq -r .expectation <<<"$c")
-  # Whether the test should pass: works and works-anyway (tests/sets.nix).
+  # What the test should do: pass (works and works-anyway, tests/sets.nix),
+  # error (rejected), or fail.
   case "$expectation" in
     works | works-anyway) expected=pass ;;
+    rejected) expected=error ;;
     *) expected=fail ;;
   esac
   type=$(jq -r .type <<<"$c")
@@ -120,14 +124,14 @@ run_case() {
     # A skipped case has no attempts (results.schema.json).
     [ "$outcome" != skipped ] && printf "%s\t%s\n" "$outcome" $((SECONDS - start)) >>"$tries"
     case "$expected/$outcome" in
-      pass/passed | fail/failed) ok=true ;;
+      pass/passed | fail/failed | error/error) ok=true ;;
       *) ok=false ;;
     esac
     if [ $attempts -gt 1 ] || [ $ok = false ]; then
       echo "──── attempt $attempts: $outcome" >>"$all"
     fi
     cat "$log" >>"$all"
-    if [ $ok = true ] || [ "$type" = eval ] || [ "$outcome" = skipped ] || [ $attempts -gt "$RETRIES" ]; then
+    if [ $ok = true ] || [ "$type" = eval ] || [ "$expected" = error ] || [ "$outcome" = skipped ] || [ $attempts -gt "$RETRIES" ]; then
       break
     fi
   done
@@ -166,7 +170,7 @@ run_case() {
   local icon
   if [ $ok = false ] || [ "$stale" = true ]; then
     icon="❌"
-  elif [ "$expected" = fail ]; then
+  elif [ "$expected" != pass ]; then
     icon="☑️"
   else
     icon="✅"
@@ -231,8 +235,11 @@ jq --arg rev "$(git -C "$repo" rev-parse HEAD)" --arg nixpkgs "$nixpkgs" \
 
 passed=$(jq '[.[] | select(.ok and .expected == "pass")] | length' <<<"$all")
 failed=$(jq '[.[] | select(.ok and .expected == "fail")] | length' <<<"$all")
+rejected=$(jq '[.[] | select(.ok and .expected == "error")] | length' <<<"$all")
 retried=$(jq '[.[] | select((.result.attempts // []) | length > 1)] | length' <<<"$all")
-line="$passed passed, $failed failed as expected, $unexpected unexpected"
+line="$passed passed, $failed failed as expected"
+[ "$rejected" -gt 0 ] && line="$line, $rejected rejected as expected"
+line="$line, $unexpected unexpected"
 [ "$retried" -gt 0 ] && line="$line, $retried retried"
 echo "$suite / $set: $line. Results: $results"
 

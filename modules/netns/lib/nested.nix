@@ -24,6 +24,7 @@ in
       ];
       modules = [
         nestedBase.required
+        (nestedBase.rootNamespaceIs n)
         nestedBase.defaults
         {
           # Share the host's package set: no second nixpkgs evaluation, and
@@ -35,6 +36,9 @@ in
           # itself; the nixpkgs module sets that at default priority.
           _module.args.pkgs = lib.mkForce (nestedBase.dhcpcdWithoutUdev pkgs); # prefer override because overlay is innefficient
           system.stateVersion = hostConfig.system.stateVersion;
+          # Every namespace runs on the host's kernel, so upstream's modules
+          # pick kernel module packages (boot.extraModulePackages) for it.
+          boot.kernelPackages = lib.mkForce hostConfig.boot.kernelPackages;
           networking.hostName = lib.mkDefault hostConfig.networking.hostName;
         }
       ]

@@ -1,6 +1,6 @@
 # Limitations
 
-This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation warns about most of it, so `nixos-rebuild` tells you before anything runs. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
+This page lists configuration that doesn't work in a namespace, and what to do instead. Evaluation catches most of it, so `nixos-rebuild` tells you before anything runs. It fails for configuration that picks a networking daemon that doesn't run in a namespace, such as NetworkManager, because the namespace would be left without the interfaces or firewall it's configured with. It warns about the rest. On this page, `config` means a namespace's `networking.namespaces.<name>.config`. [How it works](../design/how-it-works.md) explains the reasons in more detail.
 
 ## Doesn't work in a namespace
 
@@ -28,13 +28,13 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used. Set `networking.nameservers` in `config`. |
 | `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`. |
 | `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces` instead. |
-| `networking.wireless`, `networking.wireless.iwd` | Wi-Fi interfaces can't be moved into a namespace yet. |
-| `networking.ifstate` in `config` | The module doesn't support it yet. |
+| `networking.wireless`, `networking.wireless.iwd` in `config` | Wi-Fi interfaces can't be moved into a namespace yet. Keep them in the host's configuration. |
+| `networking.ifstate` in `config` | The module doesn't support it yet. Use NixOS's scripted networking options, such as `networking.interfaces`. |
 | MAC address and MTU of a veth | The module has no options for them yet. Set them with `ip link set` in `localCommands`. |
 | A veth with both ends in one namespace | Create the pair with `ip link add` in `localCommands`. |
 | A host with `services.nscd.enableNsncd = false` | Attached services look up names through the host's name service cache, so the lookups leave the namespace. Keep NixOS's default, nsncd, which gives each namespace its own cache. |
 | podman, `virtualisation.oci-containers`, QEMU taps | The module has no options for them yet. Joining the namespace by hand, through `/run/netns/<name>`, is untested. |
-| A namespace created outside NixOS | The module always creates and deletes its own namespaces. |
+| A namespace created outside NixOS | The module always creates and deletes its own namespaces. This includes a namespace that WireGuard's `socketNamespace` or `interfaceNamespace` names in `config`: declare it with `networking.namespaces.<name>`, or use `"init"` for the namespace itself. |
 | `networking.bridges` with members | Bridges without members work, but bridges with members are untested. Two bridges with the same name, one on the host and one in a namespace, can remove each other's members when either is reloaded. |
 | A host with `networking.useNetworkd` or `networking.networkmanager` | This is untested, although the namespace's networking doesn't depend on the host's. |
 
@@ -52,6 +52,6 @@ Each interface belongs to the systemd unit that creates it or moves it in, such 
 
 A namespace separates only the network, so it uses the host's kernel, programs and users.
 
-- **Kernel modules.** Most networking modules load when they're first used. `fou`, the module for `networking.fooOverUDP`, doesn't: add it to the host's `boot.kernelModules`.
+- **Kernel modules.** Most networking modules load when they're first used. `fou`, the module for `networking.fooOverUDP`, doesn't: add it to the host's `boot.kernelModules`. A module that isn't part of the kernel, such as AmneziaWG's, comes in a package: add the package to the host's `boot.extraModulePackages`, such as `config.boot.kernelPackages.amneziawg`. Evaluation warns about the packages the host lacks.
 - **Programs.** To run the namespace's tools, such as `nft` or `wg`, from an attached service or `ip netns exec`, add them to the host's `environment.systemPackages`. Evaluation warns about the ones the host lacks.
 - **Users.** A networking service that runs as its own user, such as dhcpcd, needs that user and group declared on the host.
