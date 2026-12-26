@@ -34,7 +34,7 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | A veth with both ends in one namespace | Create the pair with `ip link add` in `localCommands`. |
 | A host with `services.nscd.enableNsncd = false` | Attached services look up names through the host's name service cache, so the lookups leave the namespace. Keep NixOS's default, nsncd, which gives each namespace its own cache. |
 | podman, `virtualisation.oci-containers`, QEMU taps | The module has no options for them yet. Joining the namespace by hand, through `/run/netns/<name>`, is untested. |
-| A namespace created outside NixOS | The module always creates and deletes its own namespaces. |
+| A namespace created outside NixOS | The module always creates and deletes its own namespaces. This includes a namespace that WireGuard's `socketNamespace` or `interfaceNamespace` names in `config`: declare it with `networking.namespaces.<name>`, or use `"init"` for the namespace itself. |
 | `networking.bridges` with members | Bridges without members work, but bridges with members are untested. Two bridges with the same name, one on the host and one in a namespace, can remove each other's members when either is reloaded. |
 | A host with `networking.useNetworkd` or `networking.networkmanager` | This is untested, although the namespace's networking doesn't depend on the host's. |
 

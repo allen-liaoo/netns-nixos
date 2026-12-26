@@ -76,6 +76,28 @@ in
       udevSettings = i: i.macAddress != null || i.mtu != null || i.wakeOnLan.enable;
       hostIfs = hostConfig.networking.interfaces;
       gaps = harvest.hostGapsOf hostConfig ns;
+      # Each WireGuard interface's namespace options, with the namespace each
+      # names (null for none).
+      wireguardNamespaceRefs = lib.concatLists (
+        lib.mapAttrsToList (
+          i: w:
+          map
+            (option: {
+              interface = i;
+              inherit option;
+              target = w.${option};
+            })
+            [
+              "socketNamespace"
+              "interfaceNamespace"
+            ]
+        ) c.wireguard.interfaces
+      );
+      # Those that name a network namespace the module doesn't declare. "init"
+      # already means this namespace (rootNamespaceIs in base.nix).
+      undeclaredNamespaceRefs = lib.filter (
+        r: r.target != null && !(hostConfig.networking.namespaces ? ${r.target})
+      ) wireguardNamespaceRefs;
     in
     map (
       i:
@@ -116,6 +138,12 @@ in
     ++ map (
       p: "The namespace's networking needs the kernel module package ${p}, which the host's boot.extraModulePackages doesn't have. Every namespace runs on the host's kernel, so without the package its modules don't exist, and the interfaces that need them can't be created. Add config.boot.kernelPackages.${p} to the host's boot.extraModulePackages."
     ) gaps.kernelModulePackages
+    # A namespace created by a harvested unit (ip netns add in preSetup) is
+    # mounted on /run/netns/<name> only in the unit's own mount namespace,
+    # which BindPaths= gives it.
+    ++ map (
+      r: "networking.wireguard.interfaces.${r.interface}.${r.option} names the network namespace \"${r.target}\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.${r.target}, or use \"init\" for this namespace."
+    ) undeclaredNamespaceRefs
     ++ map (
       l: "systemd.network.links.${l} is applied by udev, which never sees interfaces inside a namespace."
     ) (harvest.userNetworkEntries ns.eval "links")

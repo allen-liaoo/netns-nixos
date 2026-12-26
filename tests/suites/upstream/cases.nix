@@ -328,7 +328,9 @@ in
           a.host-tools
         ];
       };
-      wireguard-namespaces-linux-latest = h.untriaged;
+      wireguard-namespaces-linux-latest = h.unsupported {
+        adjust = [ a.host-users ];
+      };
       wireguard-networkd-linux-latest = wireguardNetworkd;
       wireguard-wg-quick-linux-latest = wgQuick;
       wireguard-wg-quick-nftables-linux-latest = wgQuick;

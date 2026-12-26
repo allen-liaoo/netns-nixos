@@ -390,6 +390,40 @@ in
       };
   }
 
+  # wgu: WireGuard interfaces with their sockets in another namespace: one the
+  # module declares (wgs, for wgu1), and one it doesn't (elsewhere, for wgu2).
+  {
+    module.networking.namespaces = {
+      wgs = { };
+      wgu.config.networking.wireguard.interfaces = {
+        wgu1 = {
+          socketNamespace = "wgs";
+          interfaceNamespace = "init";
+          privateKeyFile = "/run/keys/wgu1";
+        };
+        wgu2 = {
+          socketNamespace = "elsewhere";
+          interfaceNamespace = "init";
+          privateKeyFile = "/run/keys/wgu2";
+        };
+      };
+    };
+
+    tests =
+      { cfg, ... }:
+      {
+        # A namespace that the interface's unit would create itself (ip netns
+        # add in preSetup) is mounted only in the unit's own mount namespace,
+        # so only the declared namespace can hold the socket.
+        testWireGuardUndeclaredNamespaceIsUnsupported = {
+          expr = lib.filter (lib.hasInfix "networking.namespaces doesn't declare") cfg.networking.namespaces.wgu.unsupported;
+          expected = [
+            "networking.namespaces.wgu.config: networking.wireguard.interfaces.wgu2.socketNamespace names the network namespace \"elsewhere\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.elsewhere, or use \"init\" for this namespace."
+          ];
+        };
+      };
+  }
+
   # wg: a WireGuard interface in its config (wg1), and a host WireGuard
   # interface moved in with interfaceNamespace (wg2), each with an address.
   {

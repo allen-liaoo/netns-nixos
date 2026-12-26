@@ -2950,9 +2950,11 @@
       "upstreamAttr": "wireguard.wireguard-generated-linux-latest"
     },
     "upstream/wireguard.wireguard-namespaces-linux-latest": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.wireguard.wireguard-namespaces-linux-latest",
-      "expectation": "untriaged",
+      "expectation": "unsupported",
       "files": [
         "nixos/tests/wireguard/namespaces.nix"
       ],
@@ -2970,6 +2972,10 @@
           "networking.wireguard.interfaces.<name>.socketNamespace"
         ]
       },
+      "reasons": [
+        "networking.namespaces.sut.config: networking.wireguard.interfaces.wg0.socketNamespace names the network namespace \"foo\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.foo, or use \"init\" for this namespace.",
+        "networking.namespaces.sut.config: networking.wireguard.interfaces.wg0.interfaceNamespace names the network namespace \"bar\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.bar, or use \"init\" for this namespace."
+      ],
       "repo": "nixpkgs",
       "type": "upstream",
       "upstreamAttr": "wireguard.wireguard-namespaces-linux-latest"
