@@ -9306,7 +9306,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "91307bbf0fa7fb590750950a97322d075e5697c3",
+    "netns-nixos": "dc6e0e9dc8c153c1552a1a8c639a73fcf1bb0453",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
