@@ -126,6 +126,88 @@
       };
   }
 
+  # dev: a moved NIC (eth5) and a veth end (ve-dev), with attached services
+  # that depend on their devices (supplicant), on a host-only interface's
+  # device (hostdev), and on no device (plain).
+  {
+    module =
+      let
+        device = i: "sys-subsystem-net-devices-${i}.device";
+      in
+      {
+        networking.namespaces.dev.interfaces = [ "eth5" ];
+        networking.veths.dev = {
+          dev.interface = "ve-dev";
+          _host.interface = "ve-dev-host";
+        };
+        systemd.services.supplicant = {
+          script = "sleep infinity";
+          networkNamespace = "dev";
+          requires = [ (device "eth5") ];
+          after = [ (device "eth5") ];
+          # systemd escapes "-" in a device unit's name, as upstream's units do.
+          bindsTo = [ (device "ve\\x2ddev") ];
+        };
+        systemd.services.hostdev = {
+          script = "sleep infinity";
+          networkNamespace = "dev";
+          requires = [ (device "eth0") ];
+        };
+        systemd.services.plain = {
+          script = "sleep infinity";
+          networkNamespace = "dev";
+        };
+      };
+
+    tests =
+      { cfg, ... }:
+      {
+        # An attached service runs in the namespace, where eth5 and ve-dev are
+        # created or moved in by their units. Root's device units for them never
+        # appear, so a dependency on them would wait for the device timeout and
+        # fail. The rest of each directive (the namespace's own ordering) stays.
+        testOwnedDevicesBecomeCreatorUnits =
+          let
+            unit = cfg.systemd.services.supplicant;
+          in
+          {
+            expr = {
+              requires = h.directive unit "Requires";
+              bindsTo = h.directive unit "BindsTo";
+              after = h.directive unit "After";
+            };
+            expected = {
+              requires = [ "netns-dev-move-eth5.service" ];
+              bindsTo = lib.sort lib.lessThan [
+                "netns-dev-firewall.target"
+                "netns@dev.service"
+                "veth-dev.service"
+              ];
+              after = lib.sort lib.lessThan [
+                "netns-dev-firewall.target"
+                "netns-dev-move-eth5.service"
+                "netns-dev-online.target"
+                "netns@dev.service"
+              ];
+            };
+          };
+
+        # eth0 isn't the namespace's, so its device unit keeps its host
+        # meaning, as other host names in an attached service do.
+        testHostDeviceKeepsItsName = {
+          expr = h.directive cfg.systemd.services.hostdev "Requires";
+          expected = [ "sys-subsystem-net-devices-eth0.device" ];
+        };
+
+        # A service that names no device of the namespace gets no unitConfig
+        # keys from the translation, so its unit file doesn't change.
+        testServiceWithoutDevicesIsUnchanged = {
+          expr = h.directive cfg.systemd.services.plain "Requires";
+          expected = [ ];
+        };
+      };
+  }
+
   # Bad host: services attached to a namespace that isn't declared (nope) or
   # is disabled (off).
   {

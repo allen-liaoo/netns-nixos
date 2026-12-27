@@ -51,6 +51,23 @@ rec {
     "Slice"
   ];
 
+  # NixOS's list options that name units, each with the unitConfig key NixOS
+  # writes it into (unitConfig in nixos/lib/systemd-lib.nix), as
+  # { "<option>" = "<directive>"; }.
+  dependencyOptionDirectives = {
+    requires = "Requires";
+    wants = "Wants";
+    upholds = "Upholds";
+    after = "After";
+    before = "Before";
+    bindsTo = "BindsTo";
+    partOf = "PartOf";
+    conflicts = "Conflicts";
+    requisite = "Requisite";
+    onFailure = "OnFailure";
+    onSuccess = "OnSuccess";
+  };
+
   # Input: a unit section (unitConfig or serviceConfig) and a directive name.
   # Output: the unit names the directive holds, as a list.
   directiveUnits = section: key: lib.concatMap asList (lib.toList (section.${key} or [ ]));
