@@ -87,6 +87,9 @@ in
     #   reason: why that can't work in a namespace. Shown to users like the
     #     module's warnings, so it says what doesn't work, not what the test
     #     does.
+    #   warnings: every message the case is reported unsupported with,
+    #     exactly, if any (as h.unsupported's). Evaluation fails if it gets
+    #     any other, or no longer gets a listed one.
     # Keep these rare: if the configuration can show the problem, a warning
     # in the module is better, because users get it too. Review them on
     # every nixpkgs bump.
@@ -95,10 +98,16 @@ in
         adjust ? [ ],
         checks,
         reason,
+        warnings ? [ ],
       }:
       entry {
         expectation = "known-issue";
-        inherit adjust checks reason;
+        inherit
+          adjust
+          checks
+          reason
+          warnings
+          ;
       };
 
     # Not worked through yet (the fix ladder in ../../../../docs/internals.md),

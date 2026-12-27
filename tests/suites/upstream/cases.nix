@@ -27,8 +27,9 @@
 #                                              configuration with exactly
 #                                              these assertions, so the test
 #                                              can't be evaluated
-#   h.knownIssue { adjust?, checks, reason }   known-issue: the test fails, for
-#                                              a reason the module can't see
+#   h.knownIssue { adjust?, checks, reason,    known-issue: the test fails, for
+#     warnings? }                              a reason the module can't see;
+#                                              warnings are any it gets anyway
 #   h.untriaged                                not worked through yet, so not
 #                                              run; covers every case below it
 #
@@ -39,10 +40,10 @@
 # harvested and attached services.
 #
 # Evaluation fails if an expectation doesn't hold (h.works for a case the
-# module warns about, an h.unsupported case whose warnings differ from the
-# ones it lists, or an h.rejected case whose failed assertions differ from
-# the ones it lists), or
-# if the entries here and the catalog's cases differ. Any other case that
+# module warns about, an h.unsupported or h.knownIssue case whose warnings
+# differ from the ones it lists, or an h.rejected case whose failed
+# assertions differ from the ones it lists), or if the entries here and the
+# catalog's cases differ. Any other case that
 # fails an assertion can't be built, so its run errors unexpectedly.
 { h }:
 let
@@ -246,6 +247,7 @@ in
     link = h.knownIssue {
       checks = "A .link file sets the MTU of an interface the test script creates (foo).";
       reason = "udev never applies .link files to interfaces created inside a namespace.";
+      warnings = [ (sut (m.unsupported.systemdNetworkLink { link = "50-foo"; })) ];
     };
     loopback = h.works { };
     macvlan = h.works { adjust = [ a.host-users ]; };

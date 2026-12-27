@@ -100,7 +100,15 @@ let
           ) e.warnings
         )
     else
-      warnings ++ [ e.reason ];
+      let
+        unlisted = lib.subtractLists e.warnings warnings;
+        stale = lib.subtractLists warnings e.warnings;
+      in
+      lib.throwIf (unlisted != [ ] || stale != [ ]) (
+        "cases.nix: ${id}'s h.knownIssue doesn't list exactly the warnings it gets."
+        + lib.optionalString (unlisted != [ ]) " Add: ${list unlisted}"
+        + lib.optionalString (stale != [ ]) " Remove these, which it no longer gets: ${list stale}"
+      ) (e.warnings ++ [ e.reason ]);
 
   # Nests a set keyed by id by the cases' attribute paths.
   nest =
