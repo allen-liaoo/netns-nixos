@@ -22,10 +22,19 @@ WORKFLOWS = ("netns", "netns-extras", "upstream")
 # The expectations (catalog.schema.json) of a case expected to work.
 WORKING = ("works", "works-anyway")
 
-# A case's result is its expectation against what its test did:
-# "expected (pass)", "unexpected (errors)", ... or "untriaged". The summary
-# counts them by what the test did, in this order.
-OUTCOMES = ("pass", "fail", "errors", "didn't run", "untriaged")
+# What a case's test did, in the order the summary lists them.
+OUTCOMES = ("pass", "fail", "errors", "didn't run")
+
+# What each expectation says its case's test does, in the order the summary
+# lists the expectations.
+EXPECTED_OUTCOME = {
+    "works": "pass",
+    "works-anyway": "pass",
+    "unsupported": "fail",
+    "known-issue": "fail",
+    "rejected": "errors",
+    "untriaged": "didn't run",
+}
 
 # What the options' coverage can be, in the order the summary lists them.
 SUPPORTED = "✅ supported"
@@ -54,22 +63,19 @@ def expected_to_work(case):
     return case["expectation"] in WORKING
 
 
+def outcome(case):
+    """What the case's test did, one of OUTCOMES. A case with no outcome, or
+    a skipped one, didn't run."""
+    return {"passed": "pass", "failed": "fail", "error": "errors"}.get(case.get("outcome"), "didn't run")
+
+
 def result(case):
-    """The case's result, one of RESULTS."""
+    """The case's result: "untriaged", or whether what its test did is what
+    its expectation says, with what it did, as in "expected (pass)"."""
     if case["expectation"] == "untriaged":
         return "untriaged"
-    outcome = case.get("outcome")
-    if outcome in (None, "skipped"):
-        return "unexpected (didn't run)"
-    # A rejected case's test is expected to error: it can't be evaluated.
-    rejected = case["expectation"] == "rejected"
-    if outcome == "error":
-        return "{} (errors)".format("expected" if rejected else "unexpected")
-    passed = outcome == "passed"
-    return "{} ({})".format(
-        "expected" if passed == expected_to_work(case) and not rejected else "unexpected",
-        "pass" if passed else "fail",
-    )
+    did = outcome(case)
+    return "{} ({})".format("expected" if did == EXPECTED_OUTCOME[case["expectation"]] else "unexpected", did)
 
 
 def section(case):
@@ -262,23 +268,26 @@ def main(path):
     w("")
     w("### By case")
     w("")
-    results = Counter(result(c) for c in cases.values())
+    w(
+        "Each case has an expectation, which says what its test should do. A case's result is "
+        "*expected* when its test did what the expectation says, and *unexpected* (❗) when it "
+        "didn't. The table counts the cases by their expectation and by what their test did. In "
+        "each row, the count in bold is the expected one. [Testing](index.md#expectations) "
+        "explains each expectation and each result."
+    )
+    w("")
+    counts = Counter((c["expectation"], outcome(c)) for c in cases.values())
 
-    def count(row, outcome):
-        if outcome == "untriaged":
-            # Untriaged cases aren't run, as expected.
-            key = "untriaged" if row == "expected" else None
-        elif row == "expected" and outcome == "didn't run":
-            # A case that's run is never expected not to run.
-            key = None
-        else:
-            key = "{} ({})".format(row, outcome)
-        return "-" if key is None else str(results.get(key, 0))
+    def count(expectation, did):
+        n = counts.get((expectation, did), 0)
+        if did == EXPECTED_OUTCOME[expectation]:
+            return "**{}**".format(n)
+        return "❗ {}".format(n) if n else "0"
 
     w("| Expectation ↓ / Result → | " + " | ".join(OUTCOMES) + " |")
     w("|---|" + "---|" * len(OUTCOMES))
-    for row, label in (("expected", "expected"), ("unexpected", "❗ unexpected")):
-        w("| {} | ".format(label) + " | ".join(count(row, o) for o in OUTCOMES) + " |")
+    for expectation in EXPECTED_OUTCOME:
+        w("| {} | ".format(expectation) + " | ".join(count(expectation, did) for did in OUTCOMES) + " |")
     w("")
     for label, ids in (
         ("Unexpected", [i for i, c in cases.items() if result(c).startswith("unexpected")]),
