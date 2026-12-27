@@ -99,7 +99,7 @@ in
         )
         ++ map (m: {
           assertion = false;
-          message = "networking.namespaces.${n}.config: ${m}";
+          message = limitations.inNamespace n m;
         }) (limitations.rejectedOf ns)
         ++ map (u: {
           assertion = false;
@@ -123,7 +123,7 @@ in
           + lib.concatMapStringsSep ", " (u: "${u}.service") (dropped ns)
           + ". Run them on the host with systemd.services.<name>.networkNamespace = \"${n}\", or add them to networking.namespaces.<n>.extraHarvest."
         )
-        ++ map (m: "networking.namespaces.${n}.config: ${m}") (limitations.advisoriesOf config ns)
+        ++ map (limitations.inNamespace n) (limitations.advisoriesOf config ns)
         ++ map (
           i:
           let

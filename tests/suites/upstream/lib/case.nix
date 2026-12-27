@@ -18,6 +18,15 @@ in
     # The adjustments (../adjustments.nix), by name.
     adjust = adjustments;
 
+    # The module's messages about configuration that can't work in a
+    # namespace, and inNamespace, which prefixes one as the host gets it
+    # (../../../../modules/netns/lib/limitations.nix): what h.rejected's
+    # assertions and ignoreWarnings' warnings are written with.
+    inherit (import ../../../../modules/netns/lib/limitations.nix { inherit lib; })
+      messages
+      inNamespace
+      ;
+
     # Expected to work: the test passes. With `ignoreWarnings`, the
     # expectation is "works-anyway": the module gives warnings, but about
     # configuration the test doesn't check. As { checks; warnings; why; }:

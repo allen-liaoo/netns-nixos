@@ -423,7 +423,13 @@ in
         testWireGuardUndeclaredNamespaceIsUnsupported = {
           expr = lib.filter (lib.hasInfix "networking.namespaces doesn't declare") cfg.networking.namespaces.wgu.unsupported;
           expected = [
-            "networking.namespaces.wgu.config: networking.wireguard.interfaces.wgu2.socketNamespace names the network namespace \"elsewhere\", which networking.namespaces doesn't declare. The module supports only the namespaces it creates. One that the interface's unit creates itself, such as with ip netns add in preSetup, exists only inside the unit, where nothing else can reach it. Declare it with networking.namespaces.elsewhere, or use \"init\" for this namespace."
+            (h.inNamespace "wgu" (
+              h.messages.unsupported.wireguardUndeclaredNamespace {
+                interface = "wgu2";
+                option = "socketNamespace";
+                namespace = "elsewhere";
+              }
+            ))
           ];
         };
 
@@ -452,7 +458,14 @@ in
         testWireGuardElsewhereIsUnsupported = {
           expr = lib.filter (lib.hasInfix "ends up in the network namespace") cfg.networking.namespaces.wgu.unsupported;
           expected = [
-            "networking.namespaces.wgu.config: networking.wireguard.interfaces.wgu3 ends up in the network namespace \"wgs\" (its socketNamespace), not in this one. The module tracks the interface as this namespace's, so wgs's units can't follow it, and this namespace's units can't reach it. Declare the interface in networking.namespaces.wgs.config instead; its socketNamespace can name this namespace, \"wgu\", to keep its UDP socket here."
+            (h.inNamespace "wgu" (
+              h.messages.unsupported.wireguardInterfaceElsewhere {
+                interface = "wgu3";
+                option = "socketNamespace";
+                namespace = "wgs";
+                thisNamespace = "wgu";
+              }
+            ))
           ];
         };
       };

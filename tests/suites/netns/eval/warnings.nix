@@ -1,6 +1,7 @@
 # Warnings for configuration with no effect, or a surprising one.
 { lib, h }:
 let
+  m = h.messages;
   # The namespaces whose config got a warning starting with `prefix`, among
   # host `cfg`'s warnings.
   warnedNamespaces =
@@ -55,9 +56,9 @@ in
         testMissingHostUsersAndGroupsAreUnsupported = {
           expr = lib.filter (lib.hasInfix "which the host doesn't define") cfg.networking.namespaces.req.unsupported;
           expected = [
-            "networking.namespaces.req.config: A service of this namespace runs as user netns-req, which the host doesn't define. Declare users.users.netns-req in the host's configuration."
-            "networking.namespaces.req.config: A service of this namespace runs with group netns-req, which the host doesn't define. Declare users.groups.netns-req in the host's configuration."
-            "networking.namespaces.req.config: A service of this namespace runs with group netns-req-extra, which the host doesn't define. Declare users.groups.netns-req-extra in the host's configuration."
+            (h.inNamespace "req" (m.unsupported.missingHostUser { user = "netns-req"; }))
+            (h.inNamespace "req" (m.unsupported.missingHostGroup { group = "netns-req"; }))
+            (h.inNamespace "req" (m.unsupported.missingHostGroup { group = "netns-req-extra"; }))
           ];
         };
 
@@ -67,10 +68,17 @@ in
         testHostKernelModulesAndToolsWarn = {
           expr = {
             kernelModules = lib.elem "req" (
-              warnedNamespaces cfg "Uses kernel modules the host doesn't load at boot: fou, wireguard."
+              warnedNamespaces cfg (
+                m.advisory.kernelModulesNotLoadedAtBoot {
+                  modules = [
+                    "fou"
+                    "wireguard"
+                  ];
+                }
+              )
             );
             tools = lib.elem "req" (
-              warnedNamespaces cfg "Its networking comes with tools the host doesn't have: wireguard-tools."
+              warnedNamespaces cfg (m.advisory.missingHostTools { tools = [ "wireguard-tools" ]; })
             );
           };
           expected = {
@@ -112,7 +120,7 @@ in
         testMissingKernelModulePackageIsUnsupported = {
           expr = lib.filter (lib.hasInfix "kernel module package") cfg.networking.namespaces.awg.unsupported;
           expected = [
-            "networking.namespaces.awg.config: The namespace's networking needs the kernel module package amneziawg, which the host's boot.extraModulePackages doesn't have. Every namespace runs on the host's kernel, so without the package its modules don't exist, and the interfaces that need them can't be created. Add config.boot.kernelPackages.amneziawg to the host's boot.extraModulePackages."
+            (h.inNamespace "awg" (m.unsupported.missingHostKernelModulePackage { package = "amneziawg"; }))
           ];
         };
       };
@@ -217,12 +225,15 @@ in
             )
           );
           expected = lib.sort lib.lessThan [
-            "networking.interfaces.ve-ign: macAddress, mtu and wakeOnLan are applied by udev .link files, which never apply to interfaces created inside a namespace."
-            "networking.hostName is ignored: a network namespace shares the host's hostname (\"nixos\")."
-            "networking.proxy sets environment variables for login sessions (environment.sessionVariables), which are the host's. Set networking.proxy on the host, or the variables in the services that need them."
-            "networking.hosts or networking.extraHosts adds entries to /etc/hosts, which the namespace's services don't read: /etc isn't per network namespace, so they read the host's /etc/hosts. Set the entries in the host's networking.hosts or networking.extraHosts."
-            "networking.sits.s9: nope0 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.nope0.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
-            "systemd.network.netdevs.50-d0 is read by systemd-networkd, which doesn't run in a namespace."
+            (m.unsupported.udevSettingsOnCreatedInterface { interface = "ve-ign"; })
+            (m.unsupported.hostNameIgnored { hostName = "nixos"; })
+            m.unsupported.proxyEnvVars
+            m.unsupported.etcHostsEntries
+            (m.unsupported.interfaceNotInNamespace {
+              options = [ "networking.sits.s9" ];
+              interface = "nope0";
+            })
+            (m.unsupported.systemdNetworkNetdevOrNetwork { entry = "netdevs.50-d0"; })
           ];
         };
       };
@@ -267,7 +278,7 @@ in
         testNetworkdInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "useNetworkd") (h.failedWith "networking.namespaces.nd." bad);
           expected = [
-            "networking.namespaces.nd.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd."
+            (h.inNamespace "nd" m.rejected.useNetworkd)
           ];
         };
 
@@ -277,7 +288,7 @@ in
         testWireguardNetworkdInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "wireguard.useNetworkd") (h.failedWith "networking.namespaces.wgn." bad);
           expected = [
-            "networking.namespaces.wgn.config: networking.wireguard.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's WireGuard interfaces would be created. Set networking.wireguard.useNetworkd to false in the namespace's config."
+            (h.inNamespace "wgn" m.rejected.wireguardUseNetworkd)
           ];
         };
 
@@ -294,7 +305,7 @@ in
         testFirewalldInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "firewalld") (h.failedWith "networking.namespaces.fwd." bad);
           expected = [
-            "networking.namespaces.fwd.config: networking.firewall.backend is \"firewalld\", but firewalld can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name, configured in the host's /etc/firewalld. The namespace would have no firewall. Set networking.firewall.backend to \"nftables\" or \"iptables\"."
+            (h.inNamespace "fwd" m.rejected.firewalldBackend)
           ];
         };
 
@@ -303,7 +314,7 @@ in
         testVswitchesInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "networking.vswitches") (h.failedWith "networking.namespaces.ovs." bad);
           expected = [
-            "networking.namespaces.ovs.config: networking.vswitches needs Open vSwitch, but Open vSwitch can't run in a namespace: its daemon is a single system-wide one. Run Open vSwitch on the host, and move its ports into the namespace with networking.namespaces.<name>.interfaces."
+            (h.inNamespace "ovs" m.rejected.vswitches)
           ];
         };
         # mstpd isn't harvested, so the bridge's unit would bind to the
@@ -311,7 +322,7 @@ in
         testRstpInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "rstp") (h.failedWith "networking.namespaces.stp." bad);
           expected = [
-            "networking.namespaces.stp.config: networking.bridges.br0.rstp is true, but RSTP needs mstpd, which can't run in a namespace: it's a single system-wide daemon with no notion of namespaces. br0 would be tied to the host's mstpd, or fail to come up without one. Set networking.bridges.br0.rstp to false in the namespace's config."
+            (h.inNamespace "stp" (m.rejected.bridgeRstp { bridge = "br0"; }))
           ];
         };
 
@@ -320,7 +331,7 @@ in
         testNetworkManagerInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "networking.networkmanager") (h.failedWith "networking.namespaces.nm." bad);
           expected = [
-            "networking.namespaces.nm.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager."
+            (h.inNamespace "nm" m.rejected.networkmanagerEnabled)
           ];
         };
 
@@ -329,7 +340,7 @@ in
         testIfstateInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "networking.ifstate.enable is true") (h.failedWith "networking.namespaces.ifs." bad);
           expected = [
-            "networking.namespaces.ifs.config: networking.ifstate.enable is true, but IfState doesn't run in a namespace: the module doesn't move its service into the namespace. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config."
+            (h.inNamespace "ifs" m.rejected.ifstateEnabled)
           ];
         };
 
@@ -338,7 +349,7 @@ in
         testWgQuickInNamespaceIsRejected = {
           expr = lib.filter (lib.hasInfix "networking.wg-quick") (h.failedWith "networking.namespaces.wgq." bad);
           expected = [
-            "networking.namespaces.wgq.config: networking.wg-quick.interfaces is set, but wg-quick doesn't run in a namespace: the module doesn't move its services into the namespace, and its dns option would change the host's resolv.conf. None of these WireGuard interfaces would be created. Use networking.wireguard.interfaces in the namespace's config instead."
+            (h.inNamespace "wgq" m.rejected.wgQuickInterfaces)
           ];
         };
 
@@ -349,8 +360,8 @@ in
             lib.filter (lib.hasInfix "networking.wireless") (h.failedWith "networking.namespaces.wpa." bad)
             ++ lib.filter (lib.hasInfix "networking.wireless") (h.failedWith "networking.namespaces.iwd." bad);
           expected = [
-            "networking.namespaces.wpa.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
-            "networking.namespaces.iwd.config: networking.wireless.iwd.enable is true, but iwd can't run in a namespace: it's controlled only over D-Bus, where its name allows a single instance. No wireless interface in the namespace would connect. Keep networking.wireless.iwd in the host's configuration."
+            (h.inNamespace "wpa" m.rejected.wirelessEnabled)
+            (h.inNamespace "iwd" m.rejected.iwdEnabled)
           ];
         };
       };

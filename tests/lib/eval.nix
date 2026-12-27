@@ -38,6 +38,10 @@ let
   # Helpers the groups share.
   h = rec {
     inherit pkgs;
+    # The module's messages about configuration that can't work in a
+    # namespace, and inNamespace, which prefixes one as the host gets it
+    # (modules/netns/lib/limitations.nix).
+    inherit (import ../../modules/netns/lib/limitations.nix { inherit lib; }) messages inNamespace;
     failedAssertions = cfg: map (a: a.message) (lib.filter (a: !a.assertion) cfg.assertions);
     # The failed assertions starting with `prefix`, sorted.
     failedWith =

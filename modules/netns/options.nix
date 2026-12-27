@@ -123,7 +123,7 @@ let
           internal = true;
           # Each reason starts with the namespace's config, which the option
           # paths in it are relative to, as in the warnings it becomes.
-          default = map (r: "networking.namespaces.${name}.config: ${r}") (limitations.unsupportedOf hostConfig name config);
+          default = map (limitations.inNamespace name) (limitations.unsupportedOf hostConfig name config);
           description = "Messages saying which parts of `config` can't work in a namespace, and why. Each becomes a warning.";
         };
         harvested = mkOption {
