@@ -51,7 +51,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 80
+          "seconds": 57
         }
       ],
       "expectation": "works",
@@ -2331,7 +2331,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 64
+          "seconds": 61
         }
       ],
       "expectation": "works",
@@ -2347,7 +2347,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 52
+          "seconds": 50
         }
       ],
       "expectation": "works",
@@ -2411,7 +2411,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 62
+          "seconds": 68
         }
       ],
       "expectation": "works",
@@ -2427,7 +2427,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 79
+          "seconds": 85
         }
       ],
       "expectation": "works",
@@ -2443,7 +2443,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 38
+          "seconds": 40
         }
       ],
       "expectation": "works",
@@ -2475,7 +2475,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 135
+          "seconds": 142
         }
       ],
       "expectation": "works",
@@ -2491,7 +2491,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 51
+          "seconds": 52
         }
       ],
       "expectation": "works",
@@ -2507,7 +2507,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 66
+          "seconds": 73
         }
       ],
       "expectation": "works",
@@ -2522,12 +2522,8 @@
     "vm/netns-wireguard": {
       "attempts": [
         {
-          "outcome": "failed",
-          "seconds": 67
-        },
-        {
           "outcome": "passed",
-          "seconds": 46
+          "seconds": 68
         }
       ],
       "expectation": "works",
@@ -9298,9 +9294,9 @@
       }
     },
     "netns": {
-      "finished": "2026-12-27T01:01:43Z",
+      "finished": "2026-12-27T05:50:40Z",
       "revisions": {
-        "netns-nixos": "cbc9302b20e126c4955cf50054b891f44350528b",
+        "netns-nixos": "be8077e9420449b089acaf798bee302a47619cb1",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
