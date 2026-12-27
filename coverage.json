@@ -73,7 +73,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 17
+          "seconds": 18
         }
       ],
       "expectation": "works",
@@ -2274,7 +2274,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 140
+          "seconds": 110
         }
       ],
       "expectation": "works",
@@ -2294,7 +2294,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 128
+          "seconds": 103
         }
       ],
       "expectation": "works",
@@ -2314,7 +2314,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 89
+          "seconds": 75
         }
       ],
       "expectation": "works",
@@ -2363,7 +2363,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 148
+          "seconds": 113
         }
       ],
       "expectation": "works",
@@ -2379,7 +2379,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 185
+          "seconds": 146
         }
       ],
       "expectation": "works",
@@ -2395,7 +2395,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 108
+          "seconds": 84
         }
       ],
       "expectation": "works",
@@ -9282,14 +9282,14 @@
     }
   },
   "revisions": {
-    "netns-nixos": "be8077e9420449b089acaf798bee302a47619cb1",
+    "netns-nixos": "84651b0c3791c4c885d787564d259753aff68087",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
     "examples": {
-      "finished": "2026-12-27T05:47:58Z",
+      "finished": "2026-12-27T11:37:20Z",
       "revisions": {
-        "netns-nixos": "be8077e9420449b089acaf798bee302a47619cb1",
+        "netns-nixos": "84651b0c3791c4c885d787564d259753aff68087",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
@@ -9301,9 +9301,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-27T05:48:46Z",
+      "finished": "2026-12-27T11:37:48Z",
       "revisions": {
-        "netns-nixos": "be8077e9420449b089acaf798bee302a47619cb1",
+        "netns-nixos": "84651b0c3791c4c885d787564d259753aff68087",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
