@@ -21,7 +21,8 @@ in
     # The module's messages about configuration that can't work in a
     # namespace, and inNamespace, which prefixes one as the host gets it
     # (../../../../modules/netns/lib/limitations.nix): what h.rejected's
-    # assertions and ignoreWarnings' warnings are written with.
+    # assertions, h.unsupported's warnings and ignoreWarnings' warnings are
+    # written with.
     inherit (import ../../../../modules/netns/lib/limitations.nix { inherit lib; })
       messages
       inNamespace
@@ -48,15 +49,20 @@ in
       };
 
     # Expected not to work, because the module (or the harness's limits)
-    # reports the configuration unsupported: the test fails. Evaluation fails
-    # once nothing does.
+    # reports the configuration unsupported: the test fails.
+    #   warnings: every message the case is reported unsupported with,
+    #     exactly: the module's warnings, and the harness's limits.
+    #     Evaluation fails if it gets any other, or no longer gets a listed
+    #     one.
     unsupported =
       {
         adjust ? [ ],
+        warnings,
       }:
+      assert lib.assertMsg (warnings != [ ]) "h.unsupported needs the warnings the case gets.";
       entry {
         expectation = "unsupported";
-        inherit adjust;
+        inherit adjust warnings;
       };
 
     # Expected not to work, because the module refuses the configuration with
