@@ -73,7 +73,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 21
+          "seconds": 19
         }
       ],
       "expectation": "works",
@@ -1279,8 +1279,8 @@
       "ignoreWarnings": {
         "checks": "A bridge over the router's two NICs: every machine pings every other through it.",
         "warnings": [
-          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace",
-          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace"
+          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.eth1.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)",
+          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.eth2.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
         ],
         "why": "The router's config still mentions eth1 and eth2 (to clear their addresses), left over from before upstream renamed its NICs to enp1s0 and enp2s0. No such interfaces exist, in a namespace or not. On a host, their setup units wait for them forever; in a namespace, they fail. Either way they're unused, and the bridge is built over enp1s0 and enp2s0."
       },
@@ -2274,7 +2274,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 105
+          "seconds": 111
         }
       ],
       "expectation": "works",
@@ -2294,7 +2294,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 97
+          "seconds": 95
         }
       ],
       "expectation": "works",
@@ -2314,7 +2314,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 75
+          "seconds": 73
         }
       ],
       "expectation": "works",
@@ -2363,7 +2363,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 97
+          "seconds": 117
         }
       ],
       "expectation": "works",
@@ -2379,7 +2379,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 126
+          "seconds": 136
         }
       ],
       "expectation": "works",
@@ -2395,7 +2395,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 72
+          "seconds": 77
         }
       ],
       "expectation": "works",
@@ -9286,14 +9286,14 @@
     }
   },
   "revisions": {
-    "netns-nixos": "b518c0928535d0dd3d224fc6edff914b12516f19",
+    "netns-nixos": "cbc9302b20e126c4955cf50054b891f44350528b",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
     "examples": {
-      "finished": "2026-12-27T00:19:46Z",
+      "finished": "2026-12-27T00:57:54Z",
       "revisions": {
-        "netns-nixos": "b518c0928535d0dd3d224fc6edff914b12516f19",
+        "netns-nixos": "cbc9302b20e126c4955cf50054b891f44350528b",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
@@ -9305,9 +9305,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-27T00:19:39Z",
+      "finished": "2026-12-27T00:58:23Z",
       "revisions": {
-        "netns-nixos": "b518c0928535d0dd3d224fc6edff914b12516f19",
+        "netns-nixos": "cbc9302b20e126c4955cf50054b891f44350528b",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
