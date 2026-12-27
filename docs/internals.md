@@ -131,6 +131,8 @@ The move unit is eth1's creator unit. On root, upstream binds the harvested `net
 
 On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root's dhcpcd doesn't take the interface before it's moved. Root's udev still handles the NIC up to the move, so `macAddress`, `mtu`, `wakeOnLan` and renaming `.link` files work if they're set **on the host** (`networking.interfaces.eth1.mtu`, `systemd.network.links`). The kernel keeps an interface's MAC and MTU across a move, but drops its addresses and routes. So the host's `networking.interfaces.eth1` warns if it has addresses, routes or DHCP, and the namespace's warns if it sets `macAddress`, `mtu` or `wakeOnLan` and the host doesn't.
 
+**Wi-Fi.** The kernel refuses to move a Wi-Fi netdev with `ip link set … netns` ("The interface netns is immutable"), because the netdev's Wi-Fi state belongs to its phy, the radio. The phy moves instead, with `iw phy <phy> set netns`, and takes every netdev on it. The move unit picks the command when it runs, because only a Wi-Fi interface has a `/sys/class/net/<if>/phy80211` link. Phy names (`phy0`, …) can change between boots, so the unit reads the name through that link. The move is synchronous: the netdev is in the namespace when `iw` returns. Going back, root's sysfs doesn't show the namespace's interfaces, so the unit asks from inside the namespace (`nsenter --net`): `iw dev <if> info` prints the phy's index (`wiphy <n>`), and `iw phy#<n> set netns 1` moves it to PID 1's namespace. For a NIC, `iw dev <if> info` fails, and the unit uses `ip` as before. When a namespace is deleted, the kernel returns its phys to root, as it does physical NICs. The daemon that connects the interface is the host's wpa_supplicant, attached to the namespace (see `networking.wireless` below). Its `Requires=` on the interface's device unit becomes the move unit (see Device units under Attached services).
+
 ## WireGuard's namespace options
 
 Upstream's `socketNamespace` names the network namespace a WireGuard interface is created in, where its UDP socket stays, and `interfaceNamespace` names the one it's moved to. Upstream doesn't order its units after either, so `wireguard.nix` does, for the namespaces the module declares:
@@ -406,7 +408,9 @@ In the nested evaluation these only build `environment.etc.hosts`, which isn't h
 
 #### `networking.wireless`, `networking.wireless.iwd`
 
-These need the Wi-Fi phy in the namespace (`iw phy <phy> set netns`), which isn't implemented (see Wi-Fi below). Their modules aren't on the harvest list either, and both rely on things that aren't harvested: udev rules for wpa_supplicant's interface discovery, and the system D-Bus for iwd. iwd owns `net.connman.iwd` on the one system bus, so at most one iwd can run, in root or in a namespace.
+In a namespace's `config`, these are refused. A Wi-Fi interface can be moved in (see Wi-Fi under Moved interfaces), and the host's own wpa_supplicant connects it as an attached service (`systemd.services.wpa_supplicant-<if>.networkNamespace`). The host's config file, user, D-Bus name and `/run/wpa_supplicant` already exist for that one instance, so nothing has to be moved per namespace. The host has to list the interface in `networking.wireless.interfaces`: auto-detection waits with `udevadm monitor` and restarts through a udev rule, and root's udev never sees the namespace's interfaces.
+
+Harvesting `wpa_supplicant.nix` instead would take code specific to it: a per-namespace `/etc/wpa_supplicant`, a rewrite of the `/run/wpa_supplicant` path it hard-codes in `RootDirectory=`, `BindPaths=` and its control socket, and handling for its single D-Bus name. iwd can't run in a namespace at all. It's controlled only over D-Bus, where `net.connman.iwd` allows one instance, its unit is packaged (`systemd.packages`) so it can't be renamed, and it relies on a `.link` file, which needs udev.
 
 #### Host: `services.nscd.enableNsncd = false`
 
@@ -415,10 +419,6 @@ The per-namespace resolver (`netns-<ns>-nsncd`) is only generated when `useNsncd
 #### Host: podman, `virtualisation.oci-containers`, QEMU taps
 
 Each has its own way to join a namespace: podman's `--network=ns:/run/netns/<ns>`, `extraOptions` for oci-containers, and for QEMU a tap declared with `networking.interfaces.<tap>.virtual` inside `config` plus a QEMU service with `networkNamespace`. These can mostly be done by hand already, but none of them has been tested, and there are no options for them.
-
-#### Wi-Fi in a namespace
-
-A wireless netdev can't be moved with `ip link set … netns`. The whole phy moves instead, with `iw phy <phy> set netns name <ns>`, and phy names (`phy0`, …) aren't stable across boots. A move unit for Wi-Fi would need to find the phy behind a netdev name (`/sys/class/net/<if>/phy80211/name`) at run time, then wait for the netdev to reappear inside the namespace. The daemons that use it are a separate problem (see `networking.wireless` above).
 
 #### MAC and MTU on veths
 

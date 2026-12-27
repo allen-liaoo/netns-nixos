@@ -1638,7 +1638,7 @@
       "reasons": [
         "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
         "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1677,7 +1677,7 @@
       "reasons": [
         "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
         "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -1718,7 +1718,7 @@
       "reasons": [
         "networking.namespaces.sut.config: networking.networkmanager.enable is true, but NetworkManager can't run in a namespace: it's a single system-wide daemon with a fixed D-Bus name. None of the namespace's interfaces would be configured. Configure them with NixOS's scripted networking options, such as networking.interfaces, in the namespace's config; the host can still use NetworkManager.",
         "networking.namespaces.sut.config: networking.useNetworkd is true, but systemd-networkd can't run in a namespace: it's a single system-wide daemon. None of the namespace's interfaces would be configured. Set networking.useNetworkd to false in the namespace's config; the host can still use systemd-networkd.",
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3126,7 +3126,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3155,7 +3155,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3178,7 +3178,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3205,7 +3205,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3232,7 +3232,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3259,7 +3259,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3286,7 +3286,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3313,7 +3313,7 @@
         ]
       },
       "reasons": [
-        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run in a namespace: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No wireless interface in the namespace would connect. Keep networking.wireless in the host's configuration."
+        "networking.namespaces.sut.config: networking.wireless.enable is true, but wpa_supplicant doesn't run from a namespace's config: it hard-codes paths under /run/wpa_supplicant and has a single D-Bus name. No Wi-Fi interface in the namespace would connect. Instead, move the interface in with networking.namespaces.<name>.interfaces, and in the host's configuration, list it in networking.wireless.interfaces and run its wpa_supplicant in the namespace with systemd.services.wpa_supplicant-<interface>.networkNamespace = \"<name>\"."
       ],
       "repo": "nixpkgs",
       "type": "upstream",
@@ -3738,6 +3738,29 @@
           "networking.vlans",
           "networking.vlans.<name>.id",
           "networking.vlans.<name>.interface"
+        ]
+      },
+      "repo": "netns-nixos",
+      "type": "vm"
+    },
+    "vm/netns-wifi": {
+      "attr": "checks.{system}.netns-wifi",
+      "expectation": "works",
+      "files": [
+        "tests/suites/netns/vm/wifi.nix"
+      ],
+      "options": {
+        "module": [
+          "networking.namespaces",
+          "networking.namespaces.<name>.config",
+          "networking.namespaces.<name>.interfaces",
+          "systemd.services.<name>.networkNamespace"
+        ],
+        "namespace": [
+          "networking.interfaces",
+          "networking.interfaces.<name>.ipv4.addresses",
+          "networking.interfaces.<name>.ipv4.addresses.*.address",
+          "networking.interfaces.<name>.ipv4.addresses.*.prefixLength"
         ]
       },
       "repo": "netns-nixos",

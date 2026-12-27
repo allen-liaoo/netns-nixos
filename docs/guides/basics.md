@@ -61,19 +61,30 @@ $ journalctl -u netns-app-nftables.service
 
 ## Interfaces
 
-A namespace starts with only a loopback interface. Every other interface in it comes from one of these.
+A namespace starts with only a loopback interface. You can add interfaces to it in these ways:
 
-**A veth pair** links two places, each of which is the host or a namespace. `networking.veths.<pair>` declares one, with an attribute for each end, named after where the end is: `_host` for the host, or the namespace's name. Here is an example of a veth pair between two namespaces:
+### Veth pairs
+
+A veth pair is two interfaces linked to each other: traffic sent into one end comes out of the other. Each end is on the host or in a namespace, so a pair links two of them. `networking.veths.<pair>` declares a pair, with two attributes, `networking.veths.<pair>.<end>`, for each end. `<end>` is either `_host` for an end on host, or a namespace's name. Each end's `config` configures its interface (the same settings as `networking.interfaces.<name>`).
+
+The pair below links the namespaces `app` and `db`. Both ends are named `ve-backend`, after the pair:
 
 ```nix
 networking.veths.backend = {
-  # ve-backend in namespace app, and ve-backend in namespace db
-  app.config.ipv4.addresses = [ { address = "10.251.0.1"; prefixLength = 30; } ];
-  db.config.ipv4.addresses = [ { address = "10.251.0.2"; prefixLength = 30; } ];
+  app.config = {
+    ipv4.addresses = [ { address = "10.251.0.1"; prefixLength = 30; } ];
+  };
+  db.config = {
+    ipv4.addresses = [ { address = "10.251.0.2"; prefixLength = 30; } ];
+  };
 };
 ```
 
-**A host interface**, such as a physical NIC, can move into the namespace. It moves in when the namespace starts, and back to the host when the namespace stops. The kernel keeps an interface's MAC address and MTU when it moves, so those are set on the host. Everything else is set in `config`:
+### Host interfaces
+
+A host interface, such as a physical NIC, can be moved into a namespace. `networking.namespaces.<name>.interfaces` lists the interfaces to move. Each one moves in when the namespace starts, and moves back to the host when the namespace stops.
+
+The kernel keeps an interface's MAC address and MTU when the interface moves, so those are set in the host's configuration. The kernel drops everything else, such as addresses and routes, so those are set in the namespace's `config`:
 
 ```nix
 networking.namespaces.app = {
@@ -84,7 +95,33 @@ networking.namespaces.app = {
 networking.interfaces.eth1.mtu = 9000;
 ```
 
-**An interface created in `config`**, such as a VLAN, bond, bridge, macvlan, tunnel, WireGuard interface or tun/tap device (`virtual = true`), is created inside the namespace. Any interface it's built on must also be in the namespace: a VLAN's parent and a bridge's members have to be veth ends or moved interfaces in the same namespace.
+#### Wi-Fi
+
+A Wi-Fi interface is moved with the same option. The kernel can't move a Wi-Fi interface by itself, so the module moves the radio that the interface belongs to. Every interface on that radio moves with it. The radio's driver has to support moving between namespaces. If it doesn't, the unit that moves the interface fails.
+
+A Wi-Fi interface also needs wpa_supplicant to connect to a network. wpa_supplicant can't run from the namespace's `config`, so you should run the host's wpa_supplicant (`networking.wireless`) and attach its service to the namespace. The host's configuration has to name the interface in `networking.wireless.interfaces`. Without that, wpa_supplicant looks for Wi-Fi interfaces by itself, so it could take the interface before the move or miss it after:
+
+```nix
+networking.namespaces.uplink = {
+  interfaces = [ "wlan0" ];
+  config.networking.interfaces.wlan0.useDHCP = true;
+};
+# On the host: wpa_supplicant for wlan0, run in the namespace.
+networking.wireless = {
+  enable = true;
+  interfaces = [ "wlan0" ];
+  networks."my-network".pskRaw = "...";
+};
+systemd.services.wpa_supplicant-wlan0.networkNamespace = "uplink";
+```
+
+The host runs a single wpa_supplicant, so only one namespace at a time can have Wi-Fi. iwd isn't supported.
+
+### Interfaces created in `config`
+
+An interface that NixOS creates, such as a VLAN, bond, bridge, macvlan, tunnel or tun/tap device, is created inside the namespace when it's declared in the namespace's `config`. The interfaces it's built on must be in the same namespace: veth ends, moved interfaces, or other interfaces created there.
+
+**A VLAN** splits one interface into several networks by tagging its traffic. The VLAN below runs on `eth1`, so `eth1` is moved into the namespace too:
 
 ```nix
 networking.namespaces.app = {
@@ -94,7 +131,41 @@ networking.namespaces.app = {
 };
 ```
 
-**A WireGuard interface with its socket on the host** is declared on the host, with `interfaceNamespace` naming the namespace. The interface is in the namespace, so the namespace's traffic goes into the tunnel, and the tunnel's encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)). This is how a namespace sends all of its traffic through a VPN, as the [VPN Tunnel](vpn-tunnel.md) guide shows:
+**A bridge** joins interfaces into one network, as a switch does. In the example below, the namespace `lan` bridges a veth end from `app` and one from `db`, so `app` and `db` are on one network and reach each other directly. Each pair's end in `lan` has no settings of its own, because it's a member of the bridge:
+
+```nix
+networking.namespaces.app = { };
+networking.namespaces.db = { };
+networking.veths.app-lan = {
+  app.config.ipv4.addresses = [ { address = "10.252.0.2"; prefixLength = 24; } ];
+  lan = { };
+};
+networking.veths.db-lan = {
+  db.config.ipv4.addresses = [ { address = "10.252.0.3"; prefixLength = 24; } ];
+  lan = { };
+};
+# The ends in lan are named ve-app-lan and ve-db-lan, after their pairs.
+networking.namespaces.lan.config.networking.bridges.br0.interfaces = [ "ve-app-lan" "ve-db-lan" ];
+```
+
+**A tun device** is an interface that a program sends and receives packets through, such as a userspace VPN. `virtual = true` creates the device when the namespace starts, so the program doesn't have to. `virtualOwner` lets a user other than root open it. The user has to be declared in the host's configuration, because users from a namespace's `config` aren't created:
+
+```nix
+networking.namespaces.app.config.networking.interfaces.tun0 = {
+  virtual = true;
+  virtualType = "tun";
+  # A service attached to app that runs as vpn can open tun0.
+  virtualOwner = "vpn";
+};
+users.users.vpn = { isSystemUser = true; group = "vpn"; };
+users.groups.vpn = { };
+```
+
+### WireGuard
+
+A WireGuard interface has two parts that can be in different places. The interface carries the traffic that goes into the tunnel. Its UDP socket sends and receives the tunnel's encrypted traffic. A WireGuard interface in a namespace's `config`, with no other settings, has both parts in the namespace, like any interface created in `config`.
+
+**With its socket on the host**, the interface is declared in the host's configuration, and `interfaceNamespace` names the namespace it's moved to. The namespace's traffic then goes into the tunnel, and the encrypted traffic leaves from the host ([wireguard.com/netns](https://www.wireguard.com/netns/)). This is how a namespace sends all of its traffic through a VPN, as the [VPN Tunnel](vpn-tunnel.md) guide shows:
 
 ```nix
 networking.wireguard.interfaces.wg0 = {
@@ -105,7 +176,7 @@ networking.wireguard.interfaces.wg0 = {
 };
 ```
 
-**A WireGuard interface with its socket in another namespace** sends a namespace's traffic through the tunnel, while the tunnel's encrypted traffic leaves through the other namespace instead of the host. This is useful when another namespace holds the physical NIC. In this example, `app`'s traffic goes through `wg0`, and `wg0`'s encrypted traffic leaves through `uplink`, which holds `eth1`:
+**With its socket in another namespace**, the interface is declared in the namespace's `config`, and `socketNamespace` names the other namespace. The encrypted traffic then leaves through the other namespace instead of the host. This is useful when another namespace holds the physical NIC. In the example below, `app`'s traffic goes into `wg0`, and `wg0`'s encrypted traffic leaves through `uplink`, which holds `eth1`:
 
 ```nix
 networking.namespaces.uplink.interfaces = [ "eth1" ];
