@@ -133,11 +133,20 @@ pkgs.testers.runNixOSTest {
         return machine.succeed(f"{prefix}ss -Hlun 'sport = :{port}'").strip()
 
 
+    # wg-b's latest handshake with its peer allowed `allowed_ip`: seconds since
+    # the epoch, or "0" for none.
+    def wg_b_handshake_with(allowed_ip: str) -> str:
+        dump = machine.succeed("ip netns exec b wg show wg-b dump").splitlines()
+        # After the interface's line, one tab-separated line per peer: public
+        # key, preshared key, endpoint, allowed IPs, latest handshake, ...
+        peers = [line.split("\t") for line in dump[1:]]
+        return next(peer[4] for peer in peers if peer[3] == allowed_ip)
+
+
     def tunnel_works() -> None:
         machine.wait_until_succeeds("ip netns exec a ping -c1 -W1 10.100.0.2")
         machine.succeed("ip netns exec b ping -c1 -W1 10.100.0.1")
-        handshake = machine.succeed("ip netns exec b wg show wg-b latest-handshakes").split()[1]
-        assert handshake != "0", "wg-b has no handshake"
+        assert wg_b_handshake_with("10.100.0.1/32") != "0", "wg-b has no handshake with wg-a"
 
 
     def has_address(ns: str, dev: str, address: str) -> None:
