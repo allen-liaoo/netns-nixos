@@ -1843,8 +1843,8 @@
       "ignoreWarnings": {
         "checks": "A bridge over the router's two NICs: every machine pings every other through it.",
         "warnings": [
-          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace",
-          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace"
+          "networking.namespaces.sut.config: networking.interfaces.eth1: eth1 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.eth1.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)",
+          "networking.namespaces.sut.config: networking.interfaces.eth2: eth2 is configured but isn't in the namespace: nothing creates it there or moves it in. If it's a host NIC, list it in networking.namespaces.<n>.interfaces to move it in; otherwise make it an end of a veth in networking.veths, or set networking.interfaces.eth2.virtual = true for a tun/tap. (If networking.localCommands creates it, its address setup may still race.)"
         ],
         "why": "The router's config still mentions eth1 and eth2 (to clear their addresses), left over from before upstream renamed its NICs to enp1s0 and enp2s0. No such interfaces exist, in a namespace or not. On a host, their setup units wait for them forever; in a namespace, they fail. Either way they're unused, and the bridge is built over enp1s0 and enp2s0."
       },
