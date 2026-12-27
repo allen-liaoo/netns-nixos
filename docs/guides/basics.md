@@ -105,6 +105,19 @@ networking.wireguard.interfaces.wg0 = {
 };
 ```
 
+**A WireGuard interface with its socket in another namespace** sends a namespace's traffic through the tunnel, while the tunnel's encrypted traffic leaves through the other namespace instead of the host. This is useful when another namespace holds the physical NIC. In this example, `app`'s traffic goes through `wg0`, and `wg0`'s encrypted traffic leaves through `uplink`, which holds `eth1`:
+
+```nix
+networking.namespaces.uplink.interfaces = [ "eth1" ];
+networking.namespaces.app.config.networking.wireguard.interfaces.wg0 = {
+  # wg0 is created in uplink, where its socket stays, and then moved into app.
+  socketNamespace = "uplink";
+  # Inside app's config, "init" means app itself.
+  interfaceNamespace = "init";
+  # ips, privateKeyFile and peers, as in the example above
+};
+```
+
 ## Starting and stopping
 
 **At boot**, `multi-user.target` brings the namespace up. The namespace's firewall is loaded first, so that no interface is ever up without the firewall's rules. Then the namespace's interfaces are created or moved in, and then their addresses and routes are set. Once that's done, `netns-app-online.target` is reached.

@@ -17,6 +17,7 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | `networking.hostName` in `config` | To give a service its own hostname, use systemd's `ProtectHostname=` setting. |
 | `networking.proxy` in `config` | Set it on the host. |
 | An interface in `config` that isn't in the namespace, such as a VLAN whose parent is on the host | Move the interface in with `networking.namespaces.<name>.interfaces`, or create it in `config`. Evaluation can't see interfaces that `localCommands` creates, so it warns about those too. |
+| A WireGuard interface in `config` that ends up in another namespace | Declare the interface in that namespace's `config` instead. To keep its socket in this namespace, set its `socketNamespace` to this namespace's name. |
 | A service other than networking in `config`, such as `services.openssh` | Enable the service on the host, and attach it to the namespace with `systemd.services.<name>.networkNamespace`. |
 | `openFirewall = true` on an attached service | `openFirewall` opens the host's firewall, not the namespace's. Open the port in the namespace's `config.networking.firewall` instead. |
 | A script that names one of the namespace's networking units by its usual name, such as `systemctl restart network-addresses-eth1` | Use the name with the namespace's prefix, such as `netns-<name>-network-addresses-eth1`. |

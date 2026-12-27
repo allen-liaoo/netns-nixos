@@ -127,6 +127,15 @@ The move unit is eth1's creator unit. On root, upstream binds the harvested `net
 
 On the host, moved NICs are added to `networking.dhcpcd.denyInterfaces`, so root's dhcpcd doesn't take the interface before it's moved. Root's udev still handles the NIC up to the move, so `macAddress`, `mtu`, `wakeOnLan` and renaming `.link` files work if they're set **on the host** (`networking.interfaces.eth1.mtu`, `systemd.network.links`). The kernel keeps an interface's MAC and MTU across a move, but drops its addresses and routes. So the host's `networking.interfaces.eth1` warns if it has addresses, routes or DHCP, and the namespace's warns if it sets `macAddress`, `mtu` or `wakeOnLan` and the host doesn't.
 
+## WireGuard's namespace options
+
+Upstream's `socketNamespace` names the network namespace a WireGuard interface is created in, where its UDP socket stays, and `interfaceNamespace` names the one it's moved to. Upstream doesn't order its units after either, so `wireguard.nix` does, for the namespaces the module declares:
+
+- **Host-level WireGuard with `interfaceNamespace = "<ns>"`** is bound to `netns@<ns>`, after its firewall target, and before and wanted by its `pre` target, like a move unit. It's the interface's creator unit in `<ns>`.
+- **WireGuard in `<ns>`'s `config` whose `socketNamespace` or `interfaceNamespace` names another declared namespace `<m>`** runs `ip netns exec <m>` in its harvested unit. So the unit is bound to `netns@<m>` and after it, and wanted by `netns-<m>-pre.target`, so it comes back when `<m>` starts again, as a veth pair's unit does with both of its namespaces. It isn't before `<m>`'s `pre` target, because the interface isn't in `<m>`. In `<ns>`'s `config`, `"init"` means `<ns>` itself (see Nested evaluation).
+
+Where an interface in `config` ends up follows upstream: its `interfaceNamespace`, or else the `socketNamespace` it's created in, or else the namespace its unit runs in. When that's another declared namespace, the module warns: it tracks the interface as the creating namespace's, so the other namespace's units can't follow it. A namespace the module doesn't declare gets a warning too (see Unsupported configuration).
+
 ## Unsupported configuration
 
 Some configuration evaluates fine but can't work in a namespace. The module handles it in one of two ways, depending on what's left of the namespace's networking (`lib/limitations.nix`):
@@ -147,6 +156,7 @@ The warnings are collected in the internal `networking.namespaces.<name>.unsuppo
 - **A user or group the host doesn't define** that a harvested service runs as (`User=`, `Group=`, `SupplementaryGroups=`), such as dhcpcd's. Users and groups exist host-wide, the namespace's own `users.users` isn't carried over, and the module doesn't add them to the host, so the service would fail with `217/USER` until the host's configuration declares them.
 - **A kernel module package the host doesn't have** (`boot.extraModulePackages`), such as AmneziaWG's. Every namespace runs on the host's kernel, so the nested evaluation uses the host's `boot.kernelPackages` (`lib/nested.nix`), and upstream picks packages built for that kernel. It adds them only in the namespace's configuration, though, and without the package the module doesn't exist on the host, so the interface can't be created.
 - **A WireGuard `socketNamespace` or `interfaceNamespace` that names a namespace `networking.namespaces` doesn't declare.** Harvested units run in a mount namespace of their own, because of their `BindPaths=`, and systemd doesn't propagate their mounts back to the host. So a namespace the unit creates itself (`ip netns add` in `preSetup`, as upstream's example does) is mounted on `/run/netns/<name>` only inside the unit: elsewhere, the file is empty. `"init"` means the namespace itself (see Nested evaluation), so it never warns.
+- **A WireGuard interface in `config` that ends up in another declared namespace**, through its `interfaceNamespace`, or its `socketNamespace` without an `interfaceNamespace` (see WireGuard's namespace options).
 
 Host config that the namespace's networking comes with but the host lacks, and that may still not matter, gets an advisory warning instead (`advisoriesOf` in `lib/limitations.nix`; it doesn't make a case unsupported): **kernel modules** upstream loads at boot (`fou`, `wireguard`, conntrack helpers, …), most of which load on demand anyway, and **tools** upstream puts on `PATH` (`dhcpcd`, `nft`, `wg`, …), needed only to run them in the namespace. The module never adds either to the host itself.
 
