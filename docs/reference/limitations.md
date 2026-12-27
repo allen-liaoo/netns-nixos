@@ -29,7 +29,7 @@ These options can't work in a namespace, for one of three reasons. Some need a d
 | `networking.useDHCP`, `networking.interfaces.<if>.useDHCP` | Addresses work, but nameservers learned over DHCP aren't used. Set `networking.nameservers` in `config`. |
 | `networking.hosts`, `networking.extraHosts` in `config` | Attached services see the host's `/etc/hosts`, so evaluation warns about them. Set them in the host's `networking.hosts` or `networking.extraHosts` instead. |
 | `networking.wg-quick.interfaces` in `config` | Use `networking.wireguard.interfaces` instead. |
-| `networking.wireless`, `networking.wireless.iwd` in `config` | Wi-Fi interfaces can't be moved into a namespace yet. Keep them in the host's configuration. |
+| `networking.wireless`, `networking.wireless.iwd` in `config` | wpa_supplicant and iwd don't run from a namespace's configuration. To connect a Wi-Fi interface in a namespace, move it with `interfaces` and run the host's wpa_supplicant in the namespace (see [Basics](../guides/basics.md)). iwd can't run in a namespace. |
 | `networking.ifstate` in `config` | The module doesn't support it yet. Use NixOS's scripted networking options, such as `networking.interfaces`. |
 | MAC address and MTU of a veth | The module has no options for them yet. Set them with `ip link set` in `localCommands`. |
 | A veth with both ends in one namespace | Create the pair with `ip link add` in `localCommands`. |

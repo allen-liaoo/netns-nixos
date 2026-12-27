@@ -11,4 +11,5 @@ vm: {
   tuntap = vm ./tuntap.nix;
   switch = vm ./switch.nix;
   veth = vm ./veth.nix;
+  wifi = vm ./wifi.nix;
 }

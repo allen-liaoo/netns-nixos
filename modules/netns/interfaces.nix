@@ -73,10 +73,26 @@ let
       preStop = "${ipIn a} link del dev ${a.name} || true";
     };
 
+  # The kernel won't move a Wi-Fi interface by itself: it moves the
+  # interface's phy (the radio), with every interface on it. Only Wi-Fi
+  # interfaces have a phy80211 link in sysfs, and `iw dev <if> info` only
+  # works for them. Phy names (phy0, ...) can change between boots, so the phy
+  # is looked up when the unit runs: by name from root's sysfs going in, and
+  # by index ("wiphy <n>") from inside the namespace going back.
   moveService =
     n: nic:
     let
       dev = "sys-subsystem-net-devices-${utils.escapeSystemdPath nic}.device";
+      iw = "${pkgs.iw}/bin/iw";
+      inNamespace = "${pkgs.util-linux}/bin/nsenter --net=${namespaces.nsPath n}";
+      moveBack = pkgs.writeShellScript "${moveUnit n nic}-back" ''
+        if info=$(${inNamespace} ${iw} dev ${nic} info 2>/dev/null); then
+          phy=$(echo "$info" | ${pkgs.gnused}/bin/sed -n 's/^[[:space:]]*wiphy //p')
+          ${inNamespace} ${iw} "phy#$phy" set netns 1
+        else
+          ${ip} -n ${n} link set dev ${nic} netns 1
+        fi
+      '';
     in
     lib.nameValuePair (moveUnit n nic) {
       description = "Move ${nic} into netns ${n}";
@@ -100,13 +116,17 @@ let
         RemainAfterExit = true;
         # PID 1's namespace is root: hand the NIC back even if a
         # stray process keeps the namespace alive.
-        ExecStop = "-${ip} -n ${n} link set dev ${nic} netns 1";
+        ExecStop = "-${moveBack}";
       };
       script = ''
         if ${ip} -n ${n} link show dev ${nic} >/dev/null 2>&1; then
           exit 0
         fi
-        ${ip} link set dev ${nic} netns ${n}
+        if [ -e /sys/class/net/${nic}/phy80211 ]; then
+          ${iw} phy "$(cat /sys/class/net/${nic}/phy80211/name)" set netns name ${n}
+        else
+          ${ip} link set dev ${nic} netns ${n}
+        fi
       '';
     };
 

@@ -225,7 +225,8 @@ let
           description = ''
             Host interfaces, such as physical NICs, to move into this namespace. Configure
             them in `config.networking.interfaces`. They move back to the host when the
-            namespace stops.
+            namespace stops. For a Wi-Fi interface, the module moves the radio it belongs
+            to, with every interface on that radio.
           '';
         };
       };

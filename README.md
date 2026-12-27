@@ -120,7 +120,7 @@ See [docs/design/testing](docs/design/testing/index.md) for an explanation of ho
 
 ## Roadmap
 
-1. Remaining features: Moving Wi-Fi into a namespace, MAC and MTU on veths, and adopting a namespace created outside NixOS.
+1. Remaining features: MAC and MTU on veths, and adopting a namespace created outside NixOS.
 2. Consider ways to remove the need for `networking` prefix under namespace's `config`, either by restricting the submodule (so it is no longer a full NixOS module) or aliasing.
 3. Triage more tests (see [docs/design/testing/results](https://allen-liaoo.github.io/netns-nixos/design/testing/results/)), aiming for 100% coverage per supported option, with at least 1 test per option.
 

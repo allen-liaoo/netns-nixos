@@ -84,6 +84,24 @@ networking.namespaces.app = {
 networking.interfaces.eth1.mtu = 9000;
 ```
 
+**A Wi-Fi interface** moves in the same way. The kernel can't move a Wi-Fi interface by itself, so the module moves the radio it belongs to, along with every interface on that radio. The radio's driver has to support moving between namespaces, which most drivers do. To connect, the host's wpa_supplicant (`networking.wireless`) runs in the namespace as an attached service. The host's configuration has to name the interface in `networking.wireless.interfaces`. Without it, wpa_supplicant looks for Wi-Fi interfaces on its own, and it could take the interface before it moves or miss it afterwards:
+
+```nix
+networking.namespaces.uplink = {
+  interfaces = [ "wlan0" ];
+  config.networking.interfaces.wlan0.useDHCP = true;
+};
+# On the host: wpa_supplicant for wlan0, run in the namespace.
+networking.wireless = {
+  enable = true;
+  interfaces = [ "wlan0" ];
+  networks."my-network".pskRaw = "...";
+};
+systemd.services.wpa_supplicant-wlan0.networkNamespace = "uplink";
+```
+
+Only one wpa_supplicant runs, so Wi-Fi can be in one namespace at a time. `networking.wireless` in a namespace's `config` and iwd aren't supported.
+
 **An interface created in `config`**, such as a VLAN, bond, bridge, macvlan, tunnel, WireGuard interface or tun/tap device (`virtual = true`), is created inside the namespace. Any interface it's built on must also be in the namespace: a VLAN's parent and a bridge's members have to be veth ends or moved interfaces in the same namespace.
 
 ```nix
