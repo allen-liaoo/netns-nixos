@@ -1,12 +1,17 @@
 # systemd.services.<name>.networkNamespace: runs a host service inside a
 # declared namespace (an "attached service"), seeing what the namespace's
 # own services see.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  utils,
+  ...
+}:
 let
   inherit (lib) mkOption types;
   namespaces = import ./lib/namespaces.nix { inherit lib; };
   inherit (namespaces) anchor onlineTarget upTarget;
-  inherit (import ./lib/systemd.nix { inherit lib; }) asList;
+  inherit (import ./lib/systemd.nix { inherit lib; }) asList dependencyOptionDirectives;
 
   enabled = namespaces.enabledNamespaces config.networking.namespaces;
 
@@ -23,8 +28,33 @@ let
   # requireFirewall (see requiredFirewall in lib/unit/rebuilding.nix)
   requiredFirewall = n: nsUnits.${n}.requiredFirewall;
 
+  # The service runs in namespace n, so the device unit of an interface the
+  # namespace owns is replaced with the unit that creates or moves in the
+  # interface: root's device unit never appears for it. The service's own dependency
+  # options can't be read to redefine them, so this redefines the unitConfig
+  # keys NixOS writes them into, only for options that name such a device.
+  # Input: namespace name, the service's options. Output: unitConfig.
+  deviceDirectivesOf =
+    n: service:
+    let
+      # { "<device unit>" = "<creator unit>.service"; } for namespace n
+      creatorOfDevice = nsUnits.${n}.interfaceCreators utils;
+      translate = u: creatorOfDevice.${u} or u;
+      namesOwnedDevice = option: lib.any (u: creatorOfDevice ? ${u}) service.${option};
+      # The dependency options that name a device of the namespace's interfaces
+      optionsToTranslate = lib.filter namesOwnedDevice (lib.attrNames dependencyOptionDirectives);
+      translatedDirective =
+        option:
+        lib.nameValuePair dependencyOptionDirectives.${option} (
+          lib.mkForce (toString (map translate service.${option}))
+        );
+    in
+    lib.listToAttrs (map translatedDirective optionsToTranslate);
+
   # The definitions that attach a service to namespace n
-  attachService = n: {
+  # Input: namespace name, the service's options.
+  attachService = n: service: {
+    unitConfig = deviceDirectivesOf n service;
     bindsTo = [ (anchor n) ] ++ requiredFirewall n;
     # The whole namespace, including its firewall, not only what's needed
     # to be online.
@@ -71,6 +101,11 @@ in
               the namespace. A name that isn't an enabled namespace, such as a typo, fails
               evaluation, so the service can't end up running on the host.
 
+              The service can depend on an interface in the namespace, such as a moved NIC,
+              by its device unit (`sys-subsystem-net-devices-<interface>.device` in
+              `requires`, `after` and the other dependency options). The module replaces that
+              device unit with the unit that creates the interface or moves it in.
+
               The service looks names up inside the namespace, with the namespace's
               nameservers, as long as:
 
@@ -93,7 +128,7 @@ in
             '';
           };
           config = lib.mkIf (config.networkNamespace != null && enabled ? ${config.networkNamespace}) (
-            attachService config.networkNamespace
+            attachService config.networkNamespace config
           );
         }
       )

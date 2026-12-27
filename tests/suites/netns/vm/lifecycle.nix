@@ -4,6 +4,8 @@
 #     without restarting the namespace or the services attached to it;
 #   - requireFirewall: an attached service stops with the firewall and
 #     doesn't start without it, unless requireFirewall = false (loose);
+#   - device of a moved NIC: an attached service that requires eth1's device
+#     unit starts in the namespace, and stops with eth1's move unit;
 #   - move unit: when it stops, eth1 returns to the host, and when it starts
 #     again, eth1 is back in the namespace with its address;
 #   - stop: attached and harvested services stop, the veth goes away and the
@@ -56,6 +58,18 @@ pkgs.testers.runNixOSTest {
 
     systemd.services.probe = {
       wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+      networkNamespace = "lc";
+    };
+
+    # Depends on eth1's device unit, as per-interface daemons such as a
+    # wired 802.1X supplicant do. Root's device unit for eth1 goes away with
+    # the move, so the dependency has to mean eth1's move unit. Not started
+    # at boot: there, root's device unit is still up when the start job
+    # checks it, so only a start after the move shows the difference.
+    systemd.services.nic-user = {
+      requires = [ "sys-subsystem-net-devices-eth1.device" ];
+      after = [ "sys-subsystem-net-devices-eth1.device" ];
       serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
       networkNamespace = "lc";
     };
@@ -129,6 +143,13 @@ pkgs.testers.runNixOSTest {
           namespace_up(8080)
           machine.fail("ip netns exec lc ${nft} list ruleset | grep -w 8081")
 
+      with subtest("device of a moved NIC: an attached service on eth1's device starts in the namespace"):
+          # eth1 is already moved. Without the translation, the start job
+          # waits for root's device unit, which never comes back, and fails
+          # at the device timeout.
+          machine.succeed("systemctl start nic-user.service")
+          assert ns_of("nic-user.service") == "lc", "nic-user isn't in netns lc"
+
       with subtest("switch: the firewall reloads without restarting the namespace"):
           before = {u: prop(u, "InvocationID") for u in lifecycle}
           machine.succeed("${changed}/bin/switch-to-configuration test")
@@ -159,8 +180,11 @@ pkgs.testers.runNixOSTest {
           machine.succeed("systemctl start netns-loose-nftables.service")
 
       with subtest("move unit: eth1 returns, then comes back with its address"):
+          # The requireFirewall subtests stopped nic-user with the firewall.
+          machine.succeed("systemctl start nic-user.service")
           machine.succeed("systemctl stop netns-lc-move-eth1.service")
           assert state("netns-lc-network-addresses-eth1.service") == "inactive", "eth1's address unit kept running"
+          assert state("nic-user.service") == "inactive", "nic-user kept running without eth1"
           machine.succeed("ip link show eth1")
           machine.succeed("systemctl start netns-lc-move-eth1.service")
           namespace_up(8081)
