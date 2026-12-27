@@ -20,14 +20,16 @@
 #
 #   h.works { adjust?, ignoreWarnings? }       works: the test passes
 #                                              (works-anyway with ignoreWarnings)
-#   h.unsupported { adjust? }                  unsupported: the module reports
-#                                              it, and the test fails
+#   h.unsupported { adjust?, warnings }        unsupported: the module reports
+#                                              it with exactly these warnings,
+#                                              and the test fails
 #   h.rejected { adjust?, assertions }         rejected: the module refuses the
 #                                              configuration with exactly
 #                                              these assertions, so the test
 #                                              can't be evaluated
-#   h.knownIssue { adjust?, checks, reason }   known-issue: the test fails, for
-#                                              a reason the module can't see
+#   h.knownIssue { adjust?, checks, reason,    known-issue: the test fails, for
+#     warnings? }                              a reason the module can't see;
+#                                              warnings are any it gets anyway
 #   h.untriaged                                not worked through yet, so not
 #                                              run; covers every case below it
 #
@@ -38,9 +40,10 @@
 # harvested and attached services.
 #
 # Evaluation fails if an expectation doesn't hold (h.works for a case the
-# module warns about, h.unsupported for one it no longer warns about, or an
-# h.rejected case whose failed assertions differ from the ones it lists), or
-# if the entries here and the catalog's cases differ. Any other case that
+# module warns about, an h.unsupported or h.knownIssue case whose warnings
+# differ from the ones it lists, or an h.rejected case whose failed
+# assertions differ from the ones it lists), or if the entries here and the
+# catalog's cases differ. Any other case that
 # fails an assertion can't be built, so its run errors unexpectedly.
 { h }:
 let
@@ -79,14 +82,17 @@ in
   };
 
   # nixos/tests/hostname.nix
-  hostname = {
-    explicitDomain = h.unsupported {
-      adjust = [ a.host-users ];
+  hostname =
+    let
+      hostNameIgnored = h.unsupported {
+        adjust = [ a.host-users ];
+        warnings = [ (sut (m.unsupported.hostNameIgnored { hostName = "machine"; })) ];
+      };
+    in
+    {
+      explicitDomain = hostNameIgnored;
+      noExplicitDomain = hostNameIgnored;
     };
-    noExplicitDomain = h.unsupported {
-      adjust = [ a.host-users ];
-    };
-  };
 
   # nixos/tests/ifstate/
   ifstate =
@@ -167,6 +173,7 @@ in
       # Doesn't set useNetworkd, so this is scripted.wlanInterface.
       wlanInterface = h.unsupported {
         adjust = [ a.host-users ];
+        warnings = [ (sut m.unsupported.wlanInterfaces) ];
       };
     };
   networking.scripted = {
@@ -200,6 +207,7 @@ in
     dhcpDefault = h.works { adjust = [ a.host-users ]; };
     dhcpHostname = h.unsupported {
       adjust = [ a.host-users ];
+      warnings = [ (sut (m.unsupported.hostNameIgnored { hostName = "client"; })) ];
     };
     dhcpOneIf = h.works {
       adjust = [
@@ -218,7 +226,16 @@ in
       checks = "dhcpcd gets addresses on both NICs and the nameservers the router offers (resolvconf -l), and both VLANs reach the router.";
       reason = "Nameservers learned by DHCP aren't published from a namespace.";
     };
-    dynamicInterface = h.unsupported { };
+    dynamicInterface = h.unsupported {
+      warnings = [
+        (sut (
+          m.unsupported.interfaceNotInNamespace {
+            options = [ "networking.interfaces.usb0" ];
+            interface = "usb0";
+          }
+        ))
+      ];
+    };
     fou = h.works { adjust = [ a.host-kernel-modules ]; };
     gre = h.works { };
     ipip = h.works { };
@@ -230,6 +247,7 @@ in
     link = h.knownIssue {
       checks = "A .link file sets the MTU of an interface the test script creates (foo).";
       reason = "udev never applies .link files to interfaces created inside a namespace.";
+      warnings = [ (sut (m.unsupported.systemdNetworkLink { link = "50-foo"; })) ];
     };
     loopback = h.works { };
     macvlan = h.works { adjust = [ a.host-users ]; };
@@ -240,11 +258,17 @@ in
     sit-6in4 = h.works { };
     sit-fou = h.works { adjust = [ a.host-kernel-modules ]; };
     static = h.works { };
-    virtual = h.unsupported { };
+    virtual = h.unsupported {
+      warnings = [
+        (sut (m.unsupported.udevSettingsOnCreatedInterface { interface = "tap0"; }))
+        (sut (m.unsupported.udevSettingsOnCreatedInterface { interface = "tun0"; }))
+      ];
+    };
     vlan = h.works { adjust = [ a.move-eth0 ]; };
     vlan-ping = h.works { };
     wlanInterface = h.unsupported {
       adjust = [ a.host-users ];
+      warnings = [ (sut m.unsupported.wlanInterfaces) ];
     };
   };
 
@@ -284,6 +308,7 @@ in
   # nixos/tests/networking-proxy.nix
   networkingProxy = h.unsupported {
     adjust = [ a.host-users ];
+    warnings = [ (sut m.unsupported.proxyEnvVars) ];
   };
 
   # nixos/tests/openvswitch.nix
@@ -339,6 +364,22 @@ in
       };
       wireguard-namespaces-linux-latest = h.unsupported {
         adjust = [ a.host-users ];
+        warnings = [
+          (sut (
+            m.unsupported.wireguardUndeclaredNamespace {
+              interface = "wg0";
+              option = "socketNamespace";
+              namespace = "foo";
+            }
+          ))
+          (sut (
+            m.unsupported.wireguardUndeclaredNamespace {
+              interface = "wg0";
+              option = "interfaceNamespace";
+              namespace = "bar";
+            }
+          ))
+        ];
       };
       wireguard-networkd-linux-latest = wireguardNetworkd;
       wireguard-wg-quick-linux-latest = wgQuick;

@@ -17,7 +17,7 @@ Every upstream case has an expectation, written down before the case runs. The e
 | Expectation | Means | Why it exists |
 |---|---|---|
 | **works** | The case's test should pass. | |
-| **unsupported** | The module warns that the case's configuration can't work in a namespace, so its test should fail. | It keeps a case with unsupported configuration in the results, instead of leaving the case out. If the case starts passing, the run fails, so the warning gets revisited. |
+| **unsupported** | The module warns that the case's configuration can't work in a namespace, so its test should fail. | It keeps a case with unsupported configuration in the results, instead of leaving the case out. The case lists the exact warnings it gets, so a case that gets another warning, or loses one, is noticed. If the case starts passing, the run fails, so the warning gets revisited. |
 | **rejected** | The module refuses the case's configuration with an assertion, so its test can't be evaluated and never runs. | Like unsupported, it keeps the case in the results. The case lists the exact assertions it fails, so a case that starts failing another assertion, or none, is noticed. |
 | **known-issue** | The case can't work, for a reason the module can't see in its configuration, usually something the test script does. Its test should fail. | The case records what its test checks and why that can't work. Known issues are kept rare, because a problem that the configuration shows is better caught by a warning or an assertion, which users get too. |
 | **works-anyway** | The module warns about part of the case's configuration, but its test should pass. | A warning can be about configuration the test never checks, such as an interface it never uses. Without this expectation, the options the case does check would lose their credit. The case records which warnings don't affect what it checks. |
@@ -25,7 +25,7 @@ Every upstream case has an expectation, written down before the case runs. The e
 
 This repository's own tests are always expected to work.
 
-The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported no longer gets one, if a works-anyway case's warnings change, or if a case marked rejected doesn't fail exactly the assertions it lists. A case with another expectation that fails an assertion can't be built, so its run shows an unexpected error. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
+The expectations are checked whenever the tests are evaluated. Evaluation fails if a case marked works gets a warning, if a case marked unsupported or known-issue doesn't get exactly the warnings it lists, if a works-anyway case's warnings change, or if a case marked rejected doesn't fail exactly the assertions it lists. A case with another expectation that fails an assertion can't be built, so its run shows an unexpected error. It also fails when a NixOS update adds a test that isn't listed yet, even as untriaged. So a change to the module or to NixOS can't silently change what an expectation means.
 
 ## Test results
 

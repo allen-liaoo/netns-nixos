@@ -86,11 +86,29 @@ let
             [ ]
         )
     else if e.expectation == "unsupported" then
+      let
+        unlisted = lib.subtractLists e.warnings warnings;
+        stale = lib.subtractLists warnings e.warnings;
+      in
       lib.throwIf (warnings == [ ])
         "cases.nix: ${id} is h.unsupported, but nothing reports it unsupported any more. Make it h.works, or h.knownIssue if it still fails."
-        warnings
+        (
+          lib.throwIf (unlisted != [ ] || stale != [ ]) (
+            "cases.nix: ${id}'s h.unsupported doesn't list exactly the warnings it gets."
+            + lib.optionalString (unlisted != [ ]) " Add: ${list unlisted}"
+            + lib.optionalString (stale != [ ]) " Remove these, which it no longer gets: ${list stale}"
+          ) e.warnings
+        )
     else
-      warnings ++ [ e.reason ];
+      let
+        unlisted = lib.subtractLists e.warnings warnings;
+        stale = lib.subtractLists warnings e.warnings;
+      in
+      lib.throwIf (unlisted != [ ] || stale != [ ]) (
+        "cases.nix: ${id}'s h.knownIssue doesn't list exactly the warnings it gets."
+        + lib.optionalString (unlisted != [ ]) " Add: ${list unlisted}"
+        + lib.optionalString (stale != [ ]) " Remove these, which it no longer gets: ${list stale}"
+      ) (e.warnings ++ [ e.reason ]);
 
   # Nests a set keyed by id by the cases' attribute paths.
   nest =

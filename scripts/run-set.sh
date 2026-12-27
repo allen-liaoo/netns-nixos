@@ -40,7 +40,9 @@
 #
 # What a case is expected to do is evaluated, an upstream case's one case at a
 # time before it's built (its `check`, tests/sets.nix). A case whose
-# expectation doesn't hold isn't built, and fails. The results don't repeat
+# expectation doesn't hold isn't built, and fails. Nor is a rejected case
+# whose expectation holds: the check found the assertions it fails, so the
+# check is its one attempt, and errors. The results don't repeat
 # the expectation: the coverage data takes it from catalog.json. So a case
 # whose expectation catalog.json records differently fails too, whatever it
 # did, until catalog.json is regenerated (nix run .#generate-catalog).
@@ -124,14 +126,27 @@ run_case() {
   # work (`check`, tests/sets.nix), here and not in the set's listing, so only
   # one case's evaluation is in memory per job. If it doesn't hold, the case
   # isn't built: a rejected case's build would error either way.
-  local check reasons='[]' holds=true
+  #
+  # Nor is a rejected case whose expectation holds: its reasons are the
+  # assertions its nodes fail (suites/upstream), so building its test could
+  # only evaluate them again and error. Its one attempt is the check.
+  local check reasons='[]' holds=true build=true
   check=$(jq -r '.check // empty' <<<"$c")
   if [ -n "$check" ]; then
     start=$SECONDS
     if nix eval --json "$FLAKE#$check" >"$tmp/$i.reasons" 2>"$log"; then
       reasons=$(cat "$tmp/$i.reasons")
+      if [ "$expected" = error ] && jq -e 'length > 0' <<<"$reasons" >/dev/null; then
+        build=false
+        outcome=error
+        ok=true
+        attempts=1
+        printf "error\t%s\n" $((SECONDS - start)) >>"$tries"
+        { echo "──── it fails the assertions it lists, so its test can't be evaluated: not built"; cat "$log"; } >>"$all"
+      fi
     else
       holds=false
+      build=false
       outcome=error
       ok=false
       attempts=1
@@ -140,7 +155,7 @@ run_case() {
     fi
   fi
 
-  while [ $holds = true ]; do
+  while [ $build = true ]; do
     attempts=$((attempts + 1))
     start=$SECONDS
     outcome=$(attempt "$inst" "$type" "$log")
