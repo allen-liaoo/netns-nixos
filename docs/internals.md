@@ -210,7 +210,7 @@ The expectations are checked, not derived: evaluation fails if an `h.works` case
 - **`works`**: cases expected to work (`worksIds` lists them).
 - **`notWorking`**: cases expected not to work, run through `testBuildFailure`, so they build only if the test fails. Each carries its reasons in `.unsupported`. They run with a 300 s global timeout: they only need to fail, not wait out the driver's 900 s `wait_until_*` timeouts.
 
-A rejected case is in neither set: its test can't be evaluated, and `testBuildFailure` only catches a build that fails. Its expectation is checked when its reasons are evaluated, and `run-set` expects building it to error.
+A rejected case is in neither set: its test can't be evaluated, and `testBuildFailure` only catches a build that fails. Its expectation is checked when its reasons are evaluated. `run-set` doesn't build it once that check holds: its reasons are the assertions its nodes fail, so building its test could only evaluate them again and error. The check is its one attempt, and its outcome is error.
 
 What's **unsupported** is the module's `unsupported`, plus what the harness itself can't do, found from the test's configuration (stage 4, `limits` in `tests/suites/upstream/harness.nix`): test-level `defaults`, which are part of the node type and so escape the host-side stripping, and test-level `containers`, which aren't put in a namespace. No listed test has either today; the reasons make a future one fail visibly instead of pass through a leak.
 
