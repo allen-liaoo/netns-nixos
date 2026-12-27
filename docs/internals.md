@@ -231,7 +231,7 @@ A test's subject is its assertions and the options whose behaviour they check. N
 
 ## Running the tests
 
-The tests come in four **suites**, each a directory of `tests/suites`, which `tests/suites/default.nix` lists: `netns`, `netns-extras` and `examples` are this repository's checks, and `upstream` is the triaged upstream cases. Each suite is split into **sets**: `eval` and `vm` for this repository's checks, and one per test file for upstream's (`nat`, `networking/networkd-and-scripted`, …). `tests/sets.nix` lists every set's **cases**, each with what to build and its expectation, and the flake exposes it as `testSuites`. The rest of `tests` serves every suite: `lib` holds the helpers that the checks share, and `catalog`, `coverage` and `schemas` build the coverage data described below.
+The tests come in four **suites**, each a directory of `tests/suites`, which `tests/suites/default.nix` lists: `netns`, `netns-extras` and `examples` are this repository's checks, and `upstream` is the triaged upstream cases. Each suite is split into **sets**: `eval` and `vm` for this repository's checks, and one per test file for upstream's (`nat`, `wireguard/basic`, …). CI runs a set per job, so an upstream test file whose cases would take more than 900 s together, estimated from their expectations, is split into shards that take about as long as each other (`networking/networkd-and-scripted/1`, …). `tests/sets.nix` lists every set's **cases**, each with what to build and its expectation, and the flake exposes it as `testSuites`. The rest of `tests` serves every suite: `lib` holds the helpers that the checks share, and `catalog`, `coverage` and `schemas` build the coverage data described below.
 
 ```console
 $ nix run .#run-set -- upstream nat

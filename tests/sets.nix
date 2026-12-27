@@ -6,7 +6,12 @@
 #   netns-extras  eval, vm                         (suites/<suite>)
 #   examples      vm
 #   upstream      the test file, e.g. nat, or      the triaged upstream cases
-#                 networking/networkd-and-scripted (suites/upstream)
+#                 a shard of one: networking/      (suites/upstream)
+#                 networkd-and-scripted/1, ...
+#
+# CI runs a set per job, so an upstream test file whose cases would take
+# longer than `secondsPerShard` is split into shards that take about as long
+# as each other (`shardSet`).
 #
 # Case ids are the coverage data's (catalog.json). This repo's cases
 # come from the flake's checks; upstream's from the catalog, which also says
@@ -84,6 +89,64 @@ let
       };
     };
 
+  # About how many seconds an upstream case takes, by its expectation. A
+  # rejected case is only evaluated (scripts/run-set.sh); a case expected not
+  # to work often runs until its 300 s timeout (suites/upstream).
+  secondsOf =
+    case:
+    {
+      rejected = 10;
+      works = 60;
+      works-anyway = 60;
+    }
+    .${case.expectation} or 300;
+  # The most seconds of cases one set takes before it's split into shards:
+  # about 7.5 minutes of cases, 2 at a time.
+  secondsPerShard = 900;
+
+  # A set as the sets CI runs, from its name and its cases: { <name> = cases; }
+  # if they fit in secondsPerShard, or else { "<name>/1" = …; "<name>/2" = …; }
+  # with as many shards as they need. Each case, the most costly first, goes to
+  # the shard with the fewest seconds so far, so the slowest cases are spread
+  # out, and each shard runs its slowest first.
+  shardSet =
+    setName: cases:
+    let
+      totalSeconds = lib.foldl' (sum: case: sum + secondsOf case) 0 cases;
+      shardCount = (totalSeconds + secondsPerShard - 1) / secondsPerShard;
+      isCostlier =
+        a: b: if secondsOf a != secondsOf b then secondsOf a > secondsOf b else a.id < b.id;
+      casesByCost = lib.sort isCostlier cases;
+      emptyShards = lib.genList (_: {
+        seconds = 0;
+        cases = [ ];
+      }) shardCount;
+      # The position of the first shard with the fewest seconds.
+      leastLoadedIndex =
+        shards:
+        let
+          shardSeconds = map (shard: shard.seconds) shards;
+          fewestSeconds = lib.foldl' lib.min (lib.head shardSeconds) shardSeconds;
+        in
+        lib.lists.findFirstIndex (shard: shard.seconds == fewestSeconds) 0 shards;
+      # The shards, with `case` added to the one with the fewest seconds.
+      addToLeastLoaded =
+        shards: case:
+        let
+          target = leastLoadedIndex shards;
+          addCase = shard: {
+            seconds = shard.seconds + secondsOf case;
+            cases = shard.cases ++ [ case ];
+          };
+        in
+        lib.imap0 (index: shard: if index == target then addCase shard else shard) shards;
+      filledShards = lib.foldl' addToLeastLoaded emptyShards casesByCost;
+      # Each shard's cases, by its name: the set's, then its number from 1.
+      namedShard = index: shard: lib.nameValuePair "${setName}/${toString (index + 1)}" shard.cases;
+      namedShards = lib.imap0 namedShard filledShards;
+    in
+    if shardCount <= 1 then { ${setName} = cases; } else lib.listToAttrs namedShards;
+
   entries =
     map local (lib.attrNames (removeAttrs checks [ "upstream" ]))
     # Untriaged upstream cases aren't run.
@@ -92,5 +155,13 @@ let
     );
 in
 lib.mapAttrs (
-  _: inSuite: lib.mapAttrs (_: map (e: e.case)) (lib.groupBy (e: e.set) inSuite)
+  suite: inSuite:
+  let
+    # The suite's entries, by set.
+    entriesBySet = lib.groupBy (e: e.set) inSuite;
+    # Each set's cases.
+    casesBySet = lib.mapAttrs (_: map (e: e.case)) entriesBySet;
+  in
+  # Only upstream's cases have a cost estimate (secondsOf).
+  if suite == "upstream" then lib.concatMapAttrs shardSet casesBySet else casesBySet
 ) (lib.groupBy (e: e.suite) entries)
