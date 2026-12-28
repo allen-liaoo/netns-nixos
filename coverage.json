@@ -9329,9 +9329,9 @@
   },
   "suites": {
     "examples": {
-      "finished": "2026-12-27T12:25:17Z",
+      "finished": "2026-12-28T16:06:48Z",
       "revisions": {
-        "netns-nixos": "91307bbf0fa7fb590750950a97322d075e5697c3",
+        "netns-nixos": "7ae25577206c495cc9073540d6c2130f9d2da155",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
