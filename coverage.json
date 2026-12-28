@@ -73,7 +73,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 24
+          "seconds": 23
         }
       ],
       "expectation": "works",
@@ -361,8 +361,11 @@
       "upstreamAttr": "ipv6"
     },
     "upstream/jool.nat64": {
-      "adjustments": [],
-      "expectation": "untriaged",
+      "adjustments": [
+        "host-kernel-module-packages",
+        "host-tools"
+      ],
+      "expectation": "works",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -371,8 +374,10 @@
       "upstreamAttr": "jool.nat64"
     },
     "upstream/jool.siit": {
-      "adjustments": [],
-      "expectation": "untriaged",
+      "adjustments": [
+        "host-kernel-module-packages"
+      ],
+      "expectation": "works",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -1892,8 +1897,10 @@
       "upstreamAttr": "rxe"
     },
     "upstream/ucarp": {
-      "adjustments": [],
-      "expectation": "untriaged",
+      "adjustments": [
+        "host-users"
+      ],
+      "expectation": "works",
       "files": [
         "nixos/tests/ucarp.nix"
       ],
@@ -2379,7 +2386,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 119
+          "seconds": 123
         }
       ],
       "expectation": "works",
@@ -2395,7 +2402,7 @@
       "attempts": [
         {
           "outcome": "passed",
-          "seconds": 67
+          "seconds": 68
         }
       ],
       "expectation": "works",
@@ -5482,6 +5489,7 @@
       },
       "networking.jool.enable": {
         "cases": [
+          "eval/netns-eval",
           "upstream/jool.nat64",
           "upstream/jool.siit"
         ],
@@ -5496,6 +5504,7 @@
       },
       "networking.jool.nat64": {
         "cases": [
+          "eval/netns-eval",
           "upstream/jool.nat64"
         ],
         "declaredIn": [
@@ -5536,6 +5545,7 @@
       },
       "networking.jool.siit": {
         "cases": [
+          "eval/netns-eval",
           "upstream/jool.siit"
         ],
         "declaredIn": [
@@ -7299,6 +7309,7 @@
       },
       "networking.ucarp.addr": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7345,6 +7356,7 @@
       },
       "networking.ucarp.downscript": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7358,6 +7370,7 @@
       },
       "networking.ucarp.enable": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7393,6 +7406,7 @@
       },
       "networking.ucarp.interface": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7439,6 +7453,7 @@
       },
       "networking.ucarp.passwordFile": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7474,6 +7489,7 @@
       },
       "networking.ucarp.srcIp": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7487,6 +7503,7 @@
       },
       "networking.ucarp.upscript": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -7500,6 +7517,7 @@
       },
       "networking.ucarp.vhId": {
         "cases": [
+          "eval/netns-eval",
           "upstream/ucarp"
         ],
         "declaredIn": [
@@ -9306,7 +9324,7 @@
     }
   },
   "revisions": {
-    "netns-nixos": "dc6e0e9dc8c153c1552a1a8c639a73fcf1bb0453",
+    "netns-nixos": "7ae25577206c495cc9073540d6c2130f9d2da155",
     "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
   },
   "suites": {
@@ -9325,9 +9343,9 @@
       }
     },
     "netns-extras": {
-      "finished": "2026-12-27T12:23:58Z",
+      "finished": "2026-12-28T16:05:38Z",
       "revisions": {
-        "netns-nixos": "91307bbf0fa7fb590750950a97322d075e5697c3",
+        "netns-nixos": "7ae25577206c495cc9073540d6c2130f9d2da155",
         "nixpkgs": "66c57d8321982360dbdfea29dc7815778ae28b97"
       }
     },
