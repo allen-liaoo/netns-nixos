@@ -73,6 +73,10 @@ Only systemd units cross over from the nested evaluation to the host, and only t
 - `services/networking/nat{,-iptables,-nftables}.nix`
 - `services/networking/wireguard.nix`
 - `services/networking/dhcpcd.nix`
+- `services/networking/ucarp.nix`
+- `services/networking/jool.nix`
+
+Each of these modules configures the network stack it runs in: its services set up interfaces, addresses, routes, firewall rules or NAT through the kernel, which applies them to the namespace the service runs in. So a service from one of them works in the namespace with nothing but its unit. Some of them also need something the host has to provide, such as a user to run as or a kernel module, and evaluation warns about what the host lacks (see [Limitations](../reference/limitations.md)).
 
 For the example, the nested evaluation's services include:
 

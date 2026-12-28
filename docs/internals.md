@@ -26,6 +26,16 @@ Services are chosen by **provenance**, not by name. A service is harvested if at
 - `services/networking/nat{,-iptables,-nftables}.nix`
 - `services/networking/wireguard.nix`
 - `services/networking/dhcpcd.nix`
+- `services/networking/ucarp.nix`
+- `services/networking/jool.nix`
+
+A module goes on this list when its services configure the network namespace they run in, and need nothing else from the nested evaluation to do it. Before adding one, check what the module defines besides services:
+
+- `RuntimeDirectory=` and `StateDirectory=` get per-namespace copies on their own. Any other path the services hard-code needs a redirect of its own (see "Hard-coded paths are redirected" below).
+- A system-wide daemon or D-Bus name the services talk to rules the module out, as for NetworkManager and mstpd (see Won't be supported).
+- Host config the module adds (users, kernel modules and module packages, tools) is reported by `hostGapsOf` without changes, because that function goes by the same provenance.
+
+Jool qualifies, because a Jool instance lives in the network namespace that adds it. Its kernel module is out of tree (`boot.extraModulePackages`), so it's a host requirement. ucarp qualifies, because it only sends advertisements on its interface and runs its up and down scripts there.
 
 New services that upstream adds to these files, such as `<n>-fou-encap` for `networking.fooOverUDP`, are picked up without changes here. A service you tweak inside `config` (`systemd.services.nftables.serviceConfig.…`) is still harvested, because an upstream file also defines it. The internal `networking.namespaces.<name>.extraHarvest` option takes extra service-name regexes, for networking services from other modules. A template instance (`foo@bar`) is harvested whenever its template (`foo@`) is, since it belongs with the template.
 

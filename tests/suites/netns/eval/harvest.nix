@@ -1,5 +1,8 @@
 # Harvesting: which upstream units are redefined in a namespace.
 { lib, h }:
+let
+  m = h.messages;
+in
 [
   # vpn: a bit of every networking module that gets harvested, a veth, and one
   # service that isn't networking (foo).
@@ -43,6 +46,16 @@
               }
             ];
           };
+          networking.ucarp = {
+            enable = true;
+            interface = "ve-vpn";
+            srcIp = "10.250.0.2";
+            vhId = 1;
+            passwordFile = "/run/keys/ucarp";
+            addr = "10.250.0.3";
+            upscript = h.pkgs.writeScript "ucarp-up" "";
+            downscript = h.pkgs.writeScript "ucarp-down" "";
+          };
           networking.nameservers = [ "10.64.0.1" ];
           systemd.services.foo = {
             script = "true";
@@ -73,6 +86,7 @@
             "fou0-fou-encap"
             "network-addresses-ve-vpn"
             "nftables"
+            "ucarp"
             "wireguard-wg0"
             "wireguard-wg0-peer-p0"
           ];
@@ -89,6 +103,50 @@
           expected = {
             moved = false;
             warned = true;
+          };
+        };
+      };
+  }
+
+  # j64: Jool, a harvested networking module whose kernel module is out of
+  # tree and whose tool isn't on the host.
+  {
+    module = {
+      networking.namespaces.j64.config.networking.jool = {
+        enable = true;
+        siit.default.global.pool6 = "fd::/96";
+        nat64.default = { };
+      };
+    };
+
+    tests =
+      { cfg, ... }:
+      {
+        # A Jool instance belongs to the network namespace that adds it, so
+        # each instance's unit is redefined in the namespace. (The namespace's
+        # firewall, nftables, is harvested too.)
+        testHarvestsJoolInstances = {
+          expr = lib.filter (lib.hasPrefix "jool") (lib.attrNames cfg.networking.namespaces.j64.harvested);
+          expected = [
+            "jool-nat64-default"
+            "jool-siit-default"
+          ];
+        };
+
+        # The host's kernel runs every namespace, and the jool module only adds
+        # its kernel module package and tool in the namespace's config, so the
+        # host is told about both. Without the package, the instances can't be
+        # added: unsupported until the user adds it.
+        testJoolHostNeeds = {
+          expr = {
+            unsupported = lib.filter (lib.hasInfix "kernel module package") cfg.networking.namespaces.j64.unsupported;
+            tools = lib.elem (h.inNamespace "j64" (m.advisory.missingHostTools { tools = [ "jool-cli" ]; })) cfg.warnings;
+          };
+          expected = {
+            unsupported = [
+              (h.inNamespace "j64" (m.unsupported.missingHostKernelModulePackage { package = "jool"; }))
+            ];
+            tools = true;
           };
         };
       };

@@ -15,6 +15,8 @@ rec {
     "services/networking/nat(-iptables|-nftables)?"
     "services/networking/wireguard"
     "services/networking/dhcpcd"
+    "services/networking/ucarp"
+    "services/networking/jool"
   ];
 
   fromNetworkingModule =

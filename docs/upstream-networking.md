@@ -15,6 +15,8 @@ Checked against nixpkgs `66c57d8321982360dbdfea29dc7815778ae28b97`, by evaluatin
 | `services/networking/nat*.nix` | NAT rules: in `firewall`, or a standalone `nat` with iptables and no firewall, or in `nftables` |
 | `services/networking/wireguard.nix` | `wireguard-<if>` units and target |
 | `services/networking/dhcpcd.nix` | `dhcpcd` |
+| `services/networking/ucarp.nix` | `ucarp`: after `network.target`, wanted by `multi-user.target` |
+| `services/networking/jool.nix` | `jool-nat64-<instance>` and `jool-siit-<instance>`: after `network.target`, wanted by `multi-user.target` |
 
 ## Targets
 
