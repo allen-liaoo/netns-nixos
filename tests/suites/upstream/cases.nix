@@ -118,7 +118,15 @@ in
   ipv6 = h.works { adjust = [ a.host-users ]; };
 
   # nixos/tests/jool.nix
-  jool = h.untriaged;
+  jool = {
+    nat64 = h.works {
+      adjust = [
+        a.host-kernel-module-packages
+        a.host-tools
+      ];
+    };
+    siit = h.works { adjust = [ a.host-kernel-module-packages ]; };
+  };
 
   # nixos/tests/nat.nix
   nat = {
@@ -326,7 +334,7 @@ in
   rxe = h.untriaged;
 
   # nixos/tests/ucarp.nix
-  ucarp = h.untriaged;
+  ucarp = h.works { adjust = [ a.host-users ]; };
 
   # nixos/tests/wireguard/
   wireguard =

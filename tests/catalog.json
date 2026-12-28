@@ -96,6 +96,9 @@
           "networking.interfaces.<name>.virtual",
           "networking.interfaces.<name>.virtualType",
           "networking.interfaces.<name>.wakeOnLan.enable",
+          "networking.jool.enable",
+          "networking.jool.nat64",
+          "networking.jool.siit",
           "networking.nameservers",
           "networking.nat.enable",
           "networking.nat.externalInterface",
@@ -105,6 +108,14 @@
           "networking.sits",
           "networking.sits.<name>.dev",
           "networking.sits.<name>.remote",
+          "networking.ucarp.addr",
+          "networking.ucarp.downscript",
+          "networking.ucarp.enable",
+          "networking.ucarp.interface",
+          "networking.ucarp.passwordFile",
+          "networking.ucarp.srcIp",
+          "networking.ucarp.upscript",
+          "networking.ucarp.vhId",
           "networking.vlans",
           "networking.vlans.<name>.id",
           "networking.vlans.<name>.interface",
@@ -467,9 +478,12 @@
       "upstreamAttr": "ipv6"
     },
     "upstream/jool.nat64": {
-      "adjustments": [],
+      "adjustments": [
+        "host-kernel-module-packages",
+        "host-tools"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.jool.nat64",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -498,9 +512,11 @@
       "upstreamAttr": "jool.nat64"
     },
     "upstream/jool.siit": {
-      "adjustments": [],
+      "adjustments": [
+        "host-kernel-module-packages"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.jool.siit",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/jool.nix"
       ],
@@ -2720,9 +2736,11 @@
       "upstreamAttr": "rxe"
     },
     "upstream/ucarp": {
-      "adjustments": [],
+      "adjustments": [
+        "host-users"
+      ],
       "attr": "legacyPackages.{system}.upstreamTests.cases.ucarp",
-      "expectation": "untriaged",
+      "expectation": "works",
       "files": [
         "nixos/tests/ucarp.nix"
       ],
